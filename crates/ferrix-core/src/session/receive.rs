@@ -359,7 +359,19 @@ impl Session {
         {
             self.changes.typing.insert(key.clone());
         }
+        let before = self.buffers.get(&key).map_or(0, |b| b.mentions);
+        let msgid = chat.msgid.clone();
         self.add_message(&key, chat);
+        if let Some(buffer) = self.buffers.get(&key).filter(|b| b.mentions > before)
+            && let Some(last) = buffer.messages.iter().rev().find(|m| m.msgid == msgid)
+        {
+            self.changes.notices.push(Notice::Mentioned {
+                direct: buffer.kind == BufferKind::Direct,
+                conversation: buffer.name.clone(),
+                message: Arc::clone(last),
+                key: key.clone(),
+            });
+        }
         self.on_steps(message, at);
     }
 

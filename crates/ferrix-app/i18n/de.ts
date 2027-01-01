@@ -1401,6 +1401,14 @@
         <source>Keys and commands</source>
         <translation>Tasten und Befehle</translation>
     </message>
+    <message>
+        <source>%1 in %2</source>
+        <translation>%1 in %2</translation>
+    </message>
+    <message>
+        <source>A new message</source>
+        <translation>Eine neue Nachricht</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -2313,6 +2321,42 @@
     <message>
         <source>Only for networks that are set up without TLS. Everybody on the way can read and change everything there, also your password.</source>
         <translation>Nur für Netzwerke, die ohne TLS eingerichtet sind. Dort kann unterwegs jeder alles lesen und verändern, auch dein Passwort.</translation>
+    </message>
+    <message>
+        <source>Show formatting (Markdown)</source>
+        <translation>Formatierung zeigen (Markdown)</translation>
+    </message>
+    <message>
+        <source>**bold**, _italic_, `code`, lists, tables and more.</source>
+        <translation>**fett**, _kursiv_, `Code`, Listen, Tabellen und mehr.</translation>
+    </message>
+    <message>
+        <source>Show previews of links</source>
+        <translation>Linkvorschauen zeigen</translation>
+    </message>
+    <message>
+        <source>They come from the server. Ferrix itself does not ask other sites.</source>
+        <translation>Sie kommen vom Server. Ferrix selbst fragt keine anderen Seiten.</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Benachrichtigungen</translation>
+    </message>
+    <message>
+        <source>When somebody writes to you or names you, and you are not looking at Ferrix.</source>
+        <translation>Wenn dir jemand schreibt oder dich nennt und du nicht auf Ferrix schaust.</translation>
+    </message>
+    <message>
+        <source>With the text</source>
+        <translation>Mit dem Text</translation>
+    </message>
+    <message>
+        <source>Only who writes</source>
+        <translation>Nur wer schreibt</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Keine</translation>
     </message>
 </context>
 <context>

@@ -106,8 +106,16 @@ ApplicationWindow {
                     helpDialog.open();
                 break;
             case "mentioned":
-                if (!window.active)
-                    window.alert(0);
+                if (window.active)
+                    break;
+                window.alert(0);
+                if (Ferrix.settings.general.notifications !== "off")
+                    Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"));
+                break;
+            case "raise":
+                window.show();
+                window.raise();
+                window.requestActivate();
                 break;
             case "storage-failed":
                 toast.show(qsTr("The database does not work. New messages may be lost: %1").arg(event.detail));

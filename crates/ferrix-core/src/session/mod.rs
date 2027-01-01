@@ -80,6 +80,14 @@ pub enum StoreOp {
 /// A short text for the person, outside of any conversation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Notice {
+    /// Somebody wrote to this person, or named them, right now.
+    Mentioned {
+        /// The key of the conversation.
+        key: String,
+        conversation: String,
+        direct: bool,
+        message: Arc<ChatMessage>,
+    },
     /// The server refused something, in its own words.
     Refused(String),
     /// Somebody wants the person to come to a channel.

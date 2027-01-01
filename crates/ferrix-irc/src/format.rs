@@ -92,7 +92,8 @@ pub fn to_plain(text: &str) -> String {
     runs(text).into_iter().map(|(_, run)| run).collect()
 }
 
-fn escape(text: &str, out: &mut String) {
+/// Adds a text to HTML, as it is.
+pub fn escape(text: &str, out: &mut String) {
     let mut after_space = false;
     for c in text.chars() {
         match c {

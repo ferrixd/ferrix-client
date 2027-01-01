@@ -11,8 +11,8 @@ use ferrix_irc::format;
 use ferrix_network::Distrust;
 use serde_json::{Value, json};
 
-use crate::clock;
 use crate::rows::Row;
+use crate::{clock, markdown};
 
 /// Messages of the same person within this time belong together.
 const GROUP: i64 = 5 * 60_000;
@@ -32,6 +32,9 @@ pub(super) struct Around {
     pub(super) reply: Option<Arc<ChatMessage>>,
     pub(super) first_unread: bool,
     pub(super) nick: String,
+    /// Whether to show Markdown, and what the server says about links.
+    pub(super) markdown: bool,
+    pub(super) previews: bool,
     pub(super) profile: Option<Arc<Profile>>,
     /// What a bot does because of it.
     pub(super) work: Vec<Workflow>,
@@ -47,8 +50,15 @@ impl Around {
         same_reply
             && self.profile == other.profile
             && self.work == other.work
-            && (self.previous, self.starts, self.first_unread, &self.nick)
-                == (other.previous, other.starts, other.first_unread, &other.nick)
+            && (self.previous, self.starts, self.first_unread, &self.nick, self.markdown, self.previews)
+                == (
+                    other.previous,
+                    other.starts,
+                    other.first_unread,
+                    &other.nick,
+                    other.markdown,
+                    other.previews,
+                )
     }
 }
 
@@ -68,7 +78,7 @@ pub(super) const fn is_minor(kind: EventKind) -> bool {
 }
 
 fn preview(text: &str) -> String {
-    let plain = format::to_plain(text).replace('\n', " ");
+    let plain = markdown::to_plain(text).replace('\n', " ");
     match plain.char_indices().nth(PREVIEW) {
         Some((at, _)) => format!("{}…", &plain[..at]),
         None => plain,
@@ -138,6 +148,16 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
     let mentions = !message.own
         && !matches!(message.kind, MessageKind::Event(_))
         && format::mentions(&message.text, &around.nick);
+    let speaks = matches!(message.kind, MessageKind::Text | MessageKind::Notice);
+    let html = if speaks && around.markdown {
+        markdown::to_rich(&message.text)
+    } else {
+        format::to_rich(&message.text)
+    };
+    let preview =
+        message.preview.as_ref().filter(|_| around.previews).map(
+            |preview| json!({ "title": preview.title, "snippet": preview.snippet, "image": preview.image }),
+        );
     let value = json!({
         "id": message.id,
         "msgid": message.msgid,
@@ -148,7 +168,7 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "color": color,
         "kind": kind,
         "event": event,
-        "html": format::to_rich(&message.text).replace('\n', "<br>"),
+        "html": html,
         "text": format::to_plain(&message.text),
         // Only for what did not get through: it can be written anew.
         "source": matches!(message.delivery, Delivery::Failed(_) | Delivery::Unknown).then_some(&message.text),
@@ -164,6 +184,7 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "aside": message.aside,
         "profile": around.profile,
         "work": around.work,
+        "preview": preview,
     });
     Row::new(message.id.to_string(), &value)
 }
@@ -230,6 +251,14 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
 
 pub(super) fn notice(network: i64, notice: &Notice) -> Value {
     match notice {
+        Notice::Mentioned { key, conversation, direct, message } => json!({
+            "what": "mentioned",
+            "id": format!("{network}/{key}"),
+            "conversation": format::clean(conversation),
+            "direct": direct,
+            "nick": format::clean(&message.nick),
+            "text": preview(&message.text),
+        }),
         Notice::Refused(text) => {
             json!({ "what": "refused", "network": network, "detail": format::to_plain(text) })
         }

@@ -54,7 +54,12 @@ note = "Run by hand on Linux with X11. There are no automatic tests of the QML f
 
 [[feature]]
 name = "Notifications of the system"
-state = "planned"
+state = "implemented"
+note = "A click opens the conversation on Linux and FreeBSD only. Not tested with a desktop."
+
+[[feature]]
+name = "Markdown in messages, and previews of links from the server"
+state = "tested"
 
 [[feature]]
 name = "Profiles, who is online, ignoring people"

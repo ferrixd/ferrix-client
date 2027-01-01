@@ -86,6 +86,11 @@ pub(crate) mod qobject {
         #[cxx_name = "timeZone"]
         fn time_zone(self: &Core) -> QString;
 
+        /// Shows a notification of the system. A click on it opens the
+        /// conversation.
+        #[qinvokable]
+        fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString);
+
         /// Shows all texts in this language.
         #[qinvokable]
         #[cxx_name = "useLanguage"]
@@ -277,6 +282,24 @@ impl qobject::Core {
     #[allow(clippy::unused_self)]
     fn time_zone(&self) -> QString {
         QString::from(&crate::clock::here().unwrap_or_default())
+    }
+
+    fn notify(&self, conversation: &QString, title: &QString, body: &QString) {
+        let id = conversation.to_string();
+        let requests = self.requests.clone();
+        let core = self.qt_thread();
+        let chosen = {
+            let id = id.clone();
+            move || {
+                let open = serde_json::from_value(serde_json::json!({ "do": "open", "id": id }));
+                if let (Some(requests), Ok(open)) = (requests, open) {
+                    let _ = requests.send(open);
+                }
+                let raise = serde_json::json!({ "what": "raise" }).to_string();
+                let _ = core.queue(move |core| core.happened(QString::from(&raise)));
+            }
+        };
+        crate::notify::show(id, title.to_string(), &body.to_string(), chosen);
     }
 
     fn commands(&self, start: &QString) -> QString {

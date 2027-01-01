@@ -77,6 +77,10 @@ Item {
         return core.checkField(key, value);
     }
 
+    function notify(conversation, title, body) {
+        core.notify(conversation, title, body);
+    }
+
     function timeZone() {
         return core.timeZone();
     }

@@ -56,6 +56,18 @@ pub enum Layout {
 #[serde(default, deny_unknown_fields)]
 pub struct General {
     pub language: Language,
+    /// What the system shows when somebody writes to this person.
+    pub notifications: Notifications,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Notifications {
+    Off,
+    /// Who writes, but not what.
+    Sender,
+    #[default]
+    Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +80,10 @@ pub struct Interface {
     pub animations: bool,
     /// Show who joins, leaves and renames.
     pub show_join_part: bool,
+    /// Show Markdown in messages as it is meant.
+    pub markdown: bool,
+    /// Show what the server found out about links.
+    pub link_previews: bool,
 }
 
 impl Default for Interface {
@@ -78,6 +94,8 @@ impl Default for Interface {
             font_size: 15,
             animations: true,
             show_join_part: false,
+            markdown: true,
+            link_previews: true,
         }
     }
 }

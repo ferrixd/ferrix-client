@@ -55,6 +55,26 @@ Dialog {
         onClicked: Ferrix.change({ interface: { animations: checked } })
     }
 
+    Toggle {
+        text: qsTr("Show formatting (Markdown)")
+        hint: qsTr("**bold**, _italic_, `code`, lists, tables and more.")
+        checked: dialog.settings.interface.markdown === true
+        onClicked: Ferrix.change({ interface: { markdown: checked } })
+    }
+    Toggle {
+        text: qsTr("Show previews of links")
+        hint: qsTr("They come from the server. Ferrix itself does not ask other sites.")
+        checked: dialog.settings.interface.link_previews === true
+        onClicked: Ferrix.change({ interface: { link_previews: checked } })
+    }
+    Choice {
+        label: qsTr("Notifications")
+        hint: qsTr("When somebody writes to you or names you, and you are not looking at Ferrix.")
+        value: dialog.settings.general.notifications || "off"
+        options: [{ value: "text", name: qsTr("With the text") }, { value: "sender", name: qsTr("Only who writes") }, { value: "off", name: qsTr("None") }]
+        onChosen: value => Ferrix.change({ general: { notifications: value } })
+    }
+
     Heading { text: qsTr("Privacy") }
     Toggle {
         text: qsTr("Show others that I am writing")

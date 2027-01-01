@@ -25,6 +25,11 @@ Item {
     /// What the person is called here.
     readonly property string name: message.profile && message.profile["display-name"] || message.nick
 
+    /// How the HTML of `markdown.rs` looks.
+    readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
+        + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
+        + ".quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
+
     signal replyRequested
     signal editRequested
     signal redactRequested
@@ -225,11 +230,33 @@ Item {
                     selectedTextColor: Theme.background
                     // The HTML comes from Ferrix: everything from outside in
                     // it is escaped, and only http(s) addresses are links.
-                    text: "<style>a { color: " + Theme.secondary + "; }</style>" + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.message.html)
+                    text: row.style + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.message.html.replace(/class="bar"/g, "bgcolor=\"" + Theme.secondary + "\" style=\"font-size: 3px\""))
                     onLinkActivated: link => Qt.openUrlExternally(link)
+                    ToolTip.visible: hoveredLink !== ""
+                    ToolTip.delay: 400
+                    ToolTip.text: hoveredLink
                     HoverHandler {
                         enabled: body.hoveredLink !== ""
                         cursorShape: Qt.PointingHandCursor
+                    }
+                }
+
+                // --- what the server found out about a link ---
+                Rectangle {
+                    visible: !!row.message.preview
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 520
+                    implicitHeight: linked.implicitHeight + 18
+                    radius: 8
+                    color: Theme.raised
+                    ColumnLayout {
+                        id: linked
+                        x: 12
+                        y: 9
+                        width: parent.width - 24
+                        spacing: 2
+                        Label { Layout.fillWidth: true; text: row.message.preview ? row.message.preview.title : ""; font.weight: Font.DemiBold; maximumLineCount: 2; elide: Text.ElideRight }
+                        Label { visible: text !== ""; Layout.fillWidth: true; text: row.message.preview ? row.message.preview.snippet : ""; color: Theme.muted; font.pixelSize: Theme.small; maximumLineCount: 3; elide: Text.ElideRight }
                     }
                 }
 

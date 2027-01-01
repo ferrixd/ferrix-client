@@ -317,6 +317,8 @@ impl Terminal {
 fn notice_line(notice: &Notice) {
     let clean = format::clean;
     match notice {
+        // The message itself is shown.
+        Notice::Mentioned { .. } => {}
         Notice::Refused(text) => eprintln!("! {}", format::to_plain(text)),
         Notice::Invited { by, channel } => eprintln!("* {} invites you to {}", clean(by), clean(channel)),
         Notice::Wallops { by, text } => eprintln!("! {by} to everybody: {text}"),

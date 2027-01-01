@@ -311,7 +311,7 @@ impl<S: Screen> Presenter<S> {
         let checked = settings.to_toml().and_then(|text| Settings::parse(&text));
         match checked.and_then(|settings| settings.save(&self.paths.settings).map(|()| settings)) {
             Ok(settings) => {
-                let redraw = self.settings.interface.show_join_part != settings.interface.show_join_part;
+                let redraw = self.settings.interface != settings.interface;
                 self.settings = settings;
                 self.send(Command::Settings(Box::new(self.settings.clone())));
                 if redraw {
@@ -379,7 +379,6 @@ impl<S: Screen> Presenter<S> {
                 self.show_overview();
             }
             Update::Buffers(buffers) => {
-                let before: usize = self.buffers.iter().map(|b| b.mentions).sum();
                 self.buffers = buffers;
                 self.choose();
                 self.show_networks();
@@ -387,9 +386,6 @@ impl<S: Screen> Presenter<S> {
                 self.show_everywhere();
                 self.show_current();
                 self.show_overview();
-                if self.buffers.iter().map(|b| b.mentions).sum::<usize>() > before {
-                    self.screen.event(json!({ "what": "mentioned" }).to_string());
-                }
             }
             Update::Opened { buffer, draft } => {
                 self.unread = self.buffers.iter().find(|b| b.id == buffer).map_or(0, |b| b.unread);
@@ -689,6 +685,8 @@ impl<S: Screen> Presenter<S> {
                 reply: message.reply_to.as_deref().and_then(|id| by_msgid.get(id)).map(|m| Arc::clone(m)),
                 first_unread: self.first_unread == Some(message.id),
                 nick: nick.to_owned(),
+                markdown: self.settings.interface.markdown,
+                previews: self.settings.interface.link_previews,
                 profile: self.profiles.get(&self.mapping.fold(&message.nick)).cloned(),
                 work: self
                     .workflows

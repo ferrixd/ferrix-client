@@ -7,6 +7,8 @@
 
 mod bridge;
 mod clock;
+mod markdown;
+mod notify;
 mod presenter;
 mod request;
 mod rows;
