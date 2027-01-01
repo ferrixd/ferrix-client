@@ -1,34 +1,61 @@
 <RCC>
   <qresource prefix="/ferrix/ui">
     <file>qmldir</file>
+    <file>AccountDialog.qml</file>
     <file>Avatar.qml</file>
+    <file>AwayDialog.qml</file>
     <file>Badge.qml</file>
+    <file>CallDevices.qml</file>
+    <file>CallInviteDialog.qml</file>
+    <file>CallPreview.qml</file>
+    <file>CallStage.qml</file>
+    <file>CallTile.qml</file>
     <file>CertificateDialog.qml</file>
+    <file>ChannelDialog.qml</file>
+    <file>ChannelsDialog.qml</file>
     <file>Choice.qml</file>
     <file>Composer.qml</file>
     <file>Conversation.qml</file>
     <file>Dialog.qml</file>
     <file>EmojiMenu.qml</file>
+    <file>EncryptionDialog.qml</file>
+    <file>EnrollDialog.qml</file>
     <file>Ferrix.qml</file>
     <file>Field.qml</file>
+    <file>FileView.qml</file>
+    <file>HelpDialog.qml</file>
     <file>Icon.qml</file>
     <file>IconButton.qml</file>
+    <file>IgnoredDialog.qml</file>
     <file>JoinDialog.qml</file>
+    <file>KeyDevices.qml</file>
     <file>Label.qml</file>
     <file>Main.qml</file>
     <file>Members.qml</file>
     <file>MessageRow.qml</file>
+    <file>ModerationDialog.qml</file>
     <file>Navigation.qml</file>
     <file>NetworkDialog.qml</file>
+    <file>Passkeys.qml</file>
+    <file>PersonDialog.qml</file>
+    <file>VideoDialog.qml</file>
+    <file>VideoPlayer.qml</file>
+    <file>Phone.qml</file>
+    <file>PictureDialog.qml</file>
+    <file>ProfileDialog.qml</file>
+    <file>RingingCard.qml</file>
     <file>SearchPane.qml</file>
     <file>SecurityDialog.qml</file>
     <file>ServerBar.qml</file>
     <file>SettingsDialog.qml</file>
     <file>StartPage.qml</file>
+    <file>SurfaceDialog.qml</file>
     <file>Switcher.qml</file>
+    <file>SoundView.qml</file>
     <file>TextButton.qml</file>
     <file>Theme.qml</file>
     <file>Toast.qml</file>
     <file>Toggle.qml</file>
+    <file>WorkView.qml</file>
   </qresource>
 </RCC>

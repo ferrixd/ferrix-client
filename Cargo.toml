@@ -1,14 +1,18 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/xtask"]
-# Qt is only needed for the app: plain `cargo build` and `cargo test` work
-# without it. The app is built with `-p ferrix-app` or `cargo xtask build`.
+exclude = ["vendor"]
+# Qt, ALSA, libvpx and the like are only needed for the app: plain `cargo build` and
+# `cargo test` work without them. The app is built with `-p ferrix-app` or `cargo xtask build`.
 default-members = [
     "crates/ferrix-irc",
     "crates/ferrix-auth",
     "crates/ferrix-network",
     "crates/ferrix-storage",
     "crates/ferrix-settings",
+    "crates/ferrix-files",
+    "crates/ferrix-e2ee",
+    "crates/ferrix-calls",
     "crates/ferrix-core",
     "crates/ferrix-cli",
     "tools/xtask",
@@ -42,17 +46,26 @@ ferrix-protocol = { git = "https://github.com/ferrixd/ferrixd", rev = "08a2c41a2
 ferrix-irc = { path = "crates/ferrix-irc" }
 ferrix-auth = { path = "crates/ferrix-auth" }
 ferrix-network = { path = "crates/ferrix-network" }
+ferrix-passkey = { path = "crates/ferrix-passkey" }
 ferrix-storage = { path = "crates/ferrix-storage" }
 ferrix-settings = { path = "crates/ferrix-settings" }
+ferrix-files = { path = "crates/ferrix-files" }
+ferrix-e2ee = { path = "crates/ferrix-e2ee" }
+ferrix-calls = { path = "crates/ferrix-calls" }
+ferrix-audio = { path = "crates/ferrix-audio" }
+ferrix-video = { path = "crates/ferrix-video" }
 ferrix-core = { path = "crates/ferrix-core" }
 
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
 base64 = "0.22"
 directories = "6"
+jiff = "1"
 keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
+notify-rust = { version = "4", default-features = false, features = ["z"] }
+pulldown-cmark = { version = "0.13", default-features = false }
 rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
 rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
-serde = { version = "1", features = ["derive"] }
+serde = { version = "1", features = ["derive", "rc"] }
 serde_json = "1"
 tempfile = "3"
 thiserror = "2"
@@ -62,6 +75,7 @@ tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc
 toml = "0.9"
 tracing = "0.1"
 tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+url = "2"
 webpki-roots = "1"
 zeroize = "1"
 
@@ -69,3 +83,17 @@ zeroize = "1"
 lto = "thin"
 codegen-units = 1
 debug = 1
+
+# Without optimization these are too slow for a call.
+[profile.dev.package]
+ferrix-video.opt-level = 3
+sonora.opt-level = 3
+sonora-aec3.opt-level = 3
+sonora-fft.opt-level = 3
+str0m.opt-level = 2
+xcap.opt-level = 3
+yuv.opt-level = 3
+zune-jpeg.opt-level = 3
+
+[patch.crates-io]
+env-libvpx-sys = { path = "vendor/env-libvpx-sys" }

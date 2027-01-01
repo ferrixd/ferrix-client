@@ -101,7 +101,7 @@ pub(crate) fn run(db: &Connection, query: &Query, limit: usize) -> Result<Vec<Hi
     values.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
     let mut statement = db.prepare(&sql)?;
     let rows = statement.query_map(params_from_iter(values), |row| {
-        Ok(Hit { network: row.get(10)?, buffer: row.get(11)?, message: model::from_row(row)? })
+        Ok(Hit { network: row.get(13)?, buffer: row.get(14)?, message: model::from_row(row)? })
     })?;
     Ok(rows.collect::<Result<_, _>>()?)
 }

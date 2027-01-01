@@ -3,26 +3,33 @@
 //! This knows nothing of Qt. It runs in a thread of its own, so that a flood
 //! of messages does not hold up the interface.
 
+mod calls;
 mod render;
 
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use ferrix_audio::Audio;
 use ferrix_auth::Secret;
+use ferrix_core::passkey::KeyHolder;
 use ferrix_core::vault::{self, Vault, VaultError};
 use ferrix_core::{
-    BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Member, MessageKind, NetworkView, Phase,
-    Update, input,
+    BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Fetched, Member, MessageKind,
+    NetworkView, Phase, Profile, Purpose, Update, UploadView, Want, bots, input,
 };
+use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, StorageError, Store};
 use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use crate::files;
 use crate::request::{Id, Request};
 use crate::rows::{Row, Step, steps};
+use crate::studio::{self, Studio};
 
 /// The lists on the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,6 +52,12 @@ pub(crate) enum Part {
     /// All conversations, for switching quickly.
     Everywhere,
     Settings,
+    /// The commands of the bots in the open conversation.
+    Bots,
+    /// The files that are on their way.
+    Uploads,
+    /// The call of this person, and all others.
+    Calls,
 }
 
 /// Where the interface is.
@@ -53,6 +66,8 @@ pub(crate) trait Screen {
     fn part(&mut self, part: Part, json: String);
     /// Something that happened once.
     fn event(&mut self, json: String);
+    /// Where the pictures of calls go.
+    fn pictures(&self) -> studio::Show;
 }
 
 /// Where the files are.
@@ -105,6 +120,29 @@ pub(crate) struct Presenter<S> {
     unread: usize,
     first_unread: Option<i64>,
     hits: Vec<Hit>,
+    /// The profiles in the network of the open conversation.
+    profiles: BTreeMap<String, Arc<Profile>>,
+    mapping: CaseMapping,
+    offers: Vec<bots::Offer>,
+    workflows: Vec<bots::Workflow>,
+    uploads: Vec<UploadView>,
+    audio: Audio,
+    sounds: Option<mpsc::UnboundedReceiver<ferrix_audio::Event>>,
+    /// The sound that is fetched to be played, and from where on.
+    sound: Option<(String, Duration)>,
+    /// The video that is watched, and its file once it is there. The file is
+    /// deleted with it.
+    film: Option<(String, Option<tempfile::TempDir>)>,
+    /// Where the voice message goes that is recorded.
+    recording: Option<BufferId>,
+    calls: calls::Calls,
+    /// Opens with the database.
+    studio: Option<Studio>,
+    tell_studio: mpsc::UnboundedSender<studio::Event>,
+    studio_events: Option<mpsc::UnboundedReceiver<studio::Event>>,
+    /// Events for the interface from threads that were looking for something.
+    found: mpsc::UnboundedSender<Value>,
+    take_found: Option<mpsc::UnboundedReceiver<Value>>,
     drawn: HashMap<i64, Drawn>,
     lists: HashMap<List, Vec<Row>>,
     parts: HashMap<Part, String>,
@@ -112,6 +150,12 @@ pub(crate) struct Presenter<S> {
 
 impl<S: Screen> Presenter<S> {
     pub(crate) fn new(screen: S, paths: Paths) -> Self {
+        let (tell, sounds) = mpsc::unbounded_channel();
+        let audio = Audio::start(move |event| {
+            let _ = tell.send(event);
+        });
+        let (tell_studio, studio_events) = mpsc::unbounded_channel();
+        let (found, take_found) = mpsc::unbounded_channel();
         Self {
             screen,
             paths,
@@ -131,6 +175,22 @@ impl<S: Screen> Presenter<S> {
             unread: 0,
             first_unread: None,
             hits: Vec::new(),
+            profiles: BTreeMap::new(),
+            mapping: CaseMapping::default(),
+            offers: Vec::new(),
+            workflows: Vec::new(),
+            uploads: Vec::new(),
+            audio,
+            sounds: Some(sounds),
+            sound: None,
+            film: None,
+            recording: None,
+            calls: calls::Calls::default(),
+            studio: None,
+            tell_studio,
+            studio_events: Some(studio_events),
+            found,
+            take_found: Some(take_found),
             drawn: HashMap::new(),
             lists: HashMap::new(),
             parts: HashMap::new(),
@@ -140,8 +200,14 @@ impl<S: Screen> Presenter<S> {
     /// Runs until the interface is gone.
     pub(crate) async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>) {
         let mut updates = self.start();
+        let Some(mut sounds) = self.sounds.take() else { return };
+        let Some(mut studio) = self.studio_events.take() else { return };
+        let Some(mut found) = self.take_found.take() else { return };
         loop {
             tokio::select! {
+                Some(event) = sounds.recv() => self.sound_event(event),
+                Some(event) = studio.recv() => self.studio_event(event),
+                Some(event) = found.recv() => self.screen.event(event.to_string()),
                 request = requests.recv() => match request {
                     Some(Request::Unlock { passphrase }) => {
                         if let Some(new) = self.unlock(passphrase.0) {
@@ -206,7 +272,12 @@ impl<S: Screen> Presenter<S> {
 
     fn begin(&mut self, store: Store) -> Option<mpsc::UnboundedReceiver<Update>> {
         match Engine::start(store, self.settings.clone()) {
-            Ok((engine, updates)) => {
+            Ok((mut engine, updates)) => {
+                if let Some(media) = engine.take_media() {
+                    let tell = self.tell_studio.clone();
+                    self.studio = Some(Studio::start(media, self.screen.pictures(), tell));
+                }
+                engine.send(Command::UseKey(KeyHolder(Arc::new(ferrix_passkey::UsbKey))));
                 self.engine = Some(engine);
                 Some(updates)
             }
@@ -265,6 +336,10 @@ impl<S: Screen> Presenter<S> {
                 if let Ok(input) = input::parse(&text) {
                     self.first_unread = None;
                     self.send(Command::Input { buffer: id.0, input, reply_to: reply });
+                } else if let Some(typed) = text.strip_prefix('/')
+                    && let Ok(call) = bots::read_call(&self.offers, typed.trim())
+                {
+                    self.send(Command::CallBot { buffer: id.0, call });
                 }
             }
             Request::Retry { message } => self.with_open(|buffer| Command::Retry { buffer, id: message }),
@@ -277,6 +352,68 @@ impl<S: Screen> Presenter<S> {
             Request::Read => self.with_open(Command::MarkRead),
             Request::Draft { id, text } => self.send(Command::Draft { buffer: id.0, text }),
             Request::Search { text } => self.send(Command::Search(text)),
+            Request::Channel { id, act } => self.send(Command::Channel { buffer: id.0, act }),
+            Request::Ask { network, question } => self.send(Command::Ask { network, question }),
+            Request::WantCommands => self.with_open(Command::WantCommands),
+            Request::TellBot { workflow, action, step, text } => {
+                if let Some(network) = self.open.as_ref().map(|open| open.network) {
+                    self.send(Command::TellBot { network, workflow, action, step, text });
+                }
+            }
+            Request::Attach { id, file } => {
+                let source = match file {
+                    Some(file) => files::from_address(&file),
+                    None => files::from_clipboard(),
+                };
+                match source {
+                    Some(source) => {
+                        let purpose = Purpose::Message { buffer: id.0, voice: None };
+                        self.send(Command::Upload { source, purpose });
+                    }
+                    None => self.screen.event(json!({ "what": "nothing-to-attach" }).to_string()),
+                }
+            }
+            Request::Face { network, file } => {
+                if let Some(source) = files::from_address(&file) {
+                    self.send(Command::Upload { source, purpose: Purpose::Face { network } });
+                }
+            }
+            Request::Play { network, link, at } => {
+                self.sound = Some((link.clone(), Duration::from_millis(at)));
+                self.send(Command::Fetch { network, link, want: Want::Content });
+            }
+            Request::StopSound => {
+                self.sound = None;
+                self.audio.stop();
+            }
+            Request::Watch { network, link } => {
+                self.sound = None;
+                self.audio.stop();
+                self.film = Some((link.clone(), None));
+                self.send(Command::Fetch { network, link, want: Want::Content });
+            }
+            Request::StopWatching => self.film = None,
+            Request::Record { id } => {
+                self.sound = None;
+                self.recording = Some(id.0);
+                self.audio.record();
+            }
+            Request::EndRecording { send: true } => self.audio.finish(),
+            Request::EndRecording { send: false } => {
+                self.recording = None;
+                self.audio.discard();
+            }
+            Request::RetryUpload { id } => self.send(Command::RetryUpload(id)),
+            Request::CancelUpload { id } => self.send(Command::CancelUpload(id)),
+            Request::Fetch { network, link, want } => {
+                let want = files::want(want);
+                self.send(Command::Fetch { network, link, want });
+            }
+            Request::Enroll { config, step } => self.send(Command::Enroll { config, step }),
+            Request::Call { network, call } => self.call(network, call),
+            Request::Look { look } => self.look(look),
+            Request::Devices => self.list_devices(),
+            Request::Surfaces => self.list_surfaces(),
             Request::Settings { settings } => self.change_settings(*settings),
         }
     }
@@ -286,12 +423,13 @@ impl<S: Screen> Presenter<S> {
         let checked = settings.to_toml().and_then(|text| Settings::parse(&text));
         match checked.and_then(|settings| settings.save(&self.paths.settings).map(|()| settings)) {
             Ok(settings) => {
-                let redraw = self.settings.interface.show_join_part != settings.interface.show_join_part;
+                let redraw = self.settings.interface != settings.interface;
                 self.settings = settings;
                 self.send(Command::Settings(Box::new(self.settings.clone())));
                 if redraw {
                     self.show_messages();
                 }
+                self.set_scene();
             }
             Err(error) => {
                 let event = json!({ "what": "settings-failed", "detail": error.to_string() });
@@ -352,9 +490,9 @@ impl<S: Screen> Presenter<S> {
                 self.show_everywhere();
                 self.show_current();
                 self.show_overview();
+                self.show_calls();
             }
             Update::Buffers(buffers) => {
-                let before: usize = self.buffers.iter().map(|b| b.mentions).sum();
                 self.buffers = buffers;
                 self.choose();
                 self.show_networks();
@@ -362,9 +500,7 @@ impl<S: Screen> Presenter<S> {
                 self.show_everywhere();
                 self.show_current();
                 self.show_overview();
-                if self.buffers.iter().map(|b| b.mentions).sum::<usize>() > before {
-                    self.screen.event(json!({ "what": "mentioned" }).to_string());
-                }
+                self.show_calls();
             }
             Update::Opened { buffer, draft } => {
                 self.unread = self.buffers.iter().find(|b| b.id == buffer).map_or(0, |b| b.unread);
@@ -372,7 +508,13 @@ impl<S: Screen> Presenter<S> {
                 self.last.insert(buffer.network, buffer.key.clone());
                 self.network = Some(buffer.network);
                 let event = json!({ "what": "opened", "id": Id::text(&buffer), "draft": draft });
+                if self.open.as_ref().is_none_or(|open| open.network != buffer.network) {
+                    self.profiles.clear();
+                }
                 self.open = Some(buffer);
+                self.offers.clear();
+                self.workflows.clear();
+                self.show_bots();
                 self.messages.clear();
                 self.members.clear();
                 self.typing.clear();
@@ -394,8 +536,8 @@ impl<S: Screen> Presenter<S> {
             Update::Members { buffer, members } => {
                 if self.open.as_ref() == Some(&buffer) {
                     self.members = members;
-                    let rows = render::members(&self.members);
-                    self.show(List::Members, rows);
+                    self.show_members();
+                    self.show_calls();
                     self.show_current();
                 }
             }
@@ -420,6 +562,58 @@ impl<S: Screen> Presenter<S> {
                 self.screen
                     .event(json!({ "what": "found", "query": query, "count": self.hits.len() }).to_string());
             }
+            Update::Profiles { network, mapping, profiles } => {
+                if self.open.as_ref().is_some_and(|open| open.network == network) {
+                    (self.mapping, self.profiles) = (mapping, profiles);
+                    self.show_members();
+                    self.show_messages();
+                    self.show_conversations();
+                    self.show_current();
+                }
+            }
+            Update::Bots { buffer, offers, workflows } => {
+                if self.open.as_ref() == Some(&buffer) {
+                    self.offers = offers;
+                    self.show_bots();
+                    if self.workflows != workflows {
+                        self.workflows = workflows;
+                        self.show_messages();
+                    }
+                }
+            }
+            Update::Answer { network, answer } => {
+                if let Some(event) = render::answer(network, &answer) {
+                    self.screen.event(event.to_string());
+                }
+            }
+            Update::Calls(views) => self.calls_changed(views),
+            Update::Uploads(uploads) => {
+                self.uploads = uploads;
+                self.show_uploads();
+            }
+            Update::Fetched { link, want: Want::Content, result }
+                if self.film.as_ref().is_some_and(|(film, _)| *film == link) =>
+            {
+                let (event, file) = files::film(&link, &result);
+                self.film = Some((link, file));
+                self.screen.event(event.to_string());
+            }
+            Update::Fetched { link, result: Ok(Fetched::Content(opened)), .. } => {
+                // Unless something else was wanted in the meantime.
+                if let Some((_, at)) = self.sound.take_if(|(wanted, _)| *wanted == link) {
+                    self.audio.play(link, opened.content.as_slice().into(), at);
+                }
+            }
+            Update::Fetched { link, want, result } => {
+                self.screen.event(files::fetched(&link, &want, &result).to_string());
+            }
+            Update::FaceReady { network, link } => {
+                let event = json!({ "what": "face-ready", "network": network, "link": link });
+                self.screen.event(event.to_string());
+            }
+            Update::Enrolled { host, result } => {
+                self.screen.event(render::enrolled(&host, &result).to_string());
+            }
             Update::Notice { network, notice } => {
                 self.screen.event(render::notice(network, &notice).to_string());
             }
@@ -431,6 +625,19 @@ impl<S: Screen> Presenter<S> {
                     self.fail(&error);
                 }
             }
+        }
+    }
+
+    fn sound_event(&mut self, event: ferrix_audio::Event) {
+        if let ferrix_audio::Event::Recorded(recording) = event {
+            self.screen.event(json!({ "what": "recorded" }).to_string());
+            if let Some(buffer) = self.recording.take() {
+                let source = files::voice(recording.data);
+                let purpose = Purpose::Message { buffer, voice: Some(recording.tag) };
+                self.send(Command::Upload { source, purpose });
+            }
+        } else {
+            self.screen.event(files::sound(&event).to_string());
         }
     }
 
@@ -529,11 +736,45 @@ impl<S: Screen> Presenter<S> {
         for buffer in self.buffers.iter().filter(|b| Some(b.id.network) == self.network) {
             let mut value = render::conversation(buffer);
             value["current"] = json!(self.open.as_ref() == Some(&buffer.id));
+            // The profiles are those of the open conversation.
+            if self.open.as_ref().is_some_and(|open| open.network == buffer.id.network)
+                && let Some(profile) = self.profiles.get(&buffer.id.key)
+            {
+                value["profile"] = json!(profile);
+            }
             value["heads"] = json!(before != Some(buffer.kind));
             before = Some(buffer.kind);
             rows.push(Row::new(Id::text(&buffer.id), &value));
         }
         self.show(List::Conversations, rows);
+    }
+
+    fn show_members(&mut self) {
+        let rows =
+            render::members(&self.members, |nick| self.profiles.get(&self.mapping.fold(nick)).cloned());
+        self.show(List::Members, rows);
+    }
+
+    fn show_bots(&mut self) {
+        match serde_json::to_value(&self.offers) {
+            Ok(value) => self.show_part(Part::Bots, &value),
+            Err(error) => tracing::error!("bots: {error}"),
+        }
+    }
+
+    fn show_uploads(&mut self) {
+        let value = self.uploads.iter().filter_map(|upload| {
+            let (conversation, face) = match &upload.purpose {
+                Purpose::Message { buffer, .. } => (Id::text(buffer), false),
+                Purpose::Face { network } => (network.to_string(), true),
+            };
+            let mut value = serde_json::to_value(upload).ok()?;
+            value["conversation"] = json!(conversation);
+            value["face"] = json!(face);
+            Some(value)
+        });
+        let value = value.collect();
+        self.show_part(Part::Uploads, &value);
     }
 
     fn show_everywhere(&mut self) {
@@ -571,7 +812,16 @@ impl<S: Screen> Presenter<S> {
             value["members"] = json!(self.members.len());
             value["typing"] = json!(self.typing);
             value["canWrite"] = json!(can_write);
+            value["secrecy"] = json!(buffer.secrecy);
             value["canReact"] = json!(can_write && has("message-tags"));
+            if let Some(profile) = self.profiles.get(&buffer.id.key) {
+                value["profile"] = json!(profile);
+            }
+            if let Some(network) = network {
+                value["network"]["profile"] = json!(self.profiles.get(&self.mapping.fold(&network.nick)));
+                let me = self.members.iter().find(|m| self.mapping.eq(&m.nick, &network.nick));
+                value["operator"] = json!(me.is_some_and(|m| m.prefixes.contains(['@', '&', '~'])));
+            }
             value["canRedact"] = json!(can_write && has("draft/message-redaction"));
         }
         self.show_part(Part::Current, &value);
@@ -605,6 +855,15 @@ impl<S: Screen> Presenter<S> {
                 reply: message.reply_to.as_deref().and_then(|id| by_msgid.get(id)).map(|m| Arc::clone(m)),
                 first_unread: self.first_unread == Some(message.id),
                 nick: nick.to_owned(),
+                markdown: self.settings.interface.markdown,
+                previews: self.settings.interface.link_previews,
+                profile: self.profiles.get(&self.mapping.fold(&message.nick)).cloned(),
+                work: self
+                    .workflows
+                    .iter()
+                    .filter(|work| message.msgid.as_ref() == Some(&work.trigger))
+                    .cloned()
+                    .collect(),
             };
             previous = Some(message);
             let old = self

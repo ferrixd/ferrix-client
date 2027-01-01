@@ -18,8 +18,44 @@ Rectangle {
     signal sideRequested(string side)
     signal certificateRequested
     signal editRequested
+    signal channelRequested
+    signal encryptionRequested(string account)
+    signal devicesRequested
+    signal pictureRequested(string link, string name)
+    signal videoRequested(string link, string name)
+    signal callDevicesRequested
+    signal surfacesRequested
+    signal callInviteRequested
+
+    /// Whether the call of this person is shown here.
+    readonly property bool hasCall: !!Phone.active && Phone.size !== "mini" && Phone.active.buffer === current.id
+    readonly property bool onlyCall: hasCall && Phone.size === "full"
 
     color: Theme.surface
+
+    // Files can be dropped anywhere on the conversation.
+    DropArea {
+        id: drop
+        anchors.fill: parent
+        z: 5
+        enabled: composer.canAttach
+        onEntered: drag => drag.accepted = drag.hasUrls
+        onDropped: drop => composer.attach(drop.urls.filter(url => url.toString().startsWith("file:")))
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 8
+            visible: drop.containsDrag
+            radius: 14
+            color: Theme.tint(Theme.surface, 0.9)
+            border.width: 2
+            border.color: Theme.secondary
+            Label {
+                anchors.centerIn: parent
+                text: qsTr("Share in %1").arg(conversation.current.name || "")
+                font.pixelSize: Theme.large
+            }
+        }
+    }
 
     /// Shows a message, and loads older ones until it is there.
     function jump(id) {
@@ -102,7 +138,11 @@ Rectangle {
                 Layout.bottomMargin: 6
                 Label {
                     Layout.fillWidth: true
-                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.name
+                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.profile && conversation.current.profile["display-name"] ? conversation.current.profile["display-name"] + " (" + conversation.current.name + ")" : conversation.current.name
+                    TapHandler {
+                        enabled: conversation.current.kind === "direct"
+                        onTapped: Ferrix.personWanted(conversation.current.name, null)
+                    }
                     font.pixelSize: Theme.large
                     font.weight: Font.Bold
                     elide: Text.ElideRight
@@ -112,7 +152,7 @@ Rectangle {
                 Text {
                     visible: text !== ""
                     Layout.fillWidth: true
-                    text: conversation.current.topic
+                    text: conversation.current.kind === "direct" && conversation.current.profile && conversation.current.profile.status ? Ferrix.escaped(conversation.current.profile.status) : conversation.current.topic
                     textFormat: Text.StyledText
                     linkColor: Theme.secondary
                     color: Theme.muted
@@ -122,11 +162,42 @@ Rectangle {
                     onLinkActivated: link => Qt.openUrlExternally(link)
                 }
             }
+            TextButton {
+                visible: !!Phone.inChannel && !(Phone.active && Phone.active.buffer === conversation.current.id)
+                text: Phone.inChannel ? qsTr("Join the call (%1)").arg(Phone.inChannel.count) : ""
+                kind: "primary"
+                onClicked: Phone.begin(Phone.inChannel.video)
+            }
+            Repeater {
+                model: [{ video: false, symbol: "phone" }, { video: true, symbol: "video" }]
+                IconButton {
+                    required property var modelData
+                    visible: !!Phone.here && !Phone.inChannel && !Phone.active && conversation.current.canWrite === true && (conversation.current.kind === "direct" || (conversation.current.kind === "channel" && Phone.here.group))
+                    symbol: modelData.symbol
+                    text: modelData.video ? qsTr("Call with video…") : qsTr("Call…")
+                    onClicked: Phone.begin(modelData.video)
+                }
+            }
             IconButton {
                 symbol: "search"
                 text: qsTr("Search (Ctrl+F)")
                 checked: conversation.side === "search"
                 onClicked: conversation.sideRequested("search")
+            }
+            IconButton {
+                readonly property var secrecy: conversation.current.secrecy || ({})
+                visible: secrecy.on === true || secrecy.available === true
+                symbol: secrecy.on ? "lock" : "unlock"
+                color: secrecy.on ? Theme.ok : Theme.muted
+                text: secrecy.on ? qsTr("Encrypted. Details") : qsTr("Not encrypted. Details")
+                onClicked: conversation.encryptionRequested("")
+            }
+            IconButton {
+                visible: conversation.current.kind === "channel"
+                enabled: conversation.current.canWrite === true
+                symbol: "gear"
+                text: qsTr("Channel settings")
+                onClicked: conversation.channelRequested()
             }
             IconButton {
                 visible: conversation.current.kind === "channel"
@@ -181,9 +252,29 @@ Rectangle {
             }
         }
 
+        // --- call ---
+        Loader {
+            id: stage
+            active: conversation.hasCall
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: conversation.onlyCall
+            Layout.preferredHeight: {
+                const call = Phone.active;
+                const pictures = !!call && (call.video || call.screen || call.participants.some(person => person.video || person.screen));
+                return Math.round(Math.min(conversation.height * 0.62, Math.max(210, conversation.height * (pictures ? 0.52 : 0.34))));
+            }
+            sourceComponent: CallStage {
+                onDevicesRequested: conversation.callDevicesRequested()
+                onSurfacesRequested: conversation.surfacesRequested()
+                onInviteRequested: conversation.callInviteRequested()
+            }
+        }
+
         // --- messages ---
         ListView {
             id: list
+            visible: !conversation.onlyCall
             /// Whether the newest message stays in view.
             property bool stick: true
             readonly property bool atEnd: atYEnd || contentHeight <= height
@@ -205,7 +296,18 @@ Rectangle {
                     composer.answers = message;
                     composer.input.forceActiveFocus();
                 }
+                onKeyRequested: account => conversation.encryptionRequested(account)
                 onRedactRequested: redact.ask(message)
+                onPictureRequested: (link, name) => conversation.pictureRequested(link, name)
+                onVideoRequested: (link, name) => conversation.videoRequested(link, name)
+                onEditRequested: {
+                    // What is already in the field is not lost.
+                    const before = composer.input.text.trim();
+                    composer.input.text = before ? before + "\n" + message.source : message.source;
+                    composer.input.cursorPosition = composer.input.length;
+                    composer.input.forceActiveFocus();
+                    Ferrix.ask("discard", { message: message.id });
+                }
                 onJumpRequested: id => conversation.jump(id)
             }
 
@@ -294,6 +396,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 20
             Layout.preferredHeight: Theme.small + 6
+            visible: !conversation.onlyCall
             readonly property var nicks: conversation.current.typing || []
             text: nicks.length === 0 ? "" : nicks.length === 1 ? qsTr("%1 is writing…").arg(nicks[0]) : nicks.length <= 3 ? qsTr("%1 are writing…").arg(nicks.join(", ")) : qsTr("Several people are writing…")
             color: Theme.muted
@@ -301,8 +404,39 @@ Rectangle {
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
         }
+        // --- why nothing can be sent encrypted now ---
+        Rectangle {
+            id: barrier
+            readonly property var secrecy: conversation.current.secrecy || ({})
+            readonly property string status: conversation.current.network && conversation.current.network.keys ? conversation.current.network.keys.status : "off"
+            readonly property bool online: !!conversation.current.network && conversation.current.network.phase === "online"
+            readonly property string why: !secrecy.on || !online ? "" : secrecy.stranger ? "stranger" : status !== "ready" && status !== "starting" ? status : ""
+
+            visible: why !== ""
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            implicitHeight: barrierRow.implicitHeight + 16
+            radius: 10
+            color: Theme.tint(Theme.warning, 0.14)
+            RowLayout {
+                id: barrierRow
+                anchors.fill: parent
+                anchors.margins: 8
+                anchors.leftMargin: 12
+                spacing: 10
+                Icon { name: "lock"; color: Theme.warning; size: 18 }
+                Label { Layout.fillWidth: true; font.pixelSize: Theme.small; text: Ferrix.unsealed(barrier.why, barrier.secrecy.stranger || ""); Accessible.role: Accessible.AlertMessage }
+                TextButton {
+                    visible: barrier.why !== "off" && barrier.why !== "guest"
+                    text: barrier.why === "stranger" ? qsTr("Go on with %1").arg(barrier.secrecy.stranger) : qsTr("Your devices…")
+                    onClicked: barrier.why === "stranger" ? Ferrix.question({ ask: "accept-stranger", conversation: conversation.current.name }) : conversation.devicesRequested()
+                }
+            }
+        }
         Composer {
             id: composer
+            visible: !conversation.onlyCall
             Layout.fillWidth: true
             onSent: list.toEnd()
         }

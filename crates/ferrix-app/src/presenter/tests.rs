@@ -1,4 +1,5 @@
-use ferrix_core::{BufferKind, Delivery, EventKind, Phase};
+use ferrix_core::calls::View;
+use ferrix_core::{BufferKind, Delivery, EventKind, Phase, Seal};
 
 use super::*;
 use crate::rows::apply;
@@ -22,6 +23,9 @@ impl Screen for Fake {
     }
     fn part(&mut self, part: Part, json: String) {
         self.parts.insert(part, json);
+    }
+    fn pictures(&self) -> studio::Show {
+        Box::new(|_, _| {})
     }
     fn event(&mut self, json: String) {
         self.events.push(json);
@@ -65,6 +69,9 @@ fn view(key: &str, unread: usize) -> BufferView {
         joined: true,
         unread,
         mentions: 0,
+        online: None,
+        away: false,
+        secrecy: ferrix_core::Secrecy::default(),
     }
 }
 
@@ -93,6 +100,10 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         tls: None,
         problem: None,
         caps: vec!["message-tags".into()],
+        away: None,
+        files: None,
+        keys: ferrix_core::Standing::default(),
+        commands: Vec::new(),
     }]));
     presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));
     presenter.update(Update::Opened { buffer: id("#a"), draft: "half a".into() });
@@ -150,6 +161,20 @@ fn the_first_unread_message_keeps_its_mark() {
 }
 
 #[test]
+fn what_is_encrypted_is_marked() {
+    let mut p = presenter(0);
+    let mut closed = text(1, "bob", "");
+    closed.sealed = Some(Arc::new(ferrix_core::Sealed { seal: Seal::Unknown, value: "x".into() }));
+    let mut unsent = text(2, "me", "secret");
+    unsent.delivery = Delivery::Unsealed { code: "changed", who: "bob".into() };
+    p.show_texts(&[closed, unsent, text(3, "bob", "open")]);
+    let rows = p.rows(List::Messages);
+    assert_eq!((&rows[0]["seal"], &rows[2]["seal"]), (&json!("unknown"), &Value::Null));
+    assert_eq!((&rows[1]["state"], &rows[1]["code"]), (&json!("unsealed"), &json!("changed")));
+    assert_eq!((&rows[1]["reason"], &rows[1]["source"]), (&json!("bob"), &json!("secret")));
+}
+
+#[test]
 fn joins_are_shown_only_when_wanted() {
     let mut p = presenter(0);
     let mut join = text(1, "bob", "");
@@ -184,4 +209,81 @@ fn nothing_stays_when_the_last_network_is_removed() {
     p.update(Update::Buffers(vec![]));
     assert!(p.rows(List::Messages).is_empty());
     assert_eq!(p.part(Part::Current)["id"], "");
+}
+
+fn calls() -> View {
+    use ferrix_core::calls::{Active, ChannelCall, Mode, Participant, Ringing, Status};
+    let active = Active {
+        id: "c1".into(),
+        peer: "#A".into(),
+        group: true,
+        mode: Mode::Mesh,
+        status: Status::Connected,
+        rings: false,
+        video: true,
+        since: 5,
+        encrypted: true,
+        code: Some("12345".into()),
+    };
+    let ringing = |id: &str, from: &str, channel: Option<&str>| Ringing {
+        id: id.into(),
+        from: from.into(),
+        channel: channel.map(Into::into),
+        video: false,
+    };
+    View {
+        available: true,
+        active: Some(active),
+        ringing: vec![
+            ringing("r1", "bob", None),
+            ringing("r2", "eve", Some("#b")),
+            ringing("r3", "eve", None),
+        ],
+        participants: vec![Participant { sid: "s1".into(), nick: "bob".into(), ..Participant::default() }],
+        channels: vec![ChannelCall {
+            id: "c2".into(),
+            channel: "#B".into(),
+            video: false,
+            count: 2,
+            by: "eve".into(),
+        }],
+        ..View::default()
+    }
+}
+
+#[test]
+fn calls_know_their_conversations() {
+    let mut p = presenter(0);
+    p.update(Update::Calls(vec![(1, calls())]));
+    let shown = p.part(Part::Calls);
+    assert_eq!(shown["active"]["buffer"], "1/#a");
+    assert_eq!(shown["active"]["code"], "12345");
+    assert_eq!(shown["active"]["participants"][0]["speaking"], false);
+    // Nobody may moderate without a rank in the channel.
+    assert_eq!(shown["active"]["moderator"], false);
+    assert_eq!(shown["ringing"][0]["buffer"], "1/bob");
+    assert_eq!(shown["ringing"][1]["buffer"], "1/#b");
+    assert_eq!(shown["ringing"][2]["buffer"], Value::Null);
+    assert_eq!(shown["networks"]["1"]["channels"][0]["buffer"], "1/#b");
+
+    p.studio_event(studio::Event::Speaking(["s1".to_owned()].into()));
+    assert_eq!(p.part(Part::Calls)["active"]["participants"][0]["speaking"], true);
+
+    p.update(Update::Calls(vec![(1, View { available: true, ..View::default() })]));
+    assert_eq!(p.part(Part::Calls)["active"], Value::Null);
+    p.update(Update::Calls(vec![(1, View::default())]));
+    assert_eq!(p.part(Part::Calls)["networks"], serde_json::json!({}));
+}
+
+#[test]
+fn a_shared_screen_is_forgotten_with_its_call() {
+    let mut p = presenter(0);
+    let mut view = calls();
+    p.update(Update::Calls(vec![(1, view.clone())]));
+    p.call(1, crate::request::Call::Screen { surface: Some("x".into()), sound: true });
+    p.call(1, crate::request::Call::Hush { sid: "s1".into(), on: true });
+    assert!(p.calls.shares());
+    view.active = None;
+    p.update(Update::Calls(vec![(1, view)]));
+    assert!(!p.calls.shares());
 }

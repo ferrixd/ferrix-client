@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "."
 
@@ -12,9 +13,16 @@ ColumnLayout {
     /// The message that is answered, or null.
     property var answers: null
     property string problem: ""
+    /// What was sent last from here.
+    property string last: ""
     readonly property alias input: input
-    readonly property var suggestions: input.text.match(/^\/[a-z]*$/i) ? Ferrix.commands(input.text.slice(1)) : []
+    readonly property var suggestions: input.text.match(/^\/[^\s\/]*$/) ? Ferrix.commands(input.text.slice(1)) : []
     property int suggestion: 0
+    /// The command of a bot that is being written, for its options.
+    readonly property var calling: {
+        const word = input.text.match(/^\/([^\s\/]+)\s/);
+        return word ? Ferrix.commands(word[1]).find(c => c.bot && c.name.toLowerCase() === word[1].toLowerCase()) || null : null;
+    }
 
     signal sent
 
@@ -27,14 +35,35 @@ ColumnLayout {
             if (event.what !== "opened" || event.id === composer.conversation)
                 return;
             composer.saveDraft();
+            // Nobody should be recorded without seeing it.
+            if (composer.recording)
+                Ferrix.endRecording(false);
             composer.conversation = event.id;
             composer.answers = null;
             composer.problem = "";
+            composer.last = "";
             input.text = event.draft;
             draftTimer.stop();
             input.cursorPosition = input.length;
             input.forceActiveFocus();
         }
+    }
+
+    /// Whether files can be shared here.
+    readonly property bool canAttach: !!Ferrix.network && !!Ferrix.network.files && Ferrix.current.canWrite && Ferrix.current.kind !== "server"
+
+    readonly property var recording: Ferrix.recording && Ferrix.recording.conversation === conversation ? Ferrix.recording : null
+
+    function attach(files) {
+        for (const file of files)
+            Ferrix.ask("attach", { id: conversation, file: file.toString() });
+    }
+
+    FileDialog {
+        id: fileDialog
+        title: qsTr("Share files")
+        fileMode: FileDialog.OpenFiles
+        onAccepted: composer.attach(selectedFiles)
     }
 
     function saveDraft() {
@@ -48,12 +77,17 @@ ColumnLayout {
         problem = Ferrix.check(input.text);
         if (problem)
             return;
+        if (calling && !Ferrix.current.canWrite) {
+            problem = qsTr("You cannot write here now. Your text stays here.");
+            return;
+        }
         const isCommand = input.text.startsWith("/") && !input.text.startsWith("//") && !input.text.startsWith("/me ");
         if (!isCommand && !Ferrix.current.canWrite) {
             problem = Ferrix.current.kind === "server" ? qsTr("Only commands can be sent here, such as /join.") : qsTr("You cannot write here now. Your text stays here.");
             return;
         }
         Ferrix.ask("send", { id: conversation, text: input.text, reply: answers ? answers.msgid : null });
+        last = input.text;
         input.clear();
         answers = null;
         draftTimer.stop();
@@ -122,7 +156,8 @@ ColumnLayout {
                 contentItem: RowLayout {
                     spacing: 8
                     Label { text: "/" + command.modelData.name; font.weight: Font.DemiBold; leftPadding: 8 }
-                    Label { text: command.modelData.usage; color: Theme.muted; Layout.fillWidth: true }
+                    Label { text: command.modelData.usage; color: Theme.muted; font.pixelSize: Theme.small }
+                    Label { text: Ferrix.about(command.modelData); color: Theme.muted; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; rightPadding: 8; font.pixelSize: Theme.small; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                 }
                 onClicked: {
                     composer.suggestion = index;
@@ -130,6 +165,22 @@ ColumnLayout {
                     input.forceActiveFocus();
                 }
             }
+        }
+    }
+
+    // --- what the command of a bot needs ---
+    Label {
+        visible: !!composer.calling
+        Layout.fillWidth: true
+        Layout.leftMargin: 20
+        Layout.rightMargin: 20
+        color: Theme.muted
+        font.pixelSize: Theme.small
+        text: {
+            if (!composer.calling)
+                return "";
+            const options = composer.calling.options.map(o => o.name + (o.required ? "*" : "") + (o.description ? " – " + o.description : "") + (o.choices.length ? " (" + o.choices.join(", ") + ")" : ""));
+            return [qsTr("To the bot %1").arg(composer.calling.bot) + (composer.calling.private ? ", " + qsTr("only for you") : ""), ...options].join("\n");
         }
     }
 
@@ -149,6 +200,47 @@ ColumnLayout {
             wrapMode: Text.NoWrap
         }
         IconButton { symbol: "close"; size: 14; text: qsTr("Do not answer"); onClicked: composer.answers = null }
+    }
+
+    // --- files on their way ---
+    Repeater {
+        model: Ferrix.uploads.filter(u => u.conversation === composer.conversation)
+        RowLayout {
+            id: upload
+            required property var modelData
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 14
+            spacing: 8
+            Icon { name: "lock"; size: 14; color: Theme.muted }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.NoWrap
+                elide: Text.ElideMiddle
+                font.pixelSize: Theme.small
+                color: upload.modelData.problem ? Theme.error : Theme.text
+                text: upload.modelData.name + (upload.modelData.problem ? " – " + Ferrix.fileProblem(upload.modelData.problem) : "")
+            }
+            ProgressBar {
+                visible: !upload.modelData.problem
+                indeterminate: upload.modelData.total === 0
+                to: Math.max(1, upload.modelData.total)
+                value: upload.modelData.sent
+                Layout.preferredWidth: 140
+                Accessible.name: qsTr("Upload of %1").arg(upload.modelData.name)
+            }
+            TextButton {
+                visible: !!upload.modelData.problem
+                text: qsTr("Try again")
+                onClicked: Ferrix.ask("retry-upload", { id: upload.modelData.id })
+            }
+            IconButton {
+                symbol: "close"
+                size: 14
+                text: upload.modelData.problem ? qsTr("Discard") : qsTr("Cancel")
+                onClicked: Ferrix.ask("cancel-upload", { id: upload.modelData.id })
+            }
+        }
     }
 
     Label {
@@ -174,7 +266,8 @@ ColumnLayout {
 
         ScrollView {
             id: scroll
-            anchors.left: parent.left
+            visible: !composer.recording
+            anchors.left: attachButton.visible ? attachButton.right : parent.left
             anchors.right: sendButton.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -191,13 +284,15 @@ ColumnLayout {
                 font.family: Theme.classic ? "monospace" : Qt.application.font.family
                 textFormat: TextArea.PlainText
                 background: null
-                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : qsTr("Message to %1").arg(Ferrix.current.name)
+                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : (Ferrix.current.secrecy && Ferrix.current.secrecy.on ? qsTr("Message to %1 (encrypted)") : qsTr("Message to %1")).arg(Ferrix.current.name)
                 Accessible.name: placeholderText
                 onTextChanged: {
                     composer.problem = "";
                     if (!activeFocus)
                         return;
                     draftTimer.restart();
+                    if (text === "/")
+                        Ferrix.ask("want-commands", {});
                     // Commands are nobody else's business.
                     if (text && !text.startsWith("/")) {
                         Ferrix.ask("typing", { active: true });
@@ -213,6 +308,12 @@ ColumnLayout {
                         event.accepted = true;
                         return;
                     }
+                    // Text goes into the field, and a picture on its way.
+                    if (event.matches(StandardKey.Paste) && !input.canPaste && composer.canAttach) {
+                        Ferrix.ask("attach", { id: composer.conversation, file: null });
+                        event.accepted = true;
+                        return;
+                    }
                     const list = composer.suggestions.length;
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         if (event.modifiers & Qt.ShiftModifier)
@@ -225,6 +326,10 @@ ColumnLayout {
                     } else if (list && (event.key === Qt.Key_Down || event.key === Qt.Key_Up) && !event.modifiers) {
                         composer.suggestion = (composer.suggestion + (event.key === Qt.Key_Down ? 1 : list - 1)) % list;
                         event.accepted = true;
+                    } else if (event.key === Qt.Key_Up && !event.modifiers && input.text === "" && composer.last) {
+                        input.text = composer.last;
+                        input.cursorPosition = input.length;
+                        event.accepted = true;
                     } else if (event.key === Qt.Key_Escape && composer.answers) {
                         composer.answers = null;
                         event.accepted = true;
@@ -232,16 +337,71 @@ ColumnLayout {
                 }
             }
         }
+        // --- a voice message ---
+        RowLayout {
+            visible: !!composer.recording
+            anchors.left: parent.left
+            anchors.right: sendButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 6
+            spacing: 10
+            IconButton { symbol: "trash"; text: qsTr("Discard the recording"); onClicked: Ferrix.endRecording(false) }
+            Rectangle {
+                implicitWidth: 10
+                implicitHeight: 10
+                radius: 5
+                color: Theme.error
+                Accessible.role: Accessible.StaticText
+                Accessible.name: qsTr("Recording")
+            }
+            Label { text: composer.recording ? Ferrix.clock(composer.recording.time) : ""; Layout.preferredWidth: 42 }
+            Row {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 28
+                spacing: 2
+                clip: true
+                Repeater {
+                    model: composer.recording ? composer.recording.levels : []
+                    Rectangle {
+                        required property real modelData
+                        width: 3
+                        height: Math.max(3, modelData * 28)
+                        y: (28 - height) / 2
+                        radius: 1.5
+                        color: Theme.secondary
+                    }
+                }
+            }
+        }
+        IconButton {
+            id: attachButton
+            visible: composer.canAttach && !composer.recording
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            symbol: "clip"
+            text: qsTr("Share files")
+            onClicked: fileDialog.open()
+        }
         IconButton {
             id: sendButton
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 4
-            symbol: "send"
-            text: qsTr("Send")
-            color: Theme.primary
-            enabled: input.text.trim() !== ""
-            onClicked: composer.send()
+            // An empty field has nothing to send, but room for a voice message.
+            readonly property bool voice: !composer.recording && composer.canAttach && input.text === ""
+            symbol: voice ? "microphone" : "send"
+            text: voice ? qsTr("Record a voice message") : qsTr("Send")
+            color: voice ? Theme.muted : Theme.primary
+            enabled: voice || !!composer.recording || input.text.trim() !== ""
+            onClicked: {
+                if (composer.recording)
+                    Ferrix.endRecording(true);
+                else if (voice)
+                    Ferrix.record(composer.conversation);
+                else
+                    composer.send();
+            }
         }
     }
 }

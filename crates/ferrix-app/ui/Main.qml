@@ -68,9 +68,92 @@ ApplicationWindow {
             case "invited":
                 toast.show(qsTr("%1 invites you to %2").arg(event.by).arg(event.channel), qsTr("Join"), () => Ferrix.ask("send", { id: event.network + "/", text: "/join " + event.channel }));
                 break;
+            case "wallops":
+                toast.show(qsTr("%1 to everybody: %2").arg(event.by).arg(event.text));
+                break;
+            case "key-wanted":
+                if (Ferrix.network && event.network === Ferrix.network.id && Ferrix.dialogs === 0)
+                    joinDialog.begin(event.channel);
+                else
+                    toast.show(qsTr("%1 needs a key.").arg(event.channel));
+                break;
+            case "not-banned":
+                toast.show(event.mute ? qsTr("%1 is not muted in %2.").arg(event.who).arg(event.channel) : qsTr("%1 is not banned in %2.").arg(event.who).arg(event.channel));
+                break;
+            case "not-encrypted":
+                toast.show(Ferrix.unsealed(event.code, event.who));
+                break;
+            case "device-waits":
+                if (Ferrix.network && event.network === Ferrix.network.id)
+                    toast.show(qsTr("A device of yours waits to read encrypted messages."), qsTr("Look"), () => accountDialog.begin());
+                else
+                    toast.show(qsTr("A device of yours waits to read encrypted messages."));
+                break;
+            case "ban-cannot-end":
+                toast.show(qsTr("Nothing was done: bans cannot end by themselves on this server."));
+                break;
+            case "somebody-else":
+                toast.show(qsTr("Nothing was done: somebody else is called %1 now.").arg(event.nick));
+                break;
+            case "ignoring":
+                toast.show(event.on ? qsTr("You do not see any more what %1 writes.").arg(event.nick) : qsTr("You see again what %1 writes.").arg(event.nick), event.on ? qsTr("Undo") : "", () => Ferrix.question({ ask: "ignore", nick: event.nick, account: null, on: false }));
+                break;
+            case "bot":
+                if (event.code === "requested")
+                    toast.show(qsTr("%1 asks for the bot %2 in %3").arg(event.by || qsTr("Somebody")).arg(event.nick).arg(event.channel) + (event.text ? ": " + event.text : ""));
+                else if (event.code === "denied")
+                    toast.show(qsTr("The bot %1 was refused in %2.").arg(event.nick).arg(event.channel));
+                break;
+            case "show":
+                if (event.pane === "channels")
+                    channelsDialog.begin(event.text);
+                else if (event.pane === "channel")
+                    channelDialog.begin("bots");
+                else if (event.pane === "ignored")
+                    ignoredDialog.begin();
+                else
+                    helpDialog.open();
+                break;
+            case "recorded":
+                if (event.problem)
+                    toast.show(Ferrix.fileProblem(event.problem));
+                break;
+            case "nothing-to-attach":
+                toast.show(qsTr("There is no file or picture to attach."));
+                break;
+            case "fetched":
+                if (event.want !== "save")
+                    break;
+                if (event.problem)
+                    toast.show(Ferrix.fileProblem(event.problem));
+                else
+                    toast.show(qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
+                break;
             case "mentioned":
-                if (!window.active)
-                    window.alert(0);
+                if (window.active)
+                    break;
+                window.alert(0);
+                if (Ferrix.settings.general.notifications !== "off")
+                    Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"));
+                break;
+            case "call-ended": {
+                const words = Phone.ended(event.peer, event.reason);
+                if (words)
+                    toast.show(words);
+                break;
+            }
+            case "call":
+                toast.show(Phone.problem(event.code));
+                break;
+            case "device-trouble":
+                // (The dialog before a call says it itself.)
+                if (!callPreview.visible)
+                    toast.show(Phone.trouble(event.device, event.detail));
+                break;
+            case "raise":
+                window.show();
+                window.raise();
+                window.requestActivate();
                 break;
             case "storage-failed":
                 toast.show(qsTr("The database does not work. New messages may be lost: %1").arg(event.detail));
@@ -102,6 +185,11 @@ ApplicationWindow {
             onJoinRequested: joinDialog.begin()
             onSecurityRequested: securityDialog.open()
             onChosen: window.showsList = false
+            onProfileRequested: profileDialog.begin()
+            onAwayRequested: awayDialog.begin()
+            onAccountRequested: accountDialog.begin()
+            onIgnoredRequested: ignoredDialog.begin()
+            onChannelsRequested: channelsDialog.begin("")
         }
         Conversation {
             id: conversation
@@ -114,6 +202,14 @@ ApplicationWindow {
             onSideRequested: side => window.toggleSide(side)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
+            onPictureRequested: (link, name) => pictureDialog.begin(link, name)
+            onVideoRequested: (link, name) => videoDialog.begin(link, name)
+            onEncryptionRequested: account => encryptionDialog.begin(account)
+            onDevicesRequested: accountDialog.begin()
+            onChannelRequested: channelDialog.begin("settings")
+            onCallDevicesRequested: callDevices.open()
+            onSurfacesRequested: surfaceDialog.begin()
+            onCallInviteRequested: callInvite.begin()
         }
         ColumnLayout {
             visible: window.side === "search" || (window.side === "members" && Ferrix.current.kind === "channel")
@@ -157,6 +253,77 @@ ApplicationWindow {
         onAddRequested: networkDialog.begin(null)
     }
 
+    // The call, while something else is open.
+    Loader {
+        id: miniCall
+        active: !!Phone.active && !(conversation.visible && conversation.hasCall)
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: 64
+        anchors.rightMargin: 14
+        z: 8
+        width: Math.min(320, parent.width - 28)
+        height: Phone.active && (Phone.active.video || Phone.active.participants.some(person => person.video || person.screen)) ? 270 : 170
+        sourceComponent: CallStage {
+            mini: true
+            onOpenRequested: {
+                if (window.narrow) {
+                    window.showsList = false;
+                    window.side = "";
+                }
+                if (Phone.active.buffer)
+                    Ferrix.open(Phone.active.buffer);
+            }
+        }
+    }
+
+    // Who calls.
+    Column {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 20
+        z: 20
+        width: Math.min(440, parent.width - 24)
+        spacing: 10
+        Repeater {
+            readonly property string names: Phone.calls.ringing.map(ring => ring.network + "/" + ring.id).join("\n")
+            model: names ? names.split("\n") : []
+            RingingCard { required property string modelData; key: modelData; width: parent.width }
+        }
+    }
+
+    // One picture on the whole screen.
+    Popup {
+        id: large
+        property int before: Window.Windowed
+        parent: Overlay.overlay
+        width: parent ? parent.width : 0
+        height: parent ? parent.height : 0
+        padding: 0
+        modal: true
+        focus: true
+        visible: Phone.large !== ""
+        closePolicy: Popup.CloseOnEscape
+        onAboutToShow: { before = window.visibility; window.visibility = Window.FullScreen; }
+        onClosed: { Phone.large = ""; window.visibility = before; }
+        onVisibleChanged: Ferrix.dialogs += visible ? 1 : -1
+        background: Rectangle { color: "#000000" }
+        contentItem: CallTile {
+            key: Phone.large || "me/camera"
+            radius: 0
+            TapHandler { onDoubleTapped: large.close() }
+            IconButton {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: 12
+                symbol: "minimize"
+                color: "#F1F3F6"
+                text: qsTr("Back to the window (Esc)")
+                onClicked: large.close()
+            }
+        }
+    }
+
     Toast {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
@@ -170,11 +337,54 @@ ApplicationWindow {
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
     SettingsDialog { id: settingsDialog }
+    AccountDialog { id: accountDialog }
+    AwayDialog { id: awayDialog }
+    CallPreview { id: callPreview }
+    CallInviteDialog { id: callInvite }
+    SurfaceDialog { id: surfaceDialog }
+    Dialog {
+        id: callDevices
+        title: qsTr("Microphone, camera and loudspeakers")
+        CallDevices {}
+    }
+    Connections {
+        target: Phone
+        function onPreviewWanted(target) { callPreview.begin(target); }
+    }
+    ChannelDialog { id: channelDialog }
+    ChannelsDialog { id: channelsDialog }
+    EncryptionDialog { id: encryptionDialog; onDevicesRequested: accountDialog.begin() }
+    HelpDialog { id: helpDialog }
+    IgnoredDialog { id: ignoredDialog }
+    ModerationDialog { id: moderationDialog }
+    ProfileDialog { id: profileDialog }
+    PictureDialog { id: pictureDialog }
+    VideoDialog { id: videoDialog }
+    PersonDialog {
+        id: personDialog
+        onModerationRequested: (what, nick, member) => moderationDialog.begin(what, nick, member)
+        onEditRequested: profileDialog.begin()
+        onKeyRequested: account => encryptionDialog.begin(account)
+    }
+    Connections {
+        target: Ferrix
+        function onPersonWanted(nick, member) { personDialog.begin(nick, member); }
+    }
     Switcher {
         id: switcher
         actions: [
             { name: qsTr("Add a network"), keys: "Ctrl+N", run: () => networkDialog.begin(null) },
             { name: qsTr("Join or write to somebody"), keys: "Ctrl+T", run: () => joinDialog.begin() },
+            { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
+            { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
+            { name: qsTr("Message encryption"), keys: "", run: () => { if (Ferrix.current.kind !== "server") encryptionDialog.begin(""); } },
+            { name: qsTr("Call"), keys: "", run: () => { if (!Phone.active) Phone.begin(false); } },
+            { name: qsTr("Call with video"), keys: "", run: () => { if (!Phone.active) Phone.begin(true); } },
+            { name: qsTr("My profile"), keys: "", run: () => profileDialog.begin() },
+            { name: qsTr("Account and devices"), keys: "", run: () => accountDialog.begin() },
+            { name: qsTr("Away"), keys: "", run: () => awayDialog.begin() },
+            { name: qsTr("Ignored people"), keys: "", run: () => ignoredDialog.begin() },
+            { name: qsTr("Keys and commands"), keys: "Ctrl+/", run: () => helpDialog.open() },
             { name: qsTr("Edit network"), keys: "", run: () => networkDialog.begin(Ferrix.network) },
             { name: qsTr("Connect again"), keys: "", run: () => Ferrix.ask("connect", { id: Ferrix.network.id }) },
             { name: qsTr("Disconnect"), keys: "", run: () => Ferrix.ask("disconnect", { id: Ferrix.network.id }) },
@@ -205,12 +415,16 @@ ApplicationWindow {
     Key { sequence: "Ctrl+Shift+F"; onActivated: window.begin("everywhere") }
     Key { sequence: "Ctrl+T"; onActivated: joinDialog.begin() }
     Key { sequence: "Ctrl+W"; onActivated: window.closeCurrent() }
+    Key { sequences: ["Ctrl+/", "Ctrl+Shift+7"]; onActivated: helpDialog.open() }
     Key { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
     Key { sequence: "Ctrl+N"; enabled: Ferrix.overview.stage === "ready" && Ferrix.dialogs === 0; onActivated: networkDialog.begin(null) }
     Key { sequences: ["Ctrl+Tab", "Alt+Down"]; onActivated: Ferrix.ask("step", { by: 1, unread: false }) }
     Key { sequences: ["Ctrl+Shift+Tab", "Ctrl+Backtab", "Alt+Up"]; onActivated: Ferrix.ask("step", { by: -1, unread: false }) }
     Key { sequence: "Alt+Shift+Down"; onActivated: Ferrix.ask("step", { by: 1, unread: true }) }
     Key { sequence: "Alt+Shift+Up"; onActivated: Ferrix.ask("step", { by: -1, unread: true }) }
+    Key { sequence: "Alt+M"; enabled: !!Phone.active; onActivated: Phone.toggleAudio() }
+    Key { sequence: "Alt+V"; enabled: !!Phone.active; onActivated: Phone.toggleVideo() }
+    Key { sequence: "Alt+H"; enabled: !!Phone.active && Phone.active.group; onActivated: Phone.toggleHand() }
     Key { sequence: "PgUp"; onActivated: conversation.scroll(-1) }
     Key { sequence: "PgDown"; onActivated: conversation.scroll(1) }
     Key {

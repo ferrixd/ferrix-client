@@ -15,6 +15,11 @@ state = "implemented"
 note = "Only in the core: neither the app nor the command line has an option for it yet."
 
 [[feature]]
+name = "Login with a passkey"
+state = "implemented"
+note = "On security keys with USB. The protocol is tested against ferrixd with a key made of software; no real security key was tried yet. Not the passkeys of Windows, macOS or a phone. The server has to allow https://<its domain> as the origin, without a port. Windows may want administrator rights for it. Not in the command line."
+
+[[feature]]
 name = "Login with OAUTHBEARER"
 state = "planned"
 
@@ -54,23 +59,48 @@ note = "Run by hand on Linux with X11. There are no automatic tests of the QML f
 
 [[feature]]
 name = "Notifications of the system"
-state = "planned"
+state = "implemented"
+note = "A click opens the conversation on Linux and FreeBSD only. Not tested with a desktop."
 
 [[feature]]
-name = "Profiles, contacts, settings of channels, moderation"
-state = "planned"
+name = "Markdown in messages, and previews of links from the server"
+state = "tested"
+
+[[feature]]
+name = "Profiles, who is online, ignoring people"
+state = "interoperable"
+
+[[feature]]
+name = "Settings of channels, bans, moderation, the list of channels"
+state = "interoperable"
+
+[[feature]]
+name = "Making an account, its password, e-mail address and devices"
+state = "interoperable"
+note = "Codes that come by mail are implemented, but not tested with a server."
+
+[[feature]]
+name = "Search on the server"
+state = "interoperable"
+
+[[feature]]
+name = "Commands of bots, and what bots do step by step"
+state = "interoperable"
 
 [[feature]]
 name = "Files and media"
-state = "planned"
+state = "interoperable"
+note = "Files are encrypted before the upload, in the format of the web client. Pictures and faces are shown, sound, voice messages and videos are played, everything else is saved. Videos need the multimedia part of Qt (on Debian: qml6-module-qtmultimedia) and its codecs. Files from other sites only on request."
 
 [[feature]]
 name = "End-to-end encryption"
-state = "planned"
+state = "interoperable"
+note = "Messages, reactions and the links to files, also with the web client. Experimental in ferrixd, and off by default there. Not in the command line: it keeps no keys."
 
 [[feature]]
 name = "Calls"
-state = "planned"
+state = "interoperable"
+note = "Between two people and in channels, with sound, camera and shared screens, encrypted end to end, also with the web client. Through the media server of ferrixd they are tested without a window. Only tried on Linux with X11, and with a test camera; the mouse pointer is not in a shared screen there. Not in the command line."
 
 [[feature]]
 name = "Android and iOS"

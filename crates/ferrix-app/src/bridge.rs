@@ -12,6 +12,7 @@ use std::sync::{Mutex, OnceLock, PoisonError};
 
 use cxx_qt::{CxxQtThread, CxxQtType as _, Threading as _};
 use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant};
+use ferrix_core::bots;
 use tokio::sync::mpsc;
 
 use crate::presenter::{List, Part, Paths, Presenter, Screen};
@@ -46,6 +47,13 @@ pub(crate) mod qobject {
         fn prepare_engine(engine: Pin<&mut QQmlApplicationEngine>);
         #[cxx_name = "useLanguage"]
         fn show_language(language: &QString);
+
+        include!("pictures.h");
+
+        /// Shows a picture of a call wherever one of this name is wanted. An
+        /// empty one takes it away.
+        #[cxx_name = "showPicture"]
+        fn show_picture(name: &str, width: u32, height: u32, rgbx: &[u8]);
     }
 
     extern "RustQt" {
@@ -56,6 +64,9 @@ pub(crate) mod qobject {
         #[qproperty(QString, current)]
         #[qproperty(QString, everywhere)]
         #[qproperty(QString, settings)]
+        #[qproperty(QString, bots)]
+        #[qproperty(QString, uploads)]
+        #[qproperty(QString, calls)]
         type Core = super::CoreRust;
 
         /// Something happened that is not part of the state.
@@ -73,6 +84,21 @@ pub(crate) mod qobject {
         /// What is wrong with a text before it is sent, or nothing.
         #[qinvokable]
         fn check(self: &Core, text: &QString) -> QString;
+
+        /// Why a server would refuse a field of a profile, or nothing.
+        #[qinvokable]
+        #[cxx_name = "checkField"]
+        fn check_field(self: &Core, key: &QString, value: &QString) -> QString;
+
+        /// The name of the time zone of this device.
+        #[qinvokable]
+        #[cxx_name = "timeZone"]
+        fn time_zone(self: &Core) -> QString;
+
+        /// Shows a notification of the system. A click on it opens the
+        /// conversation.
+        #[qinvokable]
+        fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString);
 
         /// Shows all texts in this language.
         #[qinvokable]
@@ -180,6 +206,9 @@ pub struct CoreRust {
     current: QString,
     everywhere: QString,
     settings: QString,
+    bots: QString,
+    uploads: QString,
+    calls: QString,
     requests: Option<mpsc::UnboundedSender<Request>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -229,7 +258,13 @@ impl qobject::Core {
         use ferrix_core::input::InputError;
         let value = match ferrix_core::input::parse(&text.to_string()) {
             Ok(_) => return QString::default(),
-            Err(InputError::UnknownCommand(name)) => serde_json::json!({ "why": "unknown", "name": name }),
+            Err(InputError::UnknownCommand(name)) => {
+                let typed = text.to_string();
+                match bots::read_call(&self.offers(), typed.trim_start_matches('/').trim()) {
+                    Ok(_) => return QString::default(),
+                    Err(error) => bot_problem(&name, error),
+                }
+            }
             Err(InputError::SeveralLines) => serde_json::json!({ "why": "lines" }),
             Err(InputError::Incomplete(name)) => serde_json::json!({ "why": "incomplete", "name": name }),
         };
@@ -241,12 +276,81 @@ impl qobject::Core {
         qobject::show_language(language);
     }
 
+    fn offers(&self) -> Vec<bots::Offer> {
+        serde_json::from_str(&self.bots.to_string()).unwrap_or_default()
+    }
+
+    #[allow(clippy::unused_self)]
+    fn check_field(&self, key: &QString, value: &QString) -> QString {
+        let (key, value) = (key.to_string(), value.to_string());
+        if key == "timezone" && !value.is_empty() && crate::clock::offset(&value).is_none() {
+            return QString::from("timezone");
+        }
+        let why = Some(value).filter(|v| !v.is_empty()).and_then(|v| ferrix_core::check_field(&key, &v));
+        QString::from(why.unwrap_or_default())
+    }
+
+    #[allow(clippy::unused_self)]
+    fn time_zone(&self) -> QString {
+        QString::from(&crate::clock::here().unwrap_or_default())
+    }
+
+    fn notify(&self, conversation: &QString, title: &QString, body: &QString) {
+        let id = conversation.to_string();
+        let requests = self.requests.clone();
+        let core = self.qt_thread();
+        let chosen = {
+            let id = id.clone();
+            move || {
+                let open = serde_json::from_value(serde_json::json!({ "do": "open", "id": id }));
+                if let (Some(requests), Ok(open)) = (requests, open) {
+                    let _ = requests.send(open);
+                }
+                let raise = serde_json::json!({ "what": "raise" }).to_string();
+                let _ = core.queue(move |core| core.happened(QString::from(&raise)));
+            }
+        };
+        crate::notify::show(id, title.to_string(), &body.to_string(), chosen);
+    }
+
     fn commands(&self, start: &QString) -> QString {
         let start = start.to_string().to_lowercase();
         let found = ferrix_core::input::COMMANDS.iter().filter(|(name, _)| name.starts_with(&start));
-        let found: Vec<_> =
+        let mut found: Vec<_> =
             found.map(|(name, usage)| serde_json::json!({ "name": name, "usage": usage })).collect();
+        for offer in self.offers().iter().filter(|o| o.written.to_lowercase().starts_with(&start)) {
+            let options = offer.command.options.iter().map(|option| {
+                let name = &option.name;
+                if option.required { format!("<{name}>") } else { format!("[{name}]") }
+            });
+            found.push(serde_json::json!({
+                "name": offer.written,
+                "usage": options.collect::<Vec<_>>().join(" "),
+                "bot": offer.bot,
+                "about": offer.command.description,
+                "options": offer.command.options,
+                "private": offer.context == bots::Context::Private,
+            }));
+        }
         QString::from(&serde_json::Value::from(found).to_string())
+    }
+}
+
+/// What is wrong with a command of a bot.
+fn bot_problem(name: &str, error: bots::CallError) -> serde_json::Value {
+    use bots::CallError;
+    use serde_json::json;
+    let about = |why: &str, option: &str, detail: &str| json!({ "why": why, "name": name, "option": option, "detail": detail });
+    match error {
+        CallError::Unknown => about("unknown", "", ""),
+        CallError::SayWhich(names) => about("which", "", &names.join(", ")),
+        CallError::Missing(option) => about("missing", &option, ""),
+        CallError::TooMany(value) => about("too-many", "", &value),
+        CallError::NotAChoice { option, choices } => about("choice", &option, &choices),
+        CallError::NotANumber(option) => about("number", &option, ""),
+        CallError::NotYesOrNo(option) => about("yes-no", &option, ""),
+        CallError::NotAChannel(option) => about("channel", &option, ""),
+        CallError::TooLong => about("too-long", "", ""),
     }
 }
 
@@ -362,11 +466,21 @@ impl Screen for QtScreen {
                 Part::Current => core.set_current(json),
                 Part::Everywhere => core.set_everywhere(json),
                 Part::Settings => core.set_settings(json),
+                Part::Bots => core.set_bots(json),
+                Part::Uploads => core.set_uploads(json),
+                Part::Calls => core.set_calls(json),
             }
         });
     }
 
     fn event(&mut self, json: String) {
         let _ = self.core.queue(move |core| core.happened(QString::from(&json)));
+    }
+
+    fn pictures(&self) -> crate::studio::Show {
+        Box::new(|name, picture| match picture {
+            Some(it) => qobject::show_picture(&name, it.width, it.height, &it.rgbx),
+            None => qobject::show_picture(&name, 0, 0, &[]),
+        })
     }
 }

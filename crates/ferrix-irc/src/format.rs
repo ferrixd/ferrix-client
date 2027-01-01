@@ -92,7 +92,8 @@ pub fn to_plain(text: &str) -> String {
     runs(text).into_iter().map(|(_, run)| run).collect()
 }
 
-fn escape(text: &str, out: &mut String) {
+/// Adds a text to HTML, as it is.
+pub fn escape(text: &str, out: &mut String) {
     let mut after_space = false;
     for c in text.chars() {
         match c {
@@ -132,6 +133,19 @@ fn find_link(text: &str) -> Option<(usize, usize)> {
         }
         from = start + "http".len();
     }
+}
+
+/// The web addresses in a text, in their order.
+#[must_use]
+pub fn links(text: &str) -> Vec<String> {
+    let plain = to_plain(text);
+    let mut rest = plain.as_str();
+    let mut out = Vec::new();
+    while let Some((start, end)) = find_link(rest) {
+        out.push(rest[start..end].to_owned());
+        rest = &rest[end..];
+    }
+    out
 }
 
 /// The text as HTML for a `Text` element, with web addresses as links.

@@ -2,11 +2,12 @@
 
 use std::sync::Arc;
 
-use ferrix_irc::isupport::ModeKind;
+use ferrix_e2ee::MESSAGE_TAG;
 use ferrix_irc::{Message, format, time};
-use ferrix_storage::{ChatMessage, Delivery, EventKind, MessageKind};
+use ferrix_storage::{ChatMessage, Delivery, EventKind, MessageKind, Seal, Sealed};
 
 use super::{BufferKind, CatchUp, Member, Notice, Phase, SERVER, Session, StoreOp, selector};
+use super::{ask, bots, channel};
 use crate::batch::{Batch, Item};
 use crate::config::Problem;
 
@@ -19,6 +20,10 @@ const DIRECT_DAYS: i64 = 7;
 
 /// The longest reaction that is shown: one emoji can have many code points.
 const MAX_REACTION: usize = 64;
+
+/// The length and the waveform of a voice message.
+pub(super) const VOICE: &str = "+ferrix.chat/voice";
+pub(super) const MAX_VOICE: usize = 512;
 
 impl Session {
     /// Takes one line of the server.
@@ -34,7 +39,12 @@ impl Session {
         match item {
             Item::Message(message) => {
                 let own = message.tag("label").map(str::to_owned);
-                self.message(&message, own.as_deref().or(label));
+                let label = own.as_deref().or(label);
+                if let Some(asked) = label.and_then(|label| self.link.asked.remove(label)) {
+                    self.answered(asked, &[message]);
+                } else {
+                    self.message(&message, label);
+                }
             }
             Item::Batch(batch) => self.batch(batch, label),
         }
@@ -43,7 +53,18 @@ impl Session {
     fn batch(&mut self, batch: Batch, label: Option<&str>) {
         let own = batch.opening.tag("label").map(str::to_owned);
         let label = own.as_deref().or(label);
+        if let Some(asked) = label.and_then(|label| self.link.asked.remove(label)) {
+            let mut answer = Vec::new();
+            ask::lines(Item::Batch(batch), &mut answer);
+            self.answered(asked, &answer);
+            return;
+        }
         match batch.kind.as_str() {
+            "draft/bot-cmds" => {
+                let mut list = Vec::new();
+                ask::lines(Item::Batch(batch), &mut list);
+                self.on_bot_list(&list);
+            }
             "chathistory" => self.on_history(batch),
             "draft/chathistory-targets" => self.on_targets(&batch),
             "draft/multiline" => {
@@ -60,8 +81,12 @@ impl Session {
     }
 
     #[allow(clippy::too_many_lines)] // One line for each command.
-    fn message(&mut self, message: &Message, label: Option<&str>) {
+    pub(super) fn message(&mut self, message: &Message, label: Option<&str>) {
         let at = message.tag("time").and_then(time::parse).unwrap_or_else(time::now);
+        self.link.msgid = message.tag("msgid").filter(|id| !id.is_empty()).map(str::to_owned);
+        if self.call_line(message) {
+            return;
+        }
         match message.command.as_str() {
             "PING" => self.send(&Message::new("PONG", message.params.iter().cloned())),
             "ERROR" => self.link.error = Some(format::to_plain(message.last())),
@@ -70,10 +95,12 @@ impl Session {
             "900" => {
                 self.account = Some(message.param(2).to_owned());
                 self.changes.network = true;
+                self.check_secrets();
             }
             "901" => {
                 self.account = None;
                 self.changes.network = true;
+                self.check_secrets();
             }
             "903" | "907" => self.on_login_result(true, message),
             "902" | "904" | "905" | "906" => self.on_login_result(false, message),
@@ -85,6 +112,7 @@ impl Session {
                 self.link.isupport.apply(tokens.take(count));
                 self.network_name = self.link.isupport.network().map(format::clean);
                 self.changes.network = true;
+                self.check_secrets();
             }
             "375" => self.link.motd.clear(),
             "372" => {
@@ -108,7 +136,45 @@ impl Session {
             "331" => self.set_topic(message.param(1), ""),
             "353" => self.on_names(message),
             "366" => self.on_names_end(message.param(1)),
-            "305" | "306" | "221" | "333" | "329" | "324" | "002" | "003" | "004" => {}
+            "305" => self.away = None,
+            "324" => {
+                let key = self.fold(message.param(1));
+                if let Some(buffer) = self.buffers.get_mut(&key) {
+                    buffer.modes.clear();
+                }
+                self.apply_modes(&key, message.params.get(2..).unwrap_or_default());
+            }
+            "306" | "221" | "333" | "329" | "002" | "003" | "004" => {}
+            "730" | "731" => self.on_monitor(message, message.command == "730"),
+            "732" | "733" | "734" | "965" | "770" | "771" => {}
+            "964" => channel::learn_names(&mut self.link.mode_names, message),
+            "761" => self.on_metadata(message.param(1), message.param(2), Some(message.param(4))),
+            "766" => self.on_metadata(message.param(1), message.param(2), None),
+            "METADATA" => {
+                let value = message.params.get(3).map(String::as_str);
+                self.on_metadata(message.param(0), message.param(1), value);
+            }
+            "774" => self.sync_later(message.param(1), message.param(2).parse().unwrap_or(0), time::now()),
+            "475" => self.tell(Notice::KeyWanted { channel: message.param(1).to_owned() }),
+            "PROP" => self.on_prop(message, at),
+            "WALLOPS" => {
+                let (by, text) = (format::clean(message.nick()), format::to_plain(message.last()));
+                self.event(SERVER, EventKind::Wallops, &by, &text, at);
+                self.tell(Notice::Wallops { by, text });
+            }
+            "CMDSLIST" => {
+                for item in message.params.iter().flat_map(|param| param.split(' ')) {
+                    match (item.strip_prefix('+'), item.strip_prefix('-')) {
+                        (Some(name), _) if self.link.commands.len() < 1000 => {
+                            self.link.commands.insert(name.to_ascii_lowercase());
+                        }
+                        (_, Some(name)) => {
+                            self.link.commands.remove(&name.to_ascii_lowercase());
+                        }
+                        _ => {}
+                    }
+                }
+            }
             "PRIVMSG" | "NOTICE" => self.on_text(message, label, at),
             "TAGMSG" => self.on_tags(message, at, true),
             "JOIN" => self.on_join(message, at),
@@ -125,6 +191,11 @@ impl Session {
             "AWAY" => {
                 let away = !message.params.is_empty();
                 self.each_member(message.nick(), |member| member.away = away);
+                let key = self.fold(message.nick());
+                if let Some(buffer) = self.buffers.get_mut(&key) {
+                    buffer.away = away;
+                    self.changes.buffers = true;
+                }
             }
             "ACCOUNT" => {
                 let account = Some(message.param(0)).filter(|a| *a != "*").map(str::to_owned);
@@ -132,16 +203,26 @@ impl Session {
             }
             "INVITE" if self.is_me(message.param(0)) => {
                 let (by, channel) = (message.nick().to_owned(), message.param(1).to_owned());
-                self.changes.notices.push(Notice::Invited { by, channel });
+                if !self.is_ignored(&by, message.tag("account")) {
+                    self.changes.notices.push(Notice::Invited { by, channel });
+                }
+            }
+            "INVITE" => {
+                let key = self.fold(message.param(1));
+                self.event(&key, EventKind::Invite, message.nick(), message.param(0), at);
             }
             "REDACT" => {
                 let key = self.target_key(message, message.param(0));
                 self.remove_message(&key, message.param(1));
             }
             "RENAME" => self.on_rename(message, at),
+            "KEYS" => self.on_keys(message),
             "MARKREAD" => self.on_read_marker(message),
             "FAIL" => self.on_fail(message, label),
-            "ACK" | "PONG" | "CHGHOST" | "SETNAME" | "INVITE" | "BATCH" => {}
+            "ACK" | "PONG" | "CHGHOST" | "SETNAME" | "BATCH" => {}
+            // A token among them is nobody's to read.
+            "NOTE" if message.param(0) == "ACCOUNT" && message.param(1).contains("TOKEN") => {}
+            "NOTE" if self.on_bot_note(message, at) => {}
             "WARN" | "NOTE" => self.event(SERVER, EventKind::Info, "", message.last(), at),
             code if code.len() == 3 && code.starts_with(['4', '5']) => {
                 match label.and_then(|label| self.link.pending.remove(label)) {
@@ -174,6 +255,18 @@ impl Session {
             self.fail(Problem::AccountRequired);
             return;
         }
+        // An empty field of a profile is no mistake.
+        if message.param(0) == "METADATA" && message.param(1) == "KEY_NOT_SET" {
+            self.on_metadata(message.param(2), message.param(3), None);
+            return;
+        }
+        if message.param(0) == "KEYS" {
+            // Only the last line of an upload has a label.
+            if matches!(message.param(2), "DATA" | "TO") && self.link.facts.trouble.len() < 10 {
+                self.link.facts.trouble.push(message.clone());
+            }
+            return;
+        }
         if message.param(0) == "CHATHISTORY" {
             // Another try will not go better, and nobody asked for it.
             self.link.older.clear();
@@ -197,7 +290,7 @@ impl Session {
 
     /// The key of the conversation a message to `target` belongs to: for a
     /// direct message, that with the other person.
-    fn target_key(&self, message: &Message, target: &str) -> String {
+    pub(super) fn target_key(&self, message: &Message, target: &str) -> String {
         let target = self.link.isupport.strip_status(target);
         if self.is_me(target) && !self.is_me(message.nick()) {
             self.fold(message.nick())
@@ -207,7 +300,7 @@ impl Session {
     }
 
     /// Makes a message of a line, or `None` when there is nothing to show.
-    fn chat_message(&self, message: &Message, at: i64) -> Option<ChatMessage> {
+    pub(super) fn chat_message(&self, message: &Message, at: i64) -> Option<ChatMessage> {
         let text = message.last();
         let notice = message.command == "NOTICE";
         let (kind, text) = match text.strip_prefix('\x01') {
@@ -221,17 +314,22 @@ impl Session {
             None => (MessageKind::Text, text),
         };
         let filled = |value: &&str| !value.is_empty();
+        let sealed = message.tag(MESSAGE_TAG).filter(filled);
+        let msgid = message.tag("msgid").filter(filled);
         Some(ChatMessage {
-            id: self.next_id(),
-            msgid: message.tag("msgid").filter(filled).map(str::to_owned),
+            id: msgid.and_then(|id| self.found_ids.get(id).copied()).unwrap_or_else(|| self.next_id()),
+            msgid: msgid.map(str::to_owned),
             time: at,
             nick: format::clean(message.nick()),
             account: message.tag("account").filter(filled).map(str::to_owned),
             kind,
-            text: text.to_owned(),
+            // What is there for other clients is not what was said.
+            text: if sealed.is_some() { String::new() } else { text.to_owned() },
+            sealed: sealed.map(|value| Arc::new(Sealed { seal: Seal::Waiting, value: value.to_owned() })),
             reply_to: reply_target(message).map(str::to_owned),
             own: self.is_me(message.nick()),
             bot: message.tag("bot").is_some(),
+            voice: message.tag(VOICE).filter(|v| filled(v) && v.len() <= MAX_VOICE).map(str::to_owned),
             ..ChatMessage::default()
         })
     }
@@ -242,18 +340,35 @@ impl Session {
             self.event(SERVER, EventKind::Info, "", message.last(), at);
             return;
         }
-        let Some(chat) = self.chat_message(message, at) else { return };
+        let Some(mut chat) = self.chat_message(message, at) else { return };
         if chat.own
             && let Some((key, id)) = label.and_then(|label| self.link.pending.remove(label))
         {
-            self.confirm(&key, id, chat);
+            if chat.sealed.is_some() {
+                self.confirm_sealed(&key, id, chat);
+            } else {
+                self.confirm(&key, id, chat);
+            }
             return;
         }
         let target = self.link.isupport.strip_status(message.param(0));
-        let name = if self.is_me(target) && !chat.own { message.nick() } else { target };
+        let to_me = self.is_me(target) && !chat.own;
+        if to_me && self.is_ignored(&chat.nick, chat.account.as_deref()) {
+            return;
+        }
+        // The answer of a bot to this person alone stands where they asked.
+        if let Some(place) = self.place_of_call(chat.reply_to.as_deref()).filter(|_| to_me)
+            && self.buffers.contains_key(&place)
+        {
+            self.on_steps(message, at);
+            chat.aside = self.buffers.get(&place).is_some_and(|b| b.kind == BufferKind::Channel);
+            self.add_message(&place, chat);
+            return;
+        }
+        let name = if to_me { message.nick() } else { target };
         // A new conversation: everything before this message counts as read.
         let key = self.ensure(name, at - 1);
-        if chat.own {
+        if chat.own && chat.sealed.is_none() {
             let waiting =
                 self.buffers.get(&key).and_then(|b| b.unconfirmed(&chat.text).map(|i| b.messages[i].id));
             if let Some(id) = waiting {
@@ -266,26 +381,52 @@ impl Session {
         {
             self.changes.typing.insert(key.clone());
         }
-        self.add_message(&key, chat);
-    }
-
-    /// Adds a message that is not known yet, and saves it.
-    fn add_message(&mut self, key: &str, message: ChatMessage) {
-        let open = self.open.as_deref() == Some(key);
-        let Some(buffer) = self.buffers.get_mut(key) else { return };
-        if message.msgid.as_deref().is_some_and(|msgid| buffer.position(msgid).is_some()) {
+        let before = self.buffers.get(&key).map_or(0, |b| b.mentions);
+        let msgid = chat.msgid.clone();
+        if chat.sealed.is_some() {
+            if self.add_message(&key, chat.clone()) {
+                self.open_line(&key, chat, true, false);
+            }
             return;
         }
-        self.changes.store.push(StoreOp::Save { key: key.to_owned(), message: Arc::new(message.clone()) });
+        self.add_message(&key, chat);
+        if let Some(buffer) = self.buffers.get(&key).filter(|b| b.mentions > before)
+            && let Some(last) = buffer.messages.iter().rev().find(|m| m.msgid == msgid)
+        {
+            self.changes.notices.push(Notice::Mentioned {
+                direct: buffer.kind == BufferKind::Direct,
+                conversation: buffer.name.clone(),
+                message: Arc::clone(last),
+                key: key.clone(),
+            });
+        }
+        self.on_steps(message, at);
+    }
+
+    /// Adds a message that is not known yet, and saves it. Says whether it is
+    /// new.
+    pub(super) fn add_message(&mut self, key: &str, message: ChatMessage) -> bool {
+        let open = self.open.as_deref() == Some(key);
+        let Some(buffer) = self.buffers.get_mut(key) else { return false };
+        if message.msgid.as_deref().is_some_and(|msgid| buffer.position(msgid).is_some()) {
+            return false;
+        }
+        // What cannot be read yet is saved with what it says.
+        let waiting = message.sealed.as_ref().is_some_and(|sealed| sealed.seal == Seal::Waiting);
+        if !message.aside && !waiting {
+            let op = StoreOp::Save { key: key.to_owned(), message: Arc::new(message.clone()) };
+            self.changes.store.push(op);
+        }
         buffer.insert(message);
         buffer.trim(open);
         self.changes.messages.insert(key.to_owned());
         self.recount(key);
+        true
     }
 
     /// The server has an own message. It gets the time and the place it has
     /// for everybody else.
-    fn confirm(&mut self, key: &str, id: i64, confirmed: ChatMessage) {
+    pub(super) fn confirm(&mut self, key: &str, id: i64, confirmed: ChatMessage) {
         if let Some(buffer) = self.buffers.get_mut(key)
             && let Some(at) = buffer.messages.iter().position(|m| m.id == id)
         {
@@ -304,6 +445,7 @@ impl Session {
             self.changes.messages.insert(key.to_owned());
             self.recount(key);
         }
+        self.forget_sealed(msgid);
         // Also when it is not in memory.
         self.changes.store.push(StoreOp::Redact { key: key.to_owned(), msgid: msgid.to_owned() });
     }
@@ -312,27 +454,30 @@ impl Session {
     fn on_tags(&mut self, message: &Message, at: i64, live: bool) {
         let key = self.target_key(message, message.param(0));
         let nick = format::clean(message.nick());
+        if self.is_ignored(&nick, message.tag("account")) {
+            return;
+        }
+        if live && self.on_bot_tags(message, at) {
+            return;
+        }
+        if let Some(call) = message.tag(bots::CALL) {
+            self.on_call(message, call, at);
+            return;
+        }
+        if live {
+            self.on_steps(message, at);
+            self.on_preview(message, &key);
+        }
+        if message.tag(MESSAGE_TAG).is_some() {
+            if self.buffers.contains_key(&key) {
+                self.open_reaction(&key, message, at, live);
+            }
+            return;
+        }
         for (tag, on) in [("+draft/react", true), ("+draft/unreact", false)] {
             let emoji = format::clean(message.tag(tag).unwrap_or_default());
             let Some(msgid) = reply_target(message) else { continue };
-            if emoji.trim().is_empty() || emoji.len() > MAX_REACTION {
-                continue;
-            }
-            let changed = self
-                .buffers
-                .get_mut(&key)
-                .and_then(|b| b.find_mut(msgid))
-                .is_some_and(|m| if on { m.react(&emoji, &nick) } else { m.unreact(&emoji, &nick) });
-            if changed {
-                self.changes.messages.insert(key.clone());
-            }
-            self.changes.store.push(StoreOp::React {
-                key: key.clone(),
-                msgid: msgid.to_owned(),
-                emoji,
-                nick: nick.clone(),
-                on,
-            });
+            self.apply_reaction(&key, msgid, &emoji, &nick, on);
         }
         if live && !self.is_me(message.nick()) && self.buffers.contains_key(&key) {
             let seconds = match message.tag("+typing") {
@@ -349,6 +494,23 @@ impl Session {
             }
             self.changes.typing.insert(key);
         }
+    }
+
+    pub(super) fn apply_reaction(&mut self, key: &str, msgid: &str, emoji: &str, nick: &str, on: bool) {
+        let emoji = format::clean(emoji);
+        if emoji.trim().is_empty() || emoji.len() > MAX_REACTION {
+            return;
+        }
+        let changed = self
+            .buffers
+            .get_mut(key)
+            .and_then(|b| b.find_mut(msgid))
+            .is_some_and(|m| if on { m.react(&emoji, nick) } else { m.unreact(&emoji, nick) });
+        if changed {
+            self.changes.messages.insert(key.to_owned());
+        }
+        let (key, msgid, nick) = (key.to_owned(), msgid.to_owned(), nick.to_owned());
+        self.changes.store.push(StoreOp::React { key, msgid, emoji, nick, on });
     }
 
     // --- history ---
@@ -380,6 +542,7 @@ impl Session {
             if message.command == "CHATHISTORY"
                 && self.kind_of(name) == BufferKind::Direct
                 && !self.is_me(name)
+                && !self.is_ignored(name, None)
             {
                 let key = self.ensure(name, 0);
                 if self.link.caps.has("draft/read-marker") {
@@ -409,6 +572,7 @@ impl Session {
         let end = batch.opening.tag("draft/chathistory-end").is_some();
         let mut page = Vec::new();
         let mut reactions = Vec::new();
+        let mut deleted = Vec::new();
         for item in batch.items {
             let message = match item {
                 Item::Message(message) => message,
@@ -422,7 +586,8 @@ impl Session {
             match message.command.as_str() {
                 "PRIVMSG" | "NOTICE" => page.extend(self.chat_message(&message, at)),
                 "TAGMSG" => reactions.push((message, at)),
-                _ => {}
+                "REDACT" => deleted.push(message.param(1).to_owned()),
+                _ => page.extend(self.past_event(&message, at)),
             }
         }
         let asked_older = self.link.older.remove(&key);
@@ -432,17 +597,18 @@ impl Session {
             self.changes.messages.insert(key.clone());
         }
         let first = page.first().map(|m| (m.time, selector(m)));
-        let met = page.iter().any(|m| m.msgid.as_deref().is_some_and(|id| buffer.position(id).is_some()));
         let older = asked_older || self.link.catch_up.get(&key).is_some_and(|state| state.pages > 0);
         self.merge(&key, page, older);
         for (message, at) in reactions {
             self.on_tags(&message, at, false);
         }
+        for msgid in deleted {
+            self.remove_message(&key, &msgid);
+        }
         // Newest first: go on until this meets what is known from before.
         if let Some(mut state) = self.link.catch_up.remove(&key)
             && let Some((oldest, selector)) = first
             && state.known > 0
-            && !met
             && oldest > state.known
             && !end
             && state.pages < CATCH_UP_PAGES
@@ -466,6 +632,7 @@ impl Session {
             // An own message whose fate was unclear did arrive after all. The
             // same text from long ago is another message.
             if message.own
+                && message.sealed.is_none()
                 && let Some(at) = buffer.unconfirmed(&message.text)
                 && message.time >= buffer.messages[at].time - 120_000
             {
@@ -473,8 +640,11 @@ impl Session {
                 self.confirm(key, id, message);
                 continue;
             }
-            let op = StoreOp::Save { key: key.to_owned(), message: Arc::new(message.clone()) };
-            self.changes.store.push(op);
+            let sealed = message.sealed.is_some().then(|| message.clone());
+            if sealed.is_none() && !matches!(message.kind, MessageKind::Event(_)) {
+                let op = StoreOp::Save { key: key.to_owned(), message: Arc::new(message.clone()) };
+                self.changes.store.push(op);
+            }
             // What is older than the window belongs to the database only, if
             // that has more messages in between.
             let fits =
@@ -486,6 +656,9 @@ impl Session {
                     buffer.insert(message);
                 }
                 self.changes.messages.insert(key.to_owned());
+            }
+            if let Some(message) = sealed {
+                self.open_line(key, message, false, false);
             }
         }
         self.recount(key);
@@ -517,6 +690,17 @@ impl Session {
                 buffer.members.clear();
                 buffer.read_unknown = fresh;
             }
+            self.link.looked.remove(&key);
+            self.forget_modes(&key);
+            self.learn_modes(&key);
+            if let Some(channel_key) = self.joining.remove(&key) {
+                if let Some(buffer) = self.buffers.get_mut(&key) {
+                    buffer.channel_key = Some(channel_key.clone());
+                }
+                self.changes
+                    .store
+                    .push(StoreOp::ChannelKey { key: key.clone(), channel_key: Some(channel_key) });
+            }
             self.changes.buffers = true;
             if self.show_joined.as_ref() == Some(&key) {
                 self.changes.show = self.show_joined.take();
@@ -528,6 +712,8 @@ impl Session {
         let member = Member {
             nick: format::clean(nick),
             account: Some(message.param(1)).filter(|a| !matches!(*a, "" | "*")).map(str::to_owned),
+            bot: message.tag("bot").is_some(),
+            id: self.next_id(),
             ..Member::default()
         };
         let folded = self.fold(nick);
@@ -552,6 +738,7 @@ impl Session {
         }
         self.changes.members.insert(key.clone());
         self.event(&key, kind, nick, text, at);
+        self.left(nick);
     }
 
     fn on_kick(&mut self, message: &Message, at: i64) {
@@ -566,11 +753,7 @@ impl Session {
             self.changes.buffers = true;
         }
         self.changes.members.insert(key.clone());
-        let text = match message.param(2) {
-            "" => victim.to_owned(),
-            reason => format!("{victim} ({reason})"),
-        };
-        self.event(&key, EventKind::Kick, message.nick(), &text, at);
+        self.event(&key, EventKind::Kick, message.nick(), &kick_text(victim, message.param(2)), at);
     }
 
     fn on_quit(&mut self, message: &Message, at: i64) {
@@ -582,6 +765,8 @@ impl Session {
             self.changes.members.insert(key.clone());
             self.event(&key, EventKind::Quit, message.nick(), message.param(0), at);
         }
+        self.left(message.nick());
+        self.forget_person(&folded);
     }
 
     fn on_nick(&mut self, message: &Message, at: i64) {
@@ -600,6 +785,18 @@ impl Session {
             }
             self.changes.members.insert(key.clone());
             self.event(&key, EventKind::Nick, old, new, at);
+        }
+        if let Some(profile) = self.profiles.remove(&from) {
+            self.profiles.insert(to.clone(), profile);
+            self.changes.profiles = true;
+        }
+        self.rename_bot(old, new);
+        self.forget_person(&from);
+        self.forget_person(&to);
+        let mapping = self.link.isupport.casemapping();
+        let account = self.account_of(new);
+        if self.ignored.renamed(mapping, old, new, account.as_deref()) {
+            self.ignored_changed();
         }
         // A conversation stays with its name: who has the old nick next is
         // somebody else, and so may be who takes the new one.
@@ -649,6 +846,7 @@ impl Session {
     fn on_names_end(&mut self, channel: &str) {
         let key = self.fold(channel);
         let casemapping = self.link.isupport.casemapping();
+        let ids = Arc::clone(&self.ids);
         let Some(buffer) = self.buffers.get_mut(&key) else { return };
         let Some(names) = buffer.names.take() else { return };
         let mut before = std::mem::take(&mut buffer.members);
@@ -658,10 +856,18 @@ impl Session {
             if let Some(old) = before.remove(&folded) {
                 member.account = old.account;
                 member.away = old.away;
+                member.bot = old.bot;
+                member.id = old.id;
+            } else {
+                member.id = ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
             }
             buffer.members.insert(folded, member);
         }
-        self.changes.members.insert(key);
+        self.changes.members.insert(key.clone());
+        self.pump(&key);
+        if self.open.as_ref() == Some(&key) {
+            self.look(&key);
+        }
     }
 
     fn on_mode(&mut self, message: &Message, at: i64) {
@@ -670,35 +876,79 @@ impl Session {
         if buffer.kind != BufferKind::Channel {
             return;
         }
-        let ranks = self.link.isupport.ranks();
-        let mut params = message.params.iter().skip(2);
-        let mut on = true;
-        for letter in message.param(1).chars() {
-            let kind = match letter {
-                '+' | '-' => {
-                    on = letter == '+';
-                    continue;
-                }
-                letter => self.link.isupport.mode_kind(letter),
-            };
-            let takes_param = match kind {
-                Some(ModeKind::List | ModeKind::Always | ModeKind::Rank) => true,
-                Some(ModeKind::WhenSet) => on,
-                Some(ModeKind::Flag) | None => false,
-            };
-            let param = if takes_param { params.next() } else { None };
-            let rank = ranks.iter().find(|&&(mode, _)| mode == letter);
-            if let (Some(&(_, prefix)), Some(nick)) = (rank, param) {
-                let folded = self.fold(nick);
-                if let Some(member) = self.buffers.get_mut(&key).and_then(|b| b.members.get_mut(&folded)) {
-                    let has = |p: char| if p == prefix { on } else { member.prefixes.contains(p) };
-                    member.prefixes = ranks.iter().map(|&(_, p)| p).filter(|&p| has(p)).collect();
-                    self.changes.members.insert(key.clone());
-                }
-            }
-        }
+        self.apply_modes(&key, message.params.get(1..).unwrap_or_default());
         let text = message.params.get(1..).unwrap_or_default().join(" ");
         self.event(&key, EventKind::Mode, message.nick(), &text, at);
+    }
+
+    /// Somebody is in none of the common channels any more.
+    fn left(&mut self, nick: &str) {
+        let folded = self.fold(nick);
+        if self.channels_of(&folded).is_empty() {
+            self.forget_bot(nick);
+        }
+    }
+
+    /// `730` and `731`: who came and who went.
+    fn on_monitor(&mut self, message: &Message, online: bool) {
+        for entry in message.last().split(',') {
+            let key = self.fold(entry.split('!').next().unwrap_or(entry));
+            if let Some(buffer) = self.buffers.get_mut(&key)
+                && buffer.kind == BufferKind::Direct
+            {
+                buffer.online = Some(online);
+                buffer.away &= online;
+                self.changes.buffers = true;
+            }
+        }
+    }
+
+    /// What the server found out about a link. Only a server sends these.
+    fn on_preview(&mut self, message: &Message, key: &str) {
+        let title = format::to_plain(message.tag("obsidianirc/link-preview-title").unwrap_or_default());
+        let from_server = message.source.as_ref().is_none_or(|source| source.user.is_none());
+        let Some(msgid) = reply_target(message).filter(|_| from_server && !title.is_empty()) else { return };
+        let preview = ferrix_storage::Preview {
+            title: title.chars().take(300).collect(),
+            snippet: format::to_plain(message.tag("obsidianirc/link-preview-snippet").unwrap_or_default())
+                .chars()
+                .take(600)
+                .collect(),
+            image: message.tag("obsidianirc/link-preview-meta").unwrap_or_default().to_owned(),
+        };
+        let found = self.buffers.get_mut(key).and_then(|b| b.find_mut(msgid));
+        if let Some(found) = found.filter(|m| m.sealed.is_none()) {
+            found.preview = Some(Arc::new(preview));
+            self.changes.messages.insert(key.to_owned());
+        }
+    }
+
+    /// Something that happened in a channel, from the history.
+    fn past_event(&self, message: &Message, at: i64) -> Option<ChatMessage> {
+        let rest = |from: usize| message.params.get(from..).unwrap_or_default().join(" ");
+        let (kind, text) = match message.command.as_str() {
+            "JOIN" => (EventKind::Join, String::new()),
+            "PART" => (EventKind::Part, message.param(1).to_owned()),
+            "QUIT" => (EventKind::Quit, message.param(0).to_owned()),
+            "NICK" => (EventKind::Nick, message.param(0).to_owned()),
+            "TOPIC" => (EventKind::Topic, message.param(1).to_owned()),
+            "MODE" | "PROP" => (EventKind::Mode, rest(1)),
+            "RENAME" => (EventKind::Rename, message.param(1).to_owned()),
+            "INVITE" => (EventKind::Invite, message.param(0).to_owned()),
+            "KICK" => (EventKind::Kick, kick_text(message.param(1), message.param(2))),
+            _ => return None,
+        };
+        // Without an id it could not be told from the same event seen live.
+        let msgid = message.tag("msgid").filter(|id| !id.is_empty())?;
+        Some(ChatMessage {
+            id: self.next_id(),
+            msgid: Some(msgid.to_owned()),
+            time: at,
+            nick: format::clean(message.nick()),
+            kind: MessageKind::Event(kind),
+            text,
+            ..ChatMessage::default()
+        })
     }
 
     fn on_rename(&mut self, message: &Message, at: i64) {
@@ -714,10 +964,15 @@ impl Session {
             self.changes.show = Some(to.clone());
         }
         self.changes.buffers = true;
+        self.rename_secret(&from, &to);
         let op = StoreOp::Rename { from, to: to.clone(), name: name.to_owned() };
         self.changes.store.push(op);
         self.event(&to, EventKind::Rename, message.nick(), name, at);
     }
+}
+
+fn kick_text(victim: &str, reason: &str) -> String {
+    if reason.is_empty() { victim.to_owned() } else { format!("{victim} ({reason})") }
 }
 
 /// The message a line answers or reacts to.

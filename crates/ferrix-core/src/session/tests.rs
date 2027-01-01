@@ -1,7 +1,12 @@
 use ferrix_auth::{Method, Secret};
 
+use ferrix_e2ee::{Content, MESSAGE_TAG, Opened, Place, Trust};
+use ferrix_storage::Seal;
+
 use super::*;
+use crate::answer::{Act, ModeChange, Outcome, Question};
 use crate::input::{self, Input};
+use crate::secrets::{KeyStatus, Reply, Request, Secrecy, Standing, Unsealed};
 
 const LS: &str = ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256 message-tags server-time echo-message batch \
     labeled-response draft/chathistory draft/multiline=max-bytes=4096,max-lines=100 draft/read-marker \
@@ -9,7 +14,17 @@ const LS: &str = ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256 message-tags server-time
 
 fn session(credentials: Option<Credentials>) -> Session {
     let identity = Identity { nick: "me".into(), realname: String::new(), credentials };
-    Session::new(identity, Options { typing: true, sync_read: true }, Arc::new(AtomicI64::new(1)))
+    Session::new(
+        identity,
+        Options {
+            typing: true,
+            sync_read: true,
+            keys: true,
+            callers: Default::default(),
+            encrypt_calls: true,
+        },
+        Arc::new(AtomicI64::new(1)),
+    )
 }
 
 fn login(method: Method) -> Option<Credentials> {
@@ -86,7 +101,7 @@ fn a_guest_gets_online_and_joins_again() {
     assert_eq!(sent(&mut session), ["CAP END"]);
     receive(&mut session, &[":s 001 me :Hi", ":s 376 me :End"]);
     assert_eq!(session.phase, Phase::Online);
-    assert_eq!(sent(&mut session), ["JOIN #Old"]);
+    assert_eq!(sent(&mut session), ["JOIN #Old", "MODE me +w"]);
 }
 
 #[test]
@@ -466,4 +481,419 @@ fn hostile_lines_do_no_harm() {
         }
     }
     session.receive(&[0xff; 600]);
+}
+
+/// Somebody who is an operator in #c, with everything a newer server has.
+fn operator() -> Session {
+    let mut session = session(None);
+    session.connected(true);
+    let more = "draft/metadata-3 soju.im/search draft/bot-cmds draft/bot-tools draft/named-modes \
+        obby.world/channel-bots account-tag extended-monitor";
+    receive(&mut session, &[&format!("{LS} {more}")]);
+    acknowledge(&mut session);
+    receive(
+        &mut session,
+        &[
+            ":s 001 me :Welcome",
+            ":s 005 me CHANTYPES=# PREFIX=(ov)@+ CHANMODES=beI,k,l,CMcimnpst CASEMAPPING=ascii MODES=2 SILENCE=2 MONITOR=100 WHOX EXTBAN=~,amt :are",
+            ":s 422 me :no MOTD",
+            ":me!u@h JOIN #c * :me",
+            ":s 353 me = #c :@me!u@h +anna!a@h bob!b@h",
+            ":s 366 me #c :End",
+            "@account=eva :eva!e@h JOIN #c eva :Eva",
+        ],
+    );
+    sent(&mut session);
+    session.take_changes();
+    session
+}
+
+/// The label of the newest request.
+fn label(session: &mut Session) -> (String, String) {
+    let line = sent(session).pop().unwrap();
+    let (tag, line) = line.split_once(' ').unwrap();
+    (tag.strip_prefix("@label=").unwrap().to_owned(), line.to_owned())
+}
+
+#[test]
+fn bans_hit_what_stays_the_same() {
+    let mut session = operator();
+    say(&mut session, "/mute eva 2h");
+    let (q, line) = label(&mut session);
+    assert_eq!(line, "USERHOST eva");
+    receive(&mut session, &[&format!("@label={q} :s 302 me :eva=+e@host")]);
+    assert_eq!(sent(&mut session), ["MODE #c +b ~t:120:~m:~a:eva"], "the account");
+
+    say(&mut session, "/ban bob");
+    let (q, _) = label(&mut session);
+    receive(&mut session, &[&format!("@label={q} :s 302 me :bob*=-b@host")]);
+    assert_eq!(sent(&mut session), ["MODE #c +b *!*@host"], "no account: the address");
+    say(&mut session, "/ban *!*@evil");
+    assert_eq!(sent(&mut session), ["MODE #c +b *!*@evil"]);
+
+    say(&mut session, "/unban bob");
+    let (q, _) = label(&mut session);
+    receive(&mut session, &[&format!("@label={q} :s 302 me :bob=-b@host")]);
+    let (q, line) = label(&mut session);
+    assert_eq!(line, "MODE #c b");
+    receive(
+        &mut session,
+        &[
+            &format!("@label={q} :s BATCH +1 labeled-response"),
+            "@batch=1 :s 367 me #c *!*@host me 5",
+            "@batch=1 :s 367 me #c ~m:*!*@host me 5",
+            "@batch=1 :s 368 me #c :End",
+            ":s BATCH -1",
+        ],
+    );
+    assert_eq!(sent(&mut session), ["MODE #c -b *!*@host"], "the mute stays");
+}
+
+#[test]
+fn nobody_is_kicked_by_mistake() {
+    let mut session = operator();
+    let id = session.members("#c").iter().find(|m| m.nick == "bob").unwrap().id;
+    receive(&mut session, &[":bob!b@h PART #c", ":anna!a@h NICK bob"]);
+    sent(&mut session);
+    session.act("#c", Act::Kick { nick: "bob".into(), reason: String::new(), member: Some(id) });
+    assert!(sent(&mut session).is_empty());
+    assert!(matches!(&session.take_changes().notices[..], [Notice::SomebodyElse { .. }]));
+}
+
+#[test]
+fn settings_of_a_channel_are_read_and_changed() {
+    let mut session = operator();
+    receive(
+        &mut session,
+        &[":s 964 me * 1:ban=b 2:key=k 3:limit=l 4:inviteonly=i 4:secret=s 4:new.example/quiet 5:op=@o"],
+    );
+    session.act("#c", Act::Look);
+    let asked = sent(&mut session);
+    assert!(asked[0].ends_with(" MODE #c") && asked[1].ends_with(" PROP #c"), "{asked:?}");
+    let label = |line: &str| line.split(' ').next().unwrap().to_owned();
+    receive(&mut session, &[&format!("{} :s 324 me #c +ikl alt 5", label(&asked[0]))]);
+    receive(&mut session, &[&format!("{} :s 961 me #c :inviteonly new.example/quiet", label(&asked[1]))]);
+    let answers = session.take_changes().answers;
+    let Some(Answer::Channel(info)) = answers.last() else { panic!("{answers:?}") };
+    assert!(info.operator && info.can_end && info.has_bots);
+    assert_eq!((info.key.as_str(), info.limit.as_str()), ("alt", "5"));
+    let on: Vec<_> = info.switches.iter().map(|s| (s.mode.as_str(), s.on)).collect();
+    assert_eq!(on, [("i", true), ("s", false), ("new.example/quiet", true)]);
+
+    let change = |mode: &str, on, value: Option<&str>| ModeChange {
+        mode: mode.into(),
+        on,
+        value: value.map(str::to_owned),
+    };
+    let modes = vec![
+        change("i", false, None),
+        change("k", true, Some("neu")),
+        change("s", true, None),
+        change("new.example/quiet", false, None),
+    ];
+    session.act("#c", Act::Change { topic: Some("a\nb".into()), modes });
+    assert_eq!(
+        sent(&mut session),
+        ["TOPIC #c :a b", "MODE #c -k alt", "PROP #c -new.example/quiet", "MODE #c +ks neu", "MODE #c -i",]
+    );
+    // And as the server reports it.
+    receive(&mut session, &[":me!u@h PROP #c +key=neu -inviteonly +op=anna"]);
+    assert_eq!(session.buffer("#c").unwrap().channel_key.as_deref(), Some("neu"));
+    assert_eq!(session.members("#c").iter().find(|m| m.nick == "anna").unwrap().prefixes, "@+");
+}
+
+#[test]
+fn ignored_people_are_not_seen() {
+    let mut session = operator();
+    receive(&mut session, &["@msgid=1 :bob!b@h PRIVMSG #c :me: hallo"]);
+    assert_eq!(session.buffer("#c").unwrap().mentions, 1);
+    say(&mut session, "/ignore bob");
+    assert_eq!(sent(&mut session), ["SILENCE +bob!*@*"]);
+    assert_eq!(session.buffer("#c").unwrap().mentions, 0);
+    receive(
+        &mut session,
+        &[
+            "@msgid=2 :bob!b@h PRIVMSG #c :nochmal me",
+            ":bob!b@h PRIVMSG me :geheim",
+            "@+typing=active :bob!b@h TAGMSG #c",
+            ":bob!b@h INVITE me #x",
+        ],
+    );
+    assert_eq!(session.buffer("#c").unwrap().unread, 0);
+    assert!(session.visible("#c").iter().all(|m| m.nick != "bob" || matches!(m.kind, MessageKind::Event(_))));
+    assert!(session.buffer("bob").is_none() && session.typing("#c").is_empty());
+    assert!(!session.take_changes().notices.iter().any(|n| matches!(n, Notice::Invited { .. })));
+    // With another name, they are still the same person.
+    receive(&mut session, &[":bob!b@h NICK bobby"]);
+    assert_eq!(sent(&mut session), ["SILENCE -bob!*@*", "SILENCE +bobby!*@*"]);
+    say(&mut session, "/unignore bobby");
+    assert_eq!(
+        session.visible("#c").iter().filter(|m| m.nick == "bob" && m.kind == MessageKind::Text).count(),
+        2
+    );
+}
+
+#[test]
+fn profiles_arrive_and_are_saved() {
+    let mut session = operator();
+    receive(
+        &mut session,
+        &[
+            ":s 761 me Anna display-name * :Anna A.",
+            ":s 761 me #c url * :x",
+            ":s METADATA anna status * :im Zug",
+            ":s 774 me #c 1",
+            ":s 774 me #d 2",
+        ],
+    );
+    assert_eq!(session.profiles()["anna"]["status"], "im Zug");
+    session.tick(time::now() + 1000);
+    assert!(sent(&mut session).is_empty());
+    session.tick(time::now() + 2100);
+    assert_eq!(sent(&mut session), ["METADATA *ALL SYNC"]);
+    receive(&mut session, &[":anna!a@h NICK ann", ":s 766 me ann display-name"]);
+    assert_eq!(session.profiles()["ann"].len(), 1);
+
+    let fields = vec![("status".to_owned(), "da".to_owned()), ("bio".to_owned(), String::new())];
+    session.question(Question::Profile { fields });
+    let asked = sent(&mut session);
+    assert!(asked[0].ends_with("METADATA * SET status da") && asked[1].ends_with("METADATA * SET bio"));
+    let label = |at: usize| asked[at].split(' ').next().unwrap().to_owned();
+    session.take_changes();
+    receive(&mut session, &[&format!("{} :s 761 me * status * :da", label(0))]);
+    assert!(session.take_changes().answers.is_empty(), "one is missing");
+    receive(&mut session, &[&format!("{} :s FAIL METADATA KEY_NOT_SET * bio :no", label(1))]);
+    let answers = session.take_changes().answers;
+    assert!(matches!(&answers[..], [Answer::Done { what: "profile", outcome: Outcome::Done { .. } }]));
+    assert_eq!(session.profiles()["me"]["status"], "da");
+}
+
+#[test]
+fn a_lost_connection_answers_open_questions() {
+    let mut session = operator();
+    let secret = |text: &str| Secret::new(text);
+    session.question(Question::ChangePassword { old: secret("mit Leerzeichen"), new: secret("neu") });
+    session.question(Question::ChangePassword { old: secret("alt"), new: secret("neu") });
+    session.disconnected(Phase::Waiting);
+    let changes = session.take_changes();
+    let codes: Vec<_> = changes
+        .answers
+        .iter()
+        .filter_map(|answer| match answer {
+            Answer::Done { what: "password", outcome: Outcome::Refused { code, .. } } => Some(code.as_str()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(codes, ["UNSENDABLE", "NO_ANSWER"]);
+    assert!(changes.password.is_none());
+}
+
+#[test]
+fn bots_are_called_and_show_their_work() {
+    use crate::bots::{self, encode};
+    use serde_json::json;
+    let mut session = operator();
+    session.want_commands("#c", 1);
+    session.want_commands("#c", 2);
+    assert_eq!(sent(&mut session), ["@+draft/bot-cmds-query TAGMSG #c"]);
+    let list = encode(&json!({ "commands": [
+        { "name": "weather", "contexts": ["private"], "options": [{ "name": "city", "type": "string" }] },
+    ] }));
+    receive(&mut session, &[&format!("@+draft/bot-cmds={list} :bob!b@h TAGMSG #c")]);
+    let call = bots::read_call(&session.offers("#c"), "weather Berlin").unwrap();
+    session.call_bot("#c", call);
+    let line = sent(&mut session).pop().unwrap();
+    let tag = line.strip_prefix("@+draft/bot-cmd=").unwrap().split(' ').next().unwrap();
+    assert!(line.ends_with(" TAGMSG bob"), "private: {line}");
+
+    // The call and the answer stand in the channel, for this person alone.
+    receive(&mut session, &[&format!("@msgid=call;+draft/bot-cmd={tag} :me!u@h TAGMSG bob")]);
+    let work = |value| encode(&value);
+    let start = work(json!({ "msg": "workflow", "id": "w", "state": "start", "trigger": "call" }));
+    let step = work(
+        json!({ "msg": "step", "wid": "w", "sid": "1", "type": "text", "state": "running", "content": "Ich su" }),
+    );
+    let more = work(
+        json!({ "msg": "step", "wid": "w", "sid": "1", "type": "text", "state": "complete", "content": "che" }),
+    );
+    for news in [start, step, more] {
+        receive(&mut session, &[&format!("@+draft/bot-tools={news} :bob!b@h TAGMSG me")]);
+    }
+    receive(&mut session, &["@msgid=a;+draft/reply=call :bob!b@h PRIVMSG me :Sonne"]);
+    assert_eq!(texts(&session, "#c"), ["/weather city:Berlin", "Sonne"]);
+    assert!(session.buffer("bob").is_none());
+    let workflows = session.workflows("#c");
+    assert_eq!(
+        (workflows[0].trigger.as_str(), workflows[0].steps[0].content.as_str()),
+        ("call", "Ich suche")
+    );
+    session.tell_bot(workflows[0].key, "cancel", None, None);
+    assert!(sent(&mut session)[0].ends_with(" TAGMSG bob"));
+    session.tick(time::now() + 11 * 60 * 1000);
+    assert_eq!(session.workflows("#c")[0].state, "silent");
+}
+
+#[test]
+fn events_in_the_history_are_shown_once() {
+    let mut session = operator();
+    receive(&mut session, &["@msgid=t;time=2027-01-01T00:00:01.000Z :bob!b@h TOPIC #c :neu"]);
+    sent(&mut session);
+    session.adopt("#c", Vec::new());
+    let before = session.buffer("#c").unwrap().messages.len();
+    receive(
+        &mut session,
+        &[
+            ":s BATCH +h chathistory #c",
+            "@batch=h;msgid=j;time=2027-01-01T00:00:00.000Z :bob!b@h JOIN #c",
+            "@batch=h;msgid=t;time=2027-01-01T00:00:01.000Z :bob!b@h TOPIC #c :neu",
+            ":s BATCH -h",
+        ],
+    );
+    assert_eq!(session.buffer("#c").unwrap().messages.len(), before + 1);
+}
+
+/// Logged in, on a server with encrypted messages and with keys that are
+/// ready. `#c` has the members me and anna.
+fn with_keys() -> Session {
+    let mut session = session(None);
+    session.connected(true);
+    receive(&mut session, &[&format!("{LS} ferrix.chat/e2ee account-tag")]);
+    acknowledge(&mut session);
+    receive(
+        &mut session,
+        &[
+            ":s 900 me me!u@h me :You are logged in",
+            ":s 001 me :Welcome",
+            ":s 005 me CHANTYPES=# PREFIX=(ov)@+ CHANMODES=beI,k,l,Eimnst CASEMAPPING=ascii ferrix.chat/E2EE=optional :are supported",
+            ":s 422 me :no MOTD",
+            ":me!u@h JOIN #c me :me",
+            ":anna!a@h JOIN #c anna :Anna",
+            ":s 353 me = #c :@me!u@h anna!a@h",
+            ":s 366 me #c :End",
+        ],
+    );
+    let started = session.take_changes().secrets;
+    assert!(
+        started.iter().any(|r| matches!(r, Request::Start { account } if account == "me")),
+        "{started:?}"
+    );
+    session.on_reply(Reply::Standing(Standing { status: KeyStatus::Ready, ..Standing::default() }));
+    sent(&mut session);
+    session
+}
+
+fn sealed_line(msgid: &str, value: &str) -> String {
+    format!("@{MESSAGE_TAG}={value};msgid={msgid};account=anna :anna!a@h PRIVMSG #c :[encrypted]")
+}
+
+/// The request to decrypt, with its number.
+fn to_open(changes: &Changes) -> i64 {
+    let found = changes.secrets.iter().find_map(|r| match r {
+        Request::Open { id, .. } => Some(*id),
+        _ => None,
+    });
+    found.expect("something to decrypt")
+}
+
+#[test]
+fn encrypted_messages_wait_until_they_can_be_read() {
+    let mut session = with_keys();
+    receive(&mut session, &[&sealed_line("s1", "abc")]);
+    let changes = session.take_changes();
+    let id = to_open(&changes);
+    assert!(changes.notices.is_empty() && !changes.store.iter().any(|op| matches!(op, StoreOp::Save { .. })));
+    let message =
+        Arc::clone(&session.buffer("#c").unwrap().messages[session.buffer("#c").unwrap().messages.len() - 1]);
+    assert_eq!((message.text.as_str(), message.sealed.as_ref().unwrap().seal), ("", Seal::Waiting));
+
+    let content = Content { text: Some("hi me".into()), ..Content::new(Place::Channel("#c".into())) };
+    let opened = Opened::Content { content, trust: Trust::Known };
+    session.on_reply(Reply::Opened { id, opened });
+    let changes = session.take_changes();
+    assert_eq!(texts(&session, "#c"), ["hi me"]);
+    assert!(changes.store.iter().any(|op| matches!(op, StoreOp::Save { .. })));
+    assert!(matches!(&changes.notices[..], [Notice::Mentioned { message, .. }] if message.text == "hi me"));
+    // Somebody writes encrypted: so does this client from now on.
+    assert!(session.secrecy("#c").on);
+}
+
+#[test]
+fn nothing_is_sent_readable_where_messages_are_encrypted() {
+    let mut session = with_keys();
+    session.question(Question::Encrypt { conversation: "#c".into(), on: true });
+    say(&mut session, "secret");
+    let lines = sent(&mut session);
+    assert!(!lines.iter().any(|l| l.contains("secret")), "{lines:?}");
+    let seal = |changes: Changes| {
+        let mut all = changes.secrets.into_iter();
+        all.find_map(|r| match r {
+            Request::Seal { id, accounts, content, .. } => Some((id, accounts, content)),
+            _ => None,
+        })
+    };
+    // The server says whether the channel wants it, if it has not yet.
+    receive(&mut session, &["@label=q1 :s 324 me #c +nt", "@label=q2 :s 324 me #c +nt"]);
+    let (id, accounts, content) = seal(session.take_changes()).expect("something to encrypt");
+    assert_eq!((accounts, content.text.as_deref()), (vec!["anna".to_owned()], Some("secret")));
+    session.on_reply(Reply::Sealed { id, value: Ok("XYZ".into()) });
+    let lines = sent(&mut session);
+    assert!(
+        lines.iter().any(|l| l.contains(&format!("{MESSAGE_TAG}=XYZ")) && !l.contains("secret")),
+        "{lines:?}"
+    );
+
+    assert!(!session.input("#c", input::parse("/raw PRIVMSG #c :secret").unwrap(), None));
+    assert!(sent(&mut session).is_empty());
+
+    // Without keys the text stays here.
+    say(&mut session, "again");
+    let (id, ..) = seal(session.take_changes()).expect("something to encrypt");
+    session.on_reply(Reply::Sealed { id, value: Err(Unsealed { code: "changed", who: "anna".into() }) });
+    assert!(sent(&mut session).is_empty());
+    let last = session.buffer("#c").unwrap().messages.last().cloned().unwrap();
+    assert_eq!(last.delivery, Delivery::Unsealed { code: "changed", who: "anna".into() });
+}
+
+#[test]
+fn what_is_written_right_after_turning_it_on_waits() {
+    for account in [Some("dora"), None] {
+        let mut session = with_keys();
+        receive(&mut session, &[":dora!d@h PRIVMSG me :hi"]);
+        sent(&mut session);
+        session.question(Question::Encrypt { conversation: "dora".into(), on: true });
+        assert!(session.input("dora", input::parse("secret").unwrap(), None));
+        let asked = sent(&mut session);
+        assert!(!asked.iter().any(|l| l.contains("secret")), "{asked:?}");
+        let label = asked.iter().find(|l| l.contains("WHOIS")).unwrap().split(' ').next().unwrap();
+        let batch = [
+            Some(format!("{label} :s BATCH +w labeled-response")),
+            Some("@batch=w :s 311 me dora d h * :Dora".to_owned()),
+            account.map(|a| format!("@batch=w :s 330 me dora {a} :is logged in as")),
+            Some("@batch=w :s 318 me dora :End".to_owned()),
+            Some(":s BATCH -w".to_owned()),
+        ];
+        for line in batch.into_iter().flatten() {
+            receive(&mut session, &[&line]);
+        }
+        let lines = sent(&mut session);
+        assert!(!lines.iter().any(|l| l.contains("secret")), "{lines:?}");
+        let changes = session.take_changes();
+        let seals = changes.secrets.iter().any(|r| matches!(r, Request::Seal { .. }));
+        let refused = changes.notices.iter().any(|n| matches!(n, Notice::NoAccount { .. }));
+        assert_eq!((seals, refused), (account.is_some(), account.is_none()));
+        if account.is_none() {
+            let last = session.buffer("dora").unwrap().messages.last().cloned().unwrap();
+            assert!(matches!(last.delivery, Delivery::Unsealed { code: "no-account", .. }));
+        }
+    }
+}
+
+#[test]
+fn a_server_without_encryption_changes_nothing() {
+    let mut session = online();
+    receive(&mut session, &[":anna!a@h PRIVMSG #c :hello"]);
+    say(&mut session, "open");
+    assert!(sent(&mut session).iter().any(|l| l.ends_with("PRIVMSG #c open")));
+    assert!(session.take_changes().secrets.is_empty());
+    assert_eq!(session.secrecy("#c"), Secrecy::default());
 }

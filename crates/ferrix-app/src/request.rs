@@ -1,6 +1,6 @@
 //! What the interface asks for, as JSON.
 
-use ferrix_core::{BufferId, NetworkConfig};
+use ferrix_core::{Act, BufferId, Enroll, NetworkConfig, Question};
 use ferrix_settings::Settings;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
@@ -24,6 +24,18 @@ impl<'de> Deserialize<'de> for Id {
     }
 }
 
+/// What to do with a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Want {
+    /// As large as fits into a conversation.
+    Picture,
+    /// As large as a screen.
+    Large,
+    Face,
+    Save,
+}
+
 /// A password on its way in. Never printed.
 #[derive(Clone, Default, Deserialize)]
 pub(crate) struct Password(pub(crate) String);
@@ -32,6 +44,77 @@ impl std::fmt::Debug for Password {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str("Password(…)")
     }
+}
+
+/// A look at camera and microphone before a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) struct Look {
+    pub(crate) audio: bool,
+    pub(crate) video: bool,
+}
+
+/// What to do with a call. `audio` and `video` say what is on at first.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "call", rename_all = "kebab-case")]
+pub(crate) enum Call {
+    Place {
+        nick: String,
+        audio: bool,
+        video: bool,
+    },
+    Accept {
+        id: String,
+        audio: bool,
+        video: bool,
+    },
+    Start {
+        channel: String,
+        audio: bool,
+        video: bool,
+        encrypted: bool,
+    },
+    Join {
+        id: String,
+        audio: bool,
+        video: bool,
+    },
+    Reject {
+        id: String,
+    },
+    HangUp,
+    Audio {
+        on: bool,
+    },
+    Video {
+        on: bool,
+    },
+    Hand {
+        up: bool,
+    },
+    /// Shows a screen or a window, or nothing any more.
+    Screen {
+        surface: Option<String>,
+        #[serde(default)]
+        sound: bool,
+    },
+    /// Turns off the sound that somebody shares, only here.
+    Hush {
+        sid: String,
+        on: bool,
+    },
+    Invite {
+        nick: String,
+    },
+    Mute {
+        nick: String,
+        on: bool,
+    },
+    Remove {
+        nick: String,
+        ban: bool,
+    },
+    /// Ends it for everybody.
+    End,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -109,6 +192,84 @@ pub(crate) enum Request {
     Search {
         text: String,
     },
+    /// Something in a channel.
+    Channel {
+        id: Id,
+        act: Act,
+    },
+    Ask {
+        network: i64,
+        question: Question,
+    },
+    /// The person starts to type a command.
+    WantCommands,
+    /// Says to a bot what to do with its work.
+    TellBot {
+        workflow: u64,
+        action: String,
+        step: Option<String>,
+        text: Option<String>,
+    },
+    /// Shares a file in a conversation, or what is in the clipboard.
+    Attach {
+        id: Id,
+        /// As an address, `file://…`.
+        file: Option<String>,
+    },
+    /// Uploads a new picture of this person.
+    Face {
+        network: i64,
+        file: String,
+    },
+    /// Plays the sound that a link leads to, from this time in milliseconds.
+    Play {
+        network: i64,
+        link: String,
+        at: u64,
+    },
+    StopSound,
+    /// Gets the video that a link leads to, for the player of the toolkit.
+    Watch {
+        network: i64,
+        link: String,
+    },
+    StopWatching,
+    /// Starts a voice message for a conversation.
+    Record {
+        id: Id,
+    },
+    /// Ends it, and sends it if `send` is set.
+    EndRecording {
+        send: bool,
+    },
+    RetryUpload {
+        id: u64,
+    },
+    CancelUpload {
+        id: u64,
+    },
+    Fetch {
+        network: i64,
+        link: String,
+        want: Want,
+    },
+    /// Makes an account, or a new password.
+    Enroll {
+        config: NetworkConfig,
+        step: Enroll,
+    },
+    Call {
+        network: i64,
+        call: Call,
+    },
+    /// Turns on camera and microphone for a look, or off again.
+    Look {
+        look: Option<Look>,
+    },
+    /// Which microphones, loudspeakers and cameras there are.
+    Devices,
+    /// What of the screen can be shown.
+    Surfaces,
     Settings {
         settings: Box<Settings>,
     },
@@ -124,6 +285,22 @@ mod tests {
         let Request::Open { id: Id(id) } = request else { panic!("{request:?}") };
         assert_eq!((id.network, id.key.as_str()), (3, "#a/b"));
         assert!(serde_json::from_str::<Request>(r#"{"do":"open","id":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn reads_what_the_core_understands() {
+        for json in [
+            r##"{"do":"channel","id":"1/#a","act":{"act":"ban","who":"x","minutes":60,"kick":true}}"##,
+            r##"{"do":"channel","id":"1/#a","act":{"act":"change","modes":[{"mode":"k","on":true,"value":"x"}]}}"##,
+            r#"{"do":"ask","network":1,"question":{"ask":"change-password","old":"a","new":"b"}}"#,
+            r#"{"do":"call","network":1,"call":{"call":"place","nick":"x","audio":true,"video":false}}"#,
+            r#"{"do":"call","network":1,"call":{"call":"screen","surface":null}}"#,
+            r#"{"do":"look","look":{"audio":true,"video":false}}"#,
+            r#"{"do":"look","look":null}"#,
+            r#"{"do":"enroll","config":{"host":"h"},"step":{"step":"forgot","account":"a"}}"#,
+        ] {
+            serde_json::from_str::<Request>(json).unwrap();
+        }
     }
 
     #[test]

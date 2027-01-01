@@ -33,11 +33,33 @@ fn main() -> ExitCode {
         ["run", rest @ ..] => cargo(&[&["run", "-p", "ferrix-app"], rest].concat()),
         ["check"] => check(),
         ["test"] | ["test", "--suite", "core"] => cargo(&["test"]),
-        ["test", "--suite", "app"] => cargo(&["test", "-p", "ferrix-app"]),
+        ["test", "--suite", "app"] => cargo(&[
+            "test",
+            "-p",
+            "ferrix-app",
+            "-p",
+            "ferrix-audio",
+            "-p",
+            "ferrix-passkey",
+            "-p",
+            "ferrix-video",
+        ]),
         ["test", "--suite", "ferrixd"] => ferrixd(),
-        ["test", "--suite", "all"] => {
-            cargo(&["test"]).and_then(|()| cargo(&["test", "-p", "ferrix-app"])).and_then(|()| ferrixd())
-        }
+        ["test", "--suite", "all"] => cargo(&["test"])
+            .and_then(|()| {
+                cargo(&[
+                    "test",
+                    "-p",
+                    "ferrix-app",
+                    "-p",
+                    "ferrix-audio",
+                    "-p",
+                    "ferrix-passkey",
+                    "-p",
+                    "ferrix-video",
+                ])
+            })
+            .and_then(|()| ferrixd()),
         ["translations"] => translations(),
         _ => {
             eprint!("{USAGE}");

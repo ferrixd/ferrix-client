@@ -17,14 +17,20 @@ Ferrix talks only to the servers you enter.
 - Messages of one or several lines, replies, reactions, deleting, typing
   notices, and a reading position shared between devices
 - Loading what you missed, and older messages as you scroll
+- End-to-end encrypted messages, with keys to compare and devices to approve,
+  together with the web client of ferrixd
+- Login with a password or with a passkey on a security key
+- Files, pictures, videos and voice messages, encrypted before the upload
+- Calls with sound, camera and shared screens, between two people and in channels
+- Profiles, moderation, ignoring people, and the commands of bots
+- Notifications of the system
 - An encrypted database on the device, and search in it without a connection
 - Dark, light, black and high-contrast themes; a modern, a compact and a
   classic layout; narrow windows
 - German and English
 
-Not there yet: notifications of the system, profiles, moderation, files, calls,
-end-to-end encryption, and the mobile apps. [docs/compatibility](docs/compatibility)
-has the exact state of every feature, and says what is tested.
+Not there yet: the mobile apps.
+[docs/compatibility](docs/compatibility) has the exact state of every feature, and says what is tested.
 
 | Platform | State |
 | -------- | ----- |
@@ -38,11 +44,16 @@ You need a stable Rust, a C and C++ compiler, Perl and make. The app also needs
 Qt 6.4 or later. On Debian 13 or Ubuntu 24.04:
 
 ```sh
-sudo apt install build-essential perl libgl-dev qt6-base-dev qt6-declarative-dev qt6-l10n-tools \
+sudo apt install build-essential perl cmake libgl-dev libasound2-dev qt6-base-dev qt6-declarative-dev qt6-l10n-tools \
+  libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev \
   qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
-  qml6-module-qtquick-window fonts-noto-color-emoji
+  qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel fonts-noto-color-emoji
 ```
+
+Videos also want `qml6-module-qtmultimedia`, and on Ubuntu 24.04 the packages
+`gstreamer1.0-plugins-good` and `gstreamer1.0-libav`. Without them, they can be
+saved.
 
 ```sh
 cargo xtask doctor   # says what is missing

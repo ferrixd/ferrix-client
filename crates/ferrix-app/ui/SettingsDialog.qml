@@ -55,6 +55,26 @@ Dialog {
         onClicked: Ferrix.change({ interface: { animations: checked } })
     }
 
+    Toggle {
+        text: qsTr("Show formatting (Markdown)")
+        hint: qsTr("**bold**, _italic_, `code`, lists, tables and more.")
+        checked: dialog.settings.interface.markdown === true
+        onClicked: Ferrix.change({ interface: { markdown: checked } })
+    }
+    Toggle {
+        text: qsTr("Show previews of links")
+        hint: qsTr("They come from the server. Ferrix itself does not ask other sites.")
+        checked: dialog.settings.interface.link_previews === true
+        onClicked: Ferrix.change({ interface: { link_previews: checked } })
+    }
+    Choice {
+        label: qsTr("Notifications")
+        hint: qsTr("When somebody writes to you or names you, and you are not looking at Ferrix.")
+        value: dialog.settings.general.notifications || "off"
+        options: [{ value: "text", name: qsTr("With the text") }, { value: "sender", name: qsTr("Only who writes") }, { value: "off", name: qsTr("None") }]
+        onChosen: value => Ferrix.change({ general: { notifications: value } })
+    }
+
     Heading { text: qsTr("Privacy") }
     Toggle {
         text: qsTr("Show others that I am writing")
@@ -67,6 +87,12 @@ Dialog {
         checked: !!dialog.settings.privacy && dialog.settings.privacy.sync_read_markers
         onClicked: Ferrix.change({ privacy: { sync_read_markers: checked } })
     }
+    Toggle {
+        text: qsTr("Load pictures from other sites")
+        hint: qsTr("Those sites then learn your IP address. Without this, Ferrix asks before each one.")
+        checked: !!dialog.settings.privacy && dialog.settings.privacy.external_media === true
+        onClicked: Ferrix.change({ privacy: { external_media: checked } })
+    }
     Choice {
         label: qsTr("Keep messages on this device")
         hint: qsTr("Older ones are deleted from this device when Ferrix starts. The server has its own rules.")
@@ -74,6 +100,26 @@ Dialog {
         options: [{ value: 7, name: qsTr("7 days") }, { value: 30, name: qsTr("30 days") }, { value: 90, name: qsTr("90 days") }, { value: 365, name: qsTr("1 year") }, { value: 0, name: qsTr("Always") }]
         onChosen: value => Ferrix.change({ storage: { history_retention_days: value } })
     }
+
+    Heading { text: qsTr("Calls") }
+    Choice {
+        label: qsTr("Who may call you")
+        value: dialog.settings.calls ? dialog.settings.calls.from : "all"
+        options: [{ value: "all", name: qsTr("Everybody") }, { value: "accounts", name: qsTr("People with an account") }, { value: "channels", name: qsTr("People from my channels") }, { value: "nobody", name: qsTr("Nobody") }]
+        onChosen: value => Ferrix.change({ calls: { from: value } })
+    }
+    Toggle {
+        text: qsTr("Play a tone when somebody calls")
+        checked: !!dialog.settings.calls && dialog.settings.calls.ring
+        onClicked: Ferrix.change({ calls: { ring: checked } })
+    }
+    Toggle {
+        text: qsTr("Encrypt calls in channels from one end to the other")
+        hint: qsTr("Calls between two people always are, if both programs can do it.")
+        checked: !!dialog.settings.calls && dialog.settings.calls.encrypted
+        onClicked: Ferrix.change({ calls: { encrypted: checked } })
+    }
+    CallDevices {}
 
     Heading { text: qsTr("Security") }
     Label {

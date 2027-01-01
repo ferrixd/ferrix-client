@@ -8,25 +8,40 @@ repository.workspace = true
 authors.workspace = true
 publish.workspace = true
 
+[features]
+# Offers a camera that shows a moving pattern, for tests without one.
+test-camera = ["ferrix-video/pattern"]
+
 [lints]
 workspace = true
 
 [dependencies]
+ferrix-audio.workspace = true
 ferrix-auth.workspace = true
 ferrix-core.workspace = true
+ferrix-files.workspace = true
 ferrix-irc.workspace = true
 ferrix-network.workspace = true
 ferrix-settings.workspace = true
 ferrix-storage.workspace = true
+ferrix-passkey.workspace = true
+ferrix-video.workspace = true
+arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
+base64.workspace = true
 cxx = "1"
 cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml", "qt_quickcontrols"] }
 directories.workspace = true
+jiff.workspace = true
+notify-rust.workspace = true
+pulldown-cmark.workspace = true
 serde.workspace = true
 serde_json.workspace = true
+tempfile.workspace = true
 tokio.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
+url.workspace = true
 zeroize.workspace = true
 
 [build-dependencies]

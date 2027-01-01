@@ -61,6 +61,7 @@ impl Session {
             }
             _ => {}
         }
+        self.check_calls();
         self.changes.network = true;
     }
 
@@ -135,6 +136,9 @@ impl Session {
 
     fn end_negotiation(&mut self) {
         self.set_phase(Phase::Registering);
+        if let Some(away) = self.away.clone().filter(|_| self.link.caps.has("draft/pre-away")) {
+            self.send(&Message::new("AWAY", [away]));
+        }
         self.send(&Message::new("CAP", ["END"]));
     }
 
@@ -198,16 +202,31 @@ impl Session {
         }
         self.set_phase(Phase::Online);
         self.rekey();
-        let channels: Vec<String> = self
-            .buffers
-            .values()
-            .filter(|buffer| buffer.kind == BufferKind::Channel)
-            .map(|buffer| buffer.name.clone())
-            .collect();
-        for names in join_lines(&channels) {
+        self.check_secrets();
+        self.check_calls();
+        let channels = self.buffers.values().filter(|buffer| buffer.kind == BufferKind::Channel);
+        let (locked, open): (Vec<_>, Vec<_>) = channels
+            .map(|buffer| (buffer.name.clone(), buffer.channel_key.clone()))
+            .partition(|(_, key)| key.is_some());
+        let open: Vec<String> = open.into_iter().map(|(name, _)| name).collect();
+        for names in join_lines(&open) {
             self.send(&Message::new("JOIN", [names]));
         }
+        for (name, key) in locked {
+            self.send(&Message::new("JOIN", std::iter::once(name).chain(key)));
+        }
+        let direct = self.buffers.values().filter(|buffer| buffer.kind == BufferKind::Direct);
+        let direct: Vec<String> = direct.map(|buffer| buffer.name.clone()).collect();
+        self.monitor('+', &direct);
+        self.start_profiles();
+        self.sync_silence();
+        if let Some(away) = self.away.clone().filter(|_| !self.link.caps.has("draft/pre-away")) {
+            self.send(&Message::new("AWAY", [away]));
+        }
+        // Announcements of the operators reach only those who want them.
+        self.send(&Message::new("MODE", [self.nick.clone(), "+w".into()]));
         self.catch_up_direct();
+        self.renew_login_once();
     }
 
     /// Makes the keys anew, when the server compares names in another way than

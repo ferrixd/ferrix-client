@@ -20,6 +20,7 @@ ColumnLayout {
     Layout.fillWidth: true
     // Fields side by side get the same width, whatever is in them.
     Layout.preferredWidth: 1
+    Layout.alignment: Qt.AlignTop
 
     Label {
         text: field.label

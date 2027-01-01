@@ -97,8 +97,7 @@ state = "implemented"
 
 [[capability]]
 name = "extended-monitor"
-state = "planned"
-note = "Comes with a list of contacts."
+state = "implemented"
 
 [[capability]]
 name = "no-implicit-names"
@@ -107,13 +106,11 @@ note = "Ferrix needs the names of a channel as soon as it opens."
 
 [[capability]]
 name = "draft/metadata-3"
-state = "planned"
-note = "Profiles and pictures."
+state = "implemented"
 
 [[capability]]
 name = "draft/metadata-2"
-state = "planned"
-note = "The older draft of `draft/metadata-3`."
+state = "implemented"
 
 [[capability]]
 name = "draft/account-registration"
@@ -122,13 +119,11 @@ note = "Making an account from within Ferrix."
 
 [[capability]]
 name = "draft/event-playback"
-state = "planned"
-note = "Joins and topics in the history. They are not saved yet."
+state = "implemented"
 
 [[capability]]
 name = "draft/pre-away"
-state = "planned"
-note = "Comes with the presence of several devices."
+state = "implemented"
 
 [[capability]]
 name = "draft/oper-tag"
@@ -137,8 +132,7 @@ note = "A badge for operators of the server."
 
 [[capability]]
 name = "draft/named-modes"
-state = "planned"
-note = "Comes with the settings of a channel."
+state = "implemented"
 
 [[capability]]
 name = "draft/webpush"
@@ -152,43 +146,36 @@ note = "As `draft/webpush`."
 
 [[capability]]
 name = "soju.im/search"
-state = "planned"
-note = "Search is local so far."
+state = "implemented"
 
 [[capability]]
 name = "draft/bot-cmds"
-state = "planned"
-note = "Commands of bots in the composer."
+state = "implemented"
 
 [[capability]]
 name = "draft/bot-tools"
-state = "planned"
-note = "As `draft/bot-cmds`."
+state = "implemented"
 
 [[capability]]
 name = "obby.world/channel-bots"
-state = "planned"
-note = "As `draft/bot-cmds`."
+state = "implemented"
 
 [[capability]]
 name = "obby.world/whois"
-state = "planned"
-note = "Comes with profiles."
+state = "implemented"
 
 [[capability]]
 name = "obsidianirc/cmdslist"
-state = "planned"
-note = "As `draft/bot-cmds`."
+state = "implemented"
 
 [[capability]]
 name = "ferrix.chat/calls"
-state = "planned"
-note = "Phase 5."
+state = "interoperable"
 
 [[capability]]
 name = "ferrix.chat/e2ee"
-state = "planned"
-note = "Phase 5. Experimental and off by default in ferrixd."
+state = "interoperable"
+note = "Experimental and off by default in ferrixd."
 
 [[capability]]
 name = "sts"

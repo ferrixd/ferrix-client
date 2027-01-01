@@ -11,10 +11,13 @@ Item {
     required property int index
     readonly property var message: JSON.parse(json)
     readonly property bool event: message.kind === "event"
-    readonly property bool speaks: message.kind === "text" || message.kind === "notice"
+    readonly property bool speaks: message.kind === "text" || message.kind === "notice" || message.kind === "call"
     readonly property bool newDay: !message.previous || new Date(message.previous).toDateString() !== new Date(message.time).toDateString()
     readonly property bool starts: message.starts || newDay
-    readonly property bool failed: message.state === "failed" || message.state === "unknown"
+    readonly property bool failed: ["failed", "unknown", "unsealed"].includes(message.state)
+    /// Encrypted, but it cannot be read.
+    readonly property string closed: Ferrix.sealedText(message.seal)
+    readonly property bool plain: !message.seal && (speaks || message.kind === "action") && message.state !== "sending" && message.state !== "unsealed" && !!Ferrix.current.secrecy && Ferrix.current.secrecy.on
     readonly property bool canReact: !!message.msgid && Ferrix.current.canReact === true
     readonly property bool canRedact: !!message.msgid && Ferrix.current.canRedact === true
     /// Shortly after somebody has jumped here.
@@ -22,14 +25,27 @@ Item {
 
     readonly property int gutter: Theme.modern ? 62 : Theme.classic ? 12 : 64
 
+    /// What the person is called here.
+    readonly property string name: message.profile && message.profile["display-name"] || message.nick
+
+    /// How the HTML of `markdown.rs` looks.
+    readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
+        + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
+        + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
+
     signal replyRequested
+    signal editRequested
+    signal pictureRequested(string link, string name)
+    signal videoRequested(string link, string name)
     signal redactRequested
+    /// Somebody's key is to be looked at.
+    signal keyRequested(string account)
     signal jumpRequested(int id)
 
     width: ListView.view ? ListView.view.width : 0
     height: column.height
     Accessible.role: Accessible.ListItem
-    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(message.nick).arg(Ferrix.time(message.time)).arg(message.text)
+    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(row.name).arg(Ferrix.time(message.time)).arg(closed || message.text)
 
     function eventText(message) {
         const nick = message.nick;
@@ -43,6 +59,8 @@ Item {
         case "topic": return text ? qsTr("%1 changed the topic to: %2").arg(nick).arg(text) : qsTr("%1 removed the topic").arg(nick);
         case "mode": return qsTr("%1 changed the modes: %2").arg(nick).arg(text);
         case "rename": return qsTr("%1 renamed the channel to %2").arg(nick).arg(text);
+        case "invite": return qsTr("%1 invited %2").arg(nick).arg(text);
+        case "wallops": return qsTr("%1 to everybody: %2").arg(nick).arg(text);
         default: return text;
         }
     }
@@ -101,8 +119,12 @@ Item {
                 x: 14
                 y: 9
                 width: 36
-                name: row.message.nick
+                name: row.name
                 colorIndex: row.message.color
+                accent: row.message.profile && row.message.profile.color || ""
+                picture: row.message.profile && row.message.profile.avatar || ""
+                TapHandler { onTapped: Ferrix.personWanted(row.message.nick, Ferrix.memberOf(row.message.nick)) }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
             Text {
                 visible: !Theme.classic && (Theme.modern ? ((!row.starts || !row.speaks) && hover.hovered) || row.event : true)
@@ -112,6 +134,23 @@ Item {
                 text: Ferrix.time(row.message.time)
                 color: Theme.muted
                 font.pixelSize: Theme.small - 1
+            }
+
+            // --- whether the server could read it ---
+            Icon {
+                id: mark
+                visible: (!!row.message.seal || row.plain) && !row.failed
+                anchors.right: parent.right
+                anchors.rightMargin: 3
+                y: content.y + 4
+                size: 12
+                name: row.plain ? "unlock" : row.message.seal === "verified" ? "shield" : row.message.seal === "changed" ? "warning" : "lock"
+                color: row.plain || row.message.seal === "changed" ? Theme.warning : row.message.seal === "verified" ? Theme.ok : Theme.muted
+                Accessible.role: Accessible.StaticText
+                Accessible.name: row.plain ? qsTr("Not encrypted: the server can read this") : row.message.seal === "verified" ? qsTr("Encrypted, key compared") : row.message.seal === "changed" ? qsTr("Encrypted, but with another key or account than before") : qsTr("Encrypted")
+                HoverHandler { id: markHover; margin: 4 }
+                ToolTip.visible: markHover.hovered
+                ToolTip.text: Accessible.name
             }
 
             ColumnLayout {
@@ -152,9 +191,25 @@ Item {
                     visible: !Theme.classic && row.starts && row.speaks
                     spacing: 8
                     Label {
-                        text: row.message.nick
+                        text: row.name
                         color: Theme.nameColor(row.message.color)
                         font.weight: Font.Bold
+                        TapHandler { onTapped: Ferrix.personWanted(row.message.nick, Ferrix.memberOf(row.message.nick)) }
+                        HoverHandler { id: nameHover; cursorShape: Qt.PointingHandCursor }
+                        font.underline: nameHover.hovered
+                    }
+                    Label {
+                        // Anybody can choose any display name.
+                        visible: row.name !== row.message.nick
+                        text: row.message.nick
+                        color: Theme.muted
+                        font.pixelSize: Theme.small
+                    }
+                    Label {
+                        visible: row.message.aside
+                        text: qsTr("only for you")
+                        color: Theme.warning
+                        font.pixelSize: Theme.small
                     }
                     Label {
                         visible: row.message.bot || row.message.kind === "notice"
@@ -176,6 +231,8 @@ Item {
                 // --- the text ---
                 TextEdit {
                     id: body
+                    // The address of an encrypted file alone says nothing.
+                    visible: row.message.event !== "work" && !(row.message.files.length === 1 && row.message.files[0].encrypted && row.message.text.trim() === row.message.files[0].link)
                     Layout.fillWidth: true
                     readOnly: true
                     selectByMouse: true
@@ -194,16 +251,53 @@ Item {
                     wrapMode: TextEdit.Wrap
                     font.pixelSize: row.event && !Theme.classic ? Theme.small : Theme.fontSize
                     font.family: Theme.classic ? "monospace" : Qt.application.font.family
-                    color: row.event || row.message.state === "sending" || row.message.state === "unknown" ? Theme.muted : Theme.text
+                    color: row.event || row.closed || row.message.state === "sending" || row.message.state === "unknown" ? Theme.muted : Theme.text
                     selectionColor: Theme.secondary
                     selectedTextColor: Theme.background
                     // The HTML comes from Ferrix: everything from outside in
                     // it is escaped, and only http(s) addresses are links.
-                    text: "<style>a { color: " + Theme.secondary + "; }</style>" + row.prefix() + (row.event && row.message.event !== "info" ? row.escaped(row.eventText(row.message)) : row.message.html)
+                    text: row.style + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.closed ? "<i>" + Ferrix.escaped(row.closed) + "</i>" : row.message.html)
                     onLinkActivated: link => Qt.openUrlExternally(link)
+                    ToolTip.visible: hoveredLink !== ""
+                    ToolTip.delay: 400
+                    ToolTip.text: hoveredLink
                     HoverHandler {
                         enabled: body.hoveredLink !== ""
                         cursorShape: Qt.PointingHandCursor
+                    }
+                }
+
+                // --- files ---
+                Repeater {
+                    model: row.message.files
+                    FileView { onPictureRequested: (link, name) => row.pictureRequested(link, name); onVideoRequested: (link, name) => row.videoRequested(link, name) }
+                }
+
+                // --- what the server found out about a link ---
+                Rectangle {
+                    visible: !!row.message.preview
+                    Layout.fillWidth: true
+                    Layout.maximumWidth: 520
+                    implicitHeight: linked.implicitHeight + 18
+                    radius: 8
+                    color: Theme.raised
+                    ColumnLayout {
+                        id: linked
+                        x: 12
+                        y: 9
+                        width: parent.width - 24
+                        spacing: 2
+                        FileView {
+                            // Only from one's own server, whatever the settings say.
+                            readonly property string image: row.message.preview && row.message.preview.image || ""
+                            readonly property string address: Ferrix.network && Ferrix.network.files && Ferrix.origin(Ferrix.network.files) === Ferrix.origin(image) ? image : ""
+                            modelData: ({ kind: "image", link: address, address: address, encrypted: false, name: "" })
+                            visible: shown
+                            onPictureRequested: (link, name) => row.pictureRequested(link, name)
+                            onVideoRequested: (link, name) => row.videoRequested(link, name)
+                        }
+                        Label { Layout.fillWidth: true; text: row.message.preview ? row.message.preview.title : ""; font.weight: Font.DemiBold; maximumLineCount: 2; elide: Text.ElideRight }
+                        Label { visible: text !== ""; Layout.fillWidth: true; text: row.message.preview ? row.message.preview.snippet : ""; color: Theme.muted; font.pixelSize: Theme.small; maximumLineCount: 3; elide: Text.ElideRight }
                     }
                 }
 
@@ -217,11 +311,12 @@ Item {
                         color: row.failed ? Theme.error : Theme.muted
                     }
                     Label {
-                        Layout.maximumWidth: content.width - 200
+                        Layout.maximumWidth: content.width - 30
                         text: {
                             switch (row.message.state) {
                             case "sending": return qsTr("Sending…");
                             case "sent": return qsTr("Sent; this server does not confirm messages");
+                            case "unsealed": return Ferrix.unsealed(row.message.code, row.message.reason);
                             case "unknown": return qsTr("The connection was lost. It is not known whether this arrived.");
                             default: return qsTr("Not sent: %1").arg(row.message.reason);
                             }
@@ -229,8 +324,13 @@ Item {
                         color: row.failed ? Theme.error : Theme.muted
                         font.pixelSize: Theme.small
                     }
+                }
+                RowLayout {
+                    visible: row.failed
+                    spacing: 14
+                    Layout.leftMargin: 22
                     Repeater {
-                        model: row.failed ? [{ name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Discard"), ask: "discard" }] : []
+                        model: row.failed ? [...(row.message.code === "changed" ? [{ name: qsTr("Compare keys"), ask: "key" }] : []), { name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }] : []
                         AbstractButton {
                             id: choice
                             required property var modelData
@@ -243,9 +343,15 @@ Item {
                                 font.weight: Font.DemiBold
                                 font.underline: choice.hovered || choice.visualFocus
                             }
-                            onClicked: Ferrix.ask(modelData.ask, { message: row.message.id })
+                            onClicked: modelData.ask === "key" ? row.keyRequested(row.message.reason) : modelData.ask === "edit" ? row.editRequested() : Ferrix.ask(modelData.ask, { message: row.message.id })
                         }
                     }
+                }
+
+                // --- what a bot does because of it ---
+                Repeater {
+                    model: row.message.work
+                    WorkView { Layout.fillWidth: true }
                 }
 
                 // --- reactions ---
@@ -353,18 +459,14 @@ Item {
 
     TextEdit { id: clipboard; visible: false; textFormat: TextEdit.PlainText }
 
-    function escaped(text) {
-        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    }
-
     /// What stands before the text in the same line.
     function prefix() {
-        const nick = "<font color=\"" + Theme.nameColor(message.color) + "\">" + escaped(message.nick) + "</font>";
+        const nick = "<font color=\"" + Theme.nameColor(message.color) + "\">" + Ferrix.escaped(name) + "</font>";
         if (Theme.classic) {
             const time = "<font color=\"" + Theme.muted + "\">[" + Ferrix.time(message.time) + "]</font> ";
             if (event)
                 return time + "— ";
-            return time + (message.kind === "action" ? "* " + nick + " " : message.kind === "notice" ? "-" + nick + "- " : "&lt;" + nick + "&gt; ");
+            return time + (message.kind === "action" || message.kind === "call" ? "* " + nick + " " : message.kind === "notice" ? "-" + nick + "- " : "&lt;" + nick + "&gt; ");
         }
         return message.kind === "action" ? "<i>* " + nick + "</i> " : "";
     }

@@ -1,0 +1,21 @@
+# Takes the place of env-libvpx-sys from crates.io for `vpx-rs`. That one uses
+# bindgen 0.68, which makes empty structures of the headers with libclang 22.
+# It can go as soon as env-libvpx-sys has a newer bindgen.
+[package]
+name = "env-libvpx-sys"
+description = "Bindings to libvpx, made by a bindgen that knows libclang 22"
+version = "5.1.3"
+edition = "2024"
+publish = false
+links = "vpx"
+
+[lib]
+name = "vpx_sys"
+
+[features]
+# Always on; vpx-rs asks for it.
+generate = []
+
+[build-dependencies]
+bindgen = "0.72.1"
+pkg-config = "0.3"

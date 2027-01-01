@@ -8,14 +8,18 @@ Dialog {
 
     readonly property bool channel: /^[#&+!]/.test(name.text.trim())
 
+    property bool needsKey: false
+
     title: qsTr("Join or write to somebody")
     preferredWidth: 420
 
-    function begin() {
-        name.text = "#";
+    /// With a channel, only its key is missing.
+    function begin(which) {
+        name.text = which || "#";
         key.text = "";
+        needsKey = !!which;
         open();
-        name.input.forceActiveFocus();
+        (which ? key : name).input.forceActiveFocus();
     }
     function go() {
         const target = name.text.trim();
@@ -27,7 +31,7 @@ Dialog {
     }
 
     Field { id: name; label: qsTr("Channel or name"); hint: qsTr("Channels start with #."); onAccepted: dialog.go() }
-    Field { id: key; visible: dialog.channel; label: qsTr("Key, if the channel needs one"); secret: true; onAccepted: dialog.go() }
+    Field { id: key; visible: dialog.channel; label: qsTr("Key, if the channel needs one"); hint: dialog.needsKey ? qsTr("The server wants the right key for this channel.") : ""; secret: true; onAccepted: dialog.go() }
     buttons: [
         TextButton { text: qsTr("Cancel"); onClicked: dialog.close() },
         TextButton { text: dialog.channel ? qsTr("Join") : qsTr("Write"); kind: "primary"; onClicked: dialog.go() }

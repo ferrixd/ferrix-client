@@ -14,14 +14,38 @@
   SQLCipher. Its key is in the key store of the system, or comes from a
   passphrase.
 - **Nothing else goes out.** There is no telemetry, no search for updates, and
-  no preview of links.
+  previews of links come from the server of the network alone.
+- **Encrypted messages** use the format of the web client of ferrixd: MLS with
+  X-Wing (X25519 and ML-KEM-768), and signatures with Ed25519. Where encryption
+  is on, nothing is sent without it; if it is not possible, the message stays
+  here and says why. A changed key stops everything until the person accepts it.
+  Each message has a key of its own that is deleted after its use. What was
+  decrypted is in the database of the device, like all other messages.
+- **Videos** are played by the multimedia part of Qt, which wants a file. Ferrix
+  decrypts the video into a directory only the person can read, in memory where
+  the system has one, and deletes it when the player closes. After a crash it
+  can stay behind. Lists that lead to other addresses are not played.
+- **Passkeys** stay on the security key. Ferrix signs as
+  `https://<domain of the server>`, always asks the key to check the person, and
+  only does so over TLS. What it keeps afterwards is a login token of the
+  server, stored like a password; it is replaced at every start, and the old one
+  is revoked.
+- **Calls** use DTLS and SRTP like a browser. Calls between two people are also
+  encrypted end to end if both programs can do it, and those in channels if they
+  are started so; the code in the call shows whether somebody is in between.
+  The camera and the microphone are only open in a call, or while its preview
+  is. Which way a call takes is up to the server: if it only allows its relay,
+  the others do not learn the address of this device.
 - **What servers send** is limited in size and number, and shown as text. Links
   open only for `http` and `https`.
 
 ## What it does not do
 
-- There is **no end-to-end encryption** yet. The operator of a server can read
-  what goes over it, and the app says so in its details on security.
+- **Not everything is encrypted end to end.** The operator of a server can read
+  conversations without message encryption. Also with it, the server knows who
+  writes when, where and how much, and sees typing notices, topics and profiles.
+- **New devices see no older encrypted messages.** There is no backup of keys: if
+  the last device of an account is lost, so are they.
 - Passwords are wiped from memory in the Rust part, but pass through strings of
   Qt, which are not.
 - Nothing protects against somebody who controls the device while Ferrix is

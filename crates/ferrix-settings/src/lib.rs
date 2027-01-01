@@ -19,6 +19,7 @@ pub struct Settings {
     pub network: Network,
     pub security: Security,
     pub privacy: Privacy,
+    pub calls: Calls,
     pub storage: Storage,
 }
 
@@ -56,6 +57,18 @@ pub enum Layout {
 #[serde(default, deny_unknown_fields)]
 pub struct General {
     pub language: Language,
+    /// What the system shows when somebody writes to this person.
+    pub notifications: Notifications,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Notifications {
+    Off,
+    /// Who writes, but not what.
+    Sender,
+    #[default]
+    Text,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -68,6 +81,10 @@ pub struct Interface {
     pub animations: bool,
     /// Show who joins, leaves and renames.
     pub show_join_part: bool,
+    /// Show Markdown in messages as it is meant.
+    pub markdown: bool,
+    /// Show what the server found out about links.
+    pub link_previews: bool,
 }
 
 impl Default for Interface {
@@ -78,6 +95,8 @@ impl Default for Interface {
             font_size: 15,
             animations: true,
             show_join_part: false,
+            markdown: true,
+            link_previews: true,
         }
     }
 }
@@ -111,11 +130,56 @@ pub struct Privacy {
     pub typing_indicators: bool,
     /// Tell the server what you have read, for your other devices.
     pub sync_read_markers: bool,
+    /// Load pictures from other sites without asking. They then learn the
+    /// address of this device.
+    pub external_media: bool,
 }
 
 impl Default for Privacy {
     fn default() -> Self {
-        Self { typing_indicators: true, sync_read_markers: true }
+        Self { typing_indicators: true, sync_read_markers: true, external_media: false }
+    }
+}
+
+/// Who one may be called by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Callers {
+    #[default]
+    All,
+    /// Who is logged in.
+    Accounts,
+    /// Who shares a channel with this person.
+    Channels,
+    Nobody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Calls {
+    /// Who may call.
+    pub from: Callers,
+    /// Start the calls of channels encrypted from one end to the other.
+    /// Calls between two always are, if both can.
+    pub encrypted: bool,
+    /// Play a tone when somebody calls.
+    pub ring: bool,
+    /// The names of the devices; empty for those of the system.
+    pub microphone: String,
+    pub speaker: String,
+    pub camera: String,
+}
+
+impl Default for Calls {
+    fn default() -> Self {
+        Self {
+            from: Callers::All,
+            encrypted: true,
+            ring: true,
+            microphone: String::new(),
+            speaker: String::new(),
+            camera: String::new(),
+        }
     }
 }
 
