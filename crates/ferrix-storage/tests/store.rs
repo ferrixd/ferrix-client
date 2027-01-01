@@ -2,7 +2,10 @@
 
 use std::sync::Arc;
 
-use ferrix_storage::{ChatMessage, Ignored, Key, Query, Seal, Sealed, StorageError, Store};
+use ferrix_storage::{
+    Arrangement, Bookmark, ChatMessage, Delivery, Hit, Ignored, Key, Query, Seal, Sealed, Searched,
+    StorageError, Store,
+};
 use zeroize::Zeroizing;
 
 fn message(id: i64, time: i64, text: &str) -> ChatMessage {
@@ -23,9 +26,18 @@ fn store() -> (Store, i64) {
     (store, network)
 }
 
+fn search(store: &Store, query: &str) -> Vec<Hit> {
+    let networks: Vec<Searched> = store
+        .networks::<String>()
+        .unwrap()
+        .into_iter()
+        .map(|(id, name, _)| Searched { id, name, nick: "me_".into() })
+        .collect();
+    store.search(&Query::parse(query), &networks, |_| true, 50).unwrap()
+}
+
 fn texts(store: &Store, query: &str) -> Vec<String> {
-    let hits = store.search(&Query::parse(query), 50).unwrap();
-    hits.into_iter().map(|hit| hit.message.text).collect()
+    search(store, query).into_iter().map(|hit| hit.message.text).collect()
 }
 
 #[test]
@@ -170,7 +182,9 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let db = rusqlite::Connection::open(&path).unwrap();
     db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
     db.execute_batch(
-        "DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
+        "DROP TABLE outbox; DROP TABLE bookmarks; ALTER TABLE buffers DROP COLUMN favorite;
+         ALTER TABLE buffers DROP COLUMN folder; ALTER TABLE buffers DROP COLUMN archived;
+         ALTER TABLE buffers DROP COLUMN muted; DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
          ALTER TABLE messages DROP COLUMN seal; ALTER TABLE buffers DROP COLUMN channel_key; ALTER TABLE messages DROP COLUMN voice; DROP TABLE ignored; PRAGMA user_version = 1;",
     )
     .unwrap();
@@ -202,9 +216,9 @@ fn encrypted_messages_are_read_later() {
     };
     store.unseal(id, "#c", &open).unwrap();
     assert_eq!(store.messages(id, "#c", None, 9).unwrap(), [open]);
-    assert_eq!(store.search(&Query::parse("secr"), 9).unwrap().len(), 1);
+    assert_eq!(search(&store, "secr").len(), 1);
     store.redact(id, "#c", "a").unwrap();
-    assert!(store.search(&Query::parse("secr"), 9).unwrap().is_empty());
+    assert!(search(&store, "secr").is_empty());
 }
 
 #[test]
@@ -220,4 +234,81 @@ fn keys_belong_to_an_account() {
     assert_eq!(store.key_of_all(id, "h").unwrap(), [("anna".to_owned(), vec![3])]);
     store.remove_network(id).unwrap();
     assert_eq!(anna.get("h").unwrap(), None);
+}
+
+#[test]
+fn all_operators_find_what_they_say() {
+    let (mut store, n) = store();
+    let other = store.add_network(&"Other net", "").unwrap();
+    let plain = message(1, 1, "hallo me_, schau");
+    let inside = message(2, 2, "some_ und me_too");
+    let file = message(3, 3, "https://x.y/a.png");
+    store.save_messages(n, [("#a", &plain), ("#a", &inside), ("#a", &file)]).unwrap();
+    store.save_messages(other, [("#a", &message(4, 4, "hallo dort"))]).unwrap();
+    store.react(n, "#a", "m2", "x", "Max", true).unwrap();
+    assert!(store.bookmark(3, None).unwrap());
+    assert_eq!(texts(&store, "is:mention"), [plain.text.as_str()]);
+    assert_eq!(texts(&store, "is:mention nichts"), [""; 0]);
+    assert_eq!(texts(&store, "has:reaction"), [inside.text.as_str()]);
+    assert_eq!(texts(&store, "is:bookmarked has:image"), [file.text.as_str()]);
+    assert_eq!(texts(&store, "hallo server:\"other net\""), ["hallo dort"]);
+    assert_eq!(texts(&store, "hallo server:CONF"), [plain.text.as_str()]);
+    assert!(texts(&store, "hallo server:nowhere").is_empty());
+    assert_eq!(texts(&store, "hallo").len(), 2);
+    let none = store.search(&Query::parse("has:image"), &[], |_| false, 50).unwrap();
+    assert!(none.is_empty());
+}
+
+#[test]
+fn bookmarks_outlast_other_messages_but_not_a_deletion() {
+    let (mut store, n) = store();
+    store
+        .save_messages(
+            n,
+            [("#a", &message(1, 1, "a")), ("#a", &message(2, 2, "b")), ("#a", &message(3, 3, "c"))],
+        )
+        .unwrap();
+    assert!(store.bookmark(1, Some(50)).unwrap());
+    assert!(store.bookmark(2, Some(40)).unwrap());
+    assert!(!store.bookmark(77, None).unwrap(), "there is no such message");
+    assert_eq!(store.prune(10).unwrap(), 1);
+    assert_eq!(store.next_reminder().unwrap(), Some(40));
+    assert!(store.due_reminders(39).unwrap().is_empty());
+    let due = store.due_reminders(60).unwrap();
+    assert_eq!(due.iter().map(|hit| hit.message.id).collect::<Vec<_>>(), [2, 1]);
+    assert_eq!(store.next_reminder().unwrap(), None);
+    assert_eq!(store.messages(n, "#a", None, 9).unwrap()[0].bookmark, Some(Bookmark { remind: None }));
+    store.redact(n, "#a", "m1").unwrap();
+    store.remove_bookmark(2).unwrap();
+    assert!(texts(&store, "is:bookmarked").is_empty());
+}
+
+#[test]
+fn what_was_not_sent_is_still_there_later() {
+    let (mut store, n) = store();
+    let own = |id, delivery| ChatMessage { own: true, msgid: None, delivery, ..message(id, id, "x") };
+    let all = [
+        own(5, Delivery::Queued),
+        own(6, Delivery::Sending),
+        own(7, Delivery::Failed("no".into())),
+        own(8, Delivery::Unsealed { code: "changed", who: "bob".into() }),
+        own(9, Delivery::Confirmed),
+    ];
+    store.set_outbox(n, "#a", &all).unwrap();
+    assert_eq!(store.next_id().unwrap(), 9, "no message may get an id that is taken");
+    store.rename_buffer(n, "#a", "#b", "#b").unwrap();
+    let states: Vec<Delivery> = store.outbox(n, "#b").unwrap().into_iter().map(|m| m.delivery).collect();
+    assert_eq!(states[..2], [Delivery::Queued, Delivery::Unknown], "it may have arrived");
+    assert_eq!(states[2..], [all[2].delivery.clone(), all[3].delivery.clone()]);
+    store.set_outbox(n, "#b", []).unwrap();
+    assert!(store.outbox(n, "#b").unwrap().is_empty());
+}
+
+#[test]
+fn the_arrangement_moves_with_the_name() {
+    let (mut store, n) = store();
+    let place = Arrangement { favorite: true, folder: "Arbeit".into(), archived: false, muted: i64::MAX };
+    store.arrange(n, "#a", &place).unwrap();
+    store.rename_buffer(n, "#a", "#b", "#B").unwrap();
+    assert_eq!(store.buffers(n).unwrap()[0].1.place, place);
 }

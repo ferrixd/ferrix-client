@@ -1,9 +1,37 @@
 //! Search in the saved messages.
 
+use std::collections::BTreeSet;
+
 use rusqlite::types::ToSql;
 use rusqlite::{Connection, params_from_iter};
 
 use crate::{ChatMessage, StorageError, model};
+
+/// What a message must have.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Has {
+    /// A web address.
+    Link,
+    File,
+    Image,
+    Video,
+    Audio,
+    Reaction,
+}
+
+impl Has {
+    fn parse(text: &str) -> Option<Self> {
+        Some(match text {
+            "link" => Self::Link,
+            "file" => Self::File,
+            "image" => Self::Image,
+            "video" => Self::Video,
+            "audio" => Self::Audio,
+            "reaction" => Self::Reaction,
+            _ => return None,
+        })
+    }
+}
 
 /// What to look for.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -13,29 +41,61 @@ pub struct Query {
     pub from: Option<String>,
     /// Part of the name of the conversation.
     pub conversation: Option<String>,
-    /// Only messages with a web address.
-    pub has_link: bool,
+    /// Part of the name of the network.
+    pub server: Option<String>,
+    pub has: BTreeSet<Has>,
+    /// Only bookmarks.
+    pub bookmarked: bool,
+    /// Only messages that name the person.
+    pub mention: bool,
     /// Before the start of this day (UTC), in milliseconds.
     pub before: Option<i64>,
     /// From the start of this day (UTC) on, in milliseconds.
     pub after: Option<i64>,
 }
 
+/// Divides at spaces. The value of an operator may be in quotes, as in
+/// `server:"My network"`.
+fn tokens(text: &str) -> Vec<String> {
+    let mut tokens = Vec::new();
+    let mut rest = text.trim_start();
+    while !rest.is_empty() {
+        let end = rest.find(char::is_whitespace).unwrap_or(rest.len());
+        let quoted = rest[..end].find(":\"").and_then(|at| {
+            let from = at + 2;
+            let length = rest[from..].find('"')?;
+            Some((&rest[..=at], &rest[from..from + length], from + length + 1))
+        });
+        let end = if let Some((operator, value, end)) = quoted {
+            tokens.push(format!("{operator}{value}"));
+            end
+        } else {
+            tokens.push(rest[..end].to_owned());
+            end
+        };
+        rest = rest[end..].trim_start();
+    }
+    tokens
+}
+
 impl Query {
-    /// Reads `from:`, `in:`, `has:link`, `before:` and `after:`. Anything else
-    /// is a word to look for.
+    /// Reads the operators `from:`, `in:`, `server:`, `has:`, `is:`, `before:`
+    /// and `after:`. Anything else is a word to look for.
     #[must_use]
     pub fn parse(text: &str) -> Self {
         let day = |value: &str| ferrix_irc::time::parse(&format!("{value}T00:00:00Z"));
         let mut query = Self::default();
-        for token in text.split_whitespace() {
+        for token in tokens(text) {
             match token.split_once(':') {
                 Some(("from", nick)) if !nick.is_empty() => query.from = Some(nick.to_owned()),
                 Some(("in", name)) if !name.is_empty() => query.conversation = Some(name.to_owned()),
-                Some(("has", "link")) => query.has_link = true,
+                Some(("server", name)) if !name.is_empty() => query.server = Some(name.to_owned()),
+                Some(("has", what)) if Has::parse(what).is_some() => query.has.extend(Has::parse(what)),
+                Some(("is", "bookmarked")) => query.bookmarked = true,
+                Some(("is", "mention")) => query.mention = true,
                 Some(("before", value)) if day(value).is_some() => query.before = day(value),
                 Some(("after", value)) if day(value).is_some() => query.after = day(value),
-                _ => query.words.push(token.to_owned()),
+                _ => query.words.push(token),
             }
         }
         query
@@ -45,6 +105,28 @@ impl Query {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
+
+    /// Whether only this device can answer it: a server does not know about
+    /// some of the operators.
+    #[must_use]
+    pub fn is_local(&self) -> bool {
+        self.bookmarked || self.mention || !self.has.is_empty()
+    }
+
+    /// Whether to look in a network with this name.
+    #[must_use]
+    pub fn wants_server(&self, name: &str) -> bool {
+        self.server.as_ref().is_none_or(|part| name.to_lowercase().contains(&part.to_lowercase()))
+    }
+}
+
+/// A network to search in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Searched {
+    pub id: i64,
+    pub name: String,
+    /// What the person is called there, to find mentions.
+    pub nick: String,
 }
 
 /// A message that was found.
@@ -56,26 +138,54 @@ pub struct Hit {
     pub message: ChatMessage,
 }
 
-pub(crate) fn run(db: &Connection, query: &Query, limit: usize) -> Result<Vec<Hit>, StorageError> {
+fn hit(row: &rusqlite::Row<'_>) -> rusqlite::Result<Hit> {
+    let after = model::COLUMN_COUNT;
+    Ok(Hit { network: row.get(after)?, buffer: row.get(after + 1)?, message: model::from_row(row)? })
+}
+
+/// A word for FTS5. In quotes it is only text, whatever it contains. One
+/// without a letter or digit would match nothing at all.
+fn quoted(word: &str) -> Option<String> {
+    word.contains(char::is_alphanumeric).then(|| format!("\"{}\"", word.replace('"', "\"\"")))
+}
+
+pub(crate) fn run(
+    db: &Connection,
+    query: &Query,
+    networks: &[Searched],
+    fits: impl Fn(&ChatMessage) -> bool,
+    limit: usize,
+) -> Result<Vec<Hit>, StorageError> {
     if query.is_empty() {
         return Ok(Vec::new());
     }
     let mut sql = format!("SELECT {}, m.network, m.buffer FROM messages m WHERE 1", model::COLUMNS);
     let mut values: Vec<Box<dyn ToSql>> = Vec::new();
-    // Quoted, a word is only text for FTS5, whatever it contains. One without
-    // a letter or digit would match nothing at all.
-    let words: Vec<String> = query
-        .words
-        .iter()
-        .filter(|word| word.contains(char::is_alphanumeric))
-        .map(|word| format!("\"{}\"*", word.replace('"', "\"\"")))
-        .collect();
-    if words.is_empty() && !query.words.is_empty() {
+    let mut matched: Vec<String> = query.words.iter().filter_map(|word| Some(quoted(word)? + "*")).collect();
+    if matched.is_empty() && !query.words.is_empty() {
         return Ok(Vec::new());
     }
-    if !words.is_empty() {
+    if query.server.is_some() {
+        let ids: Vec<String> = networks
+            .iter()
+            .filter(|network| query.wants_server(&network.name))
+            .map(|network| network.id.to_string())
+            .collect();
+        sql.push_str(&format!(" AND m.network IN ({})", ids.join(",")));
+    }
+    if query.mention {
+        // More than that is found here; whether it is really the name is
+        // looked at below.
+        let nicks: BTreeSet<String> = networks.iter().filter_map(|network| quoted(&network.nick)).collect();
+        if nicks.is_empty() {
+            return Ok(Vec::new());
+        }
+        matched.push(format!("({})", nicks.into_iter().collect::<Vec<_>>().join(" OR ")));
+        sql.push_str(" AND m.own = 0");
+    }
+    if !matched.is_empty() {
         sql.push_str(" AND m.id IN (SELECT rowid FROM messages_index WHERE messages_index MATCH ?)");
-        values.push(Box::new(words.join(" ")));
+        values.push(Box::new(matched.join(" AND ")));
     }
     if let Some(from) = &query.from {
         sql.push_str(" AND (m.nick = ? COLLATE NOCASE OR m.account = ? COLLATE NOCASE)");
@@ -86,8 +196,18 @@ pub(crate) fn run(db: &Connection, query: &Query, limit: usize) -> Result<Vec<Hi
         sql.push_str(" AND instr(m.buffer, ?) > 0");
         values.push(Box::new(name.to_ascii_lowercase()));
     }
-    if query.has_link {
+    // A file is always an address; which ones are files, `fits` knows.
+    if query.has.iter().any(|has| *has != Has::Reaction) {
         sql.push_str(" AND (instr(m.text, 'https://') > 0 OR instr(m.text, 'http://') > 0)");
+    }
+    if query.has.contains(&Has::Reaction) {
+        sql.push_str(
+            " AND EXISTS (SELECT 1 FROM reactions r
+              WHERE r.network = m.network AND r.buffer = m.buffer AND r.msgid = m.msgid)",
+        );
+    }
+    if query.bookmarked {
+        sql.push_str(" AND m.id IN (SELECT message FROM bookmarks)");
     }
     if let Some(before) = query.before {
         sql.push_str(" AND m.time < ?");
@@ -97,11 +217,25 @@ pub(crate) fn run(db: &Connection, query: &Query, limit: usize) -> Result<Vec<Hi
         sql.push_str(" AND m.time >= ?");
         values.push(Box::new(after));
     }
-    sql.push_str(" ORDER BY m.time DESC, m.id DESC LIMIT ?");
-    values.push(Box::new(i64::try_from(limit).unwrap_or(i64::MAX)));
+    sql.push_str(" ORDER BY m.time DESC, m.id DESC");
+    let names = |hit: &Hit| {
+        let nick = networks.iter().find(|network| network.id == hit.network).map_or("", |n| n.nick.as_str());
+        ferrix_irc::format::mentions(&hit.message.text, nick)
+    };
     let mut statement = db.prepare(&sql)?;
-    let rows = statement.query_map(params_from_iter(values), |row| {
-        Ok(Hit { network: row.get(13)?, buffer: row.get(14)?, message: model::from_row(row)? })
-    })?;
+    let rows = statement.query_map(params_from_iter(values), hit)?;
+    let wanted = rows
+        .filter(|hit| hit.as_ref().map_or(true, |hit| (!query.mention || names(hit)) && fits(&hit.message)));
+    Ok(wanted.take(limit).collect::<Result<_, _>>()?)
+}
+
+/// The messages with a reminder up to this time.
+pub(crate) fn due(db: &Connection, now: i64) -> Result<Vec<Hit>, StorageError> {
+    let mut statement = db.prepare(&format!(
+        "SELECT {}, m.network, m.buffer FROM messages m JOIN bookmarks b ON b.message = m.id
+         WHERE b.remind <= ?1 ORDER BY b.remind",
+        model::COLUMNS
+    ))?;
+    let rows = statement.query_map([now], hit)?;
     Ok(rows.collect::<Result<_, _>>()?)
 }

@@ -3,7 +3,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use ferrix_storage::{ChatMessage, Delivery, MessageKind};
+use ferrix_storage::{Arrangement, ChatMessage, Delivery, MessageKind};
 
 /// Messages kept in memory for a conversation nobody looks at.
 pub(crate) const IDLE_WINDOW: usize = 300;
@@ -59,6 +59,8 @@ pub struct Buffer {
     pub(crate) store_exhausted: bool,
     /// What lets one into the channel.
     pub channel_key: Option<String>,
+    /// Where the person wants it in the list.
+    pub place: Arrangement,
     /// The modes that are set, by letter, or by name if they have none.
     pub(crate) modes: BTreeMap<String, String>,
     /// Whether the other person is there, if the server says so.
@@ -84,6 +86,7 @@ impl Buffer {
             complete: false,
             store_exhausted: false,
             channel_key: None,
+            place: Arrangement::default(),
             modes: BTreeMap::new(),
             online: None,
             away: false,
@@ -94,10 +97,10 @@ impl Buffer {
     /// Puts a message where its time belongs: after all others of the same
     /// time, but before own ones that are still on their way.
     pub(crate) fn insert(&mut self, message: ChatMessage) {
-        let at = if message.delivery == Delivery::Sending {
+        let at = if message.delivery.is_waiting() {
             self.messages.len()
         } else {
-            self.messages.partition_point(|m| m.delivery != Delivery::Sending && m.time <= message.time)
+            self.messages.partition_point(|m| !m.delivery.is_waiting() && m.time <= message.time)
         };
         self.messages.insert(at, Arc::new(message));
     }
@@ -107,7 +110,7 @@ impl Buffer {
     pub(crate) fn insert_older(&mut self, message: ChatMessage, from: usize) -> usize {
         let at = self
             .messages
-            .partition_point(|m| m.delivery != Delivery::Sending && m.time < message.time)
+            .partition_point(|m| !m.delivery.is_waiting() && m.time < message.time)
             .max(from.min(self.messages.len()));
         self.messages.insert(at, Arc::new(message));
         at
@@ -130,7 +133,9 @@ impl Buffer {
         let max = if open { OPEN_WINDOW } else { IDLE_WINDOW };
         // Not on every message: removing from the front moves all others.
         if self.messages.len() > max + max / 4 {
-            self.messages.drain(..self.messages.len() - max);
+            let gone: Vec<_> = self.messages.drain(..self.messages.len() - max).collect();
+            // What the server never got is nowhere else.
+            self.messages.splice(0..0, gone.into_iter().filter(|m| !m.delivery.is_done()));
             self.complete = false;
             self.store_exhausted = false;
         }
@@ -146,23 +151,48 @@ impl Buffer {
             .messages
             .iter()
             .rev()
+            .filter(|m| m.delivery.is_done())
             .take_while(|m| m.time > self.read)
             .filter(|m| !m.own && !matches!(m.kind, MessageKind::Event(_)) && counts(m));
         (self.unread, self.mentions) =
             unread.fold((0, 0), |(all, mentions), m| (all + 1, mentions + usize::from(is_mention(m))));
     }
 
-    /// The time of the newest message.
+    /// The time of the newest message that everybody has. One that waits here
+    /// says nothing about what was missed.
     #[must_use]
     pub fn newest(&self) -> i64 {
-        self.messages.last().map_or(0, |m| m.time)
+        self.messages.iter().rev().find(|m| m.delivery.is_done()).map_or(0, |m| m.time)
     }
 
-    /// An own message that the server has not confirmed yet and that has this
-    /// text, the oldest first.
-    pub(crate) fn unconfirmed(&self, text: &str) -> Option<usize> {
-        self.messages.iter().position(|m| {
-            m.own && matches!(m.delivery, Delivery::Sending | Delivery::Unknown) && m.text == text
-        })
+    /// The oldest message that everybody has.
+    pub(crate) fn oldest(&self) -> Option<&Arc<ChatMessage>> {
+        self.messages.iter().find(|m| m.delivery.is_done())
+    }
+
+    /// Puts older messages before all others.
+    pub(crate) fn prepend(&mut self, older: Vec<ChatMessage>) {
+        let at = self.messages.iter().position(|m| m.delivery.is_done()).unwrap_or(0);
+        let unsent: Vec<_> = self.messages.drain(..at).collect();
+        self.messages.splice(0..0, older.into_iter().map(Arc::new));
+        for message in unsent {
+            self.insert(Arc::unwrap_or_clone(message));
+        }
+    }
+
+    /// An own message in one of these states that has this text, the oldest
+    /// first.
+    pub(crate) fn unconfirmed(&self, text: &str, states: &[Delivery]) -> Option<usize> {
+        self.messages.iter().position(|m| m.own && states.contains(&m.delivery) && m.text == text)
+    }
+
+    /// Own messages that the server never confirmed.
+    pub(crate) fn unsent(&self) -> impl Iterator<Item = &Arc<ChatMessage>> {
+        self.messages.iter().filter(|m| m.own && !m.delivery.is_done())
+    }
+
+    #[must_use]
+    pub const fn is_muted(&self, now: i64) -> bool {
+        self.place.muted > now
     }
 }

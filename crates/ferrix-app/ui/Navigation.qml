@@ -16,11 +16,86 @@ Rectangle {
     signal accountRequested
     signal ignoredRequested
     signal channelsRequested
+    signal folderRequested(var conversation)
     /// Something was chosen: in a narrow window, the conversation comes up.
     signal chosen
 
     implicitWidth: 248
     color: Theme.sidebar
+
+    function partName(part) {
+        switch (part.head) {
+        case "favorites": return qsTr("Favorites");
+        case "folder": return part.name;
+        case "channels": return qsTr("Channels");
+        case "direct": return qsTr("Direct messages");
+        case "archive": return qsTr("Archive");
+        default: return "";
+        }
+    }
+
+    // What can be done with a conversation.
+    Menu {
+        id: place
+        property var conversation: ({})
+        property var folders: []
+
+        function begin(what) {
+            conversation = what;
+            folders = [...new Set(Ferrix.everywhere().map(c => c.folder).filter(f => f))].sort();
+            popup();
+        }
+        function put(what) {
+            Ferrix.arrange(conversation.id, what);
+        }
+        MenuItem {
+            text: place.conversation.favorite ? qsTr("Not a favorite any more") : qsTr("Favorite")
+            onTriggered: place.put({ favorite: !place.conversation.favorite, archived: false })
+        }
+        Menu {
+            id: folderMenu
+            title: qsTr("Folder")
+            Instantiator {
+                model: place.folders
+                delegate: MenuItem {
+                    required property string modelData
+                    text: modelData
+                    checkable: true
+                    checked: place.conversation.folder === modelData
+                    onTriggered: place.put({ folder: modelData, favorite: false, archived: false })
+                }
+                onObjectAdded: (index, item) => folderMenu.insertItem(index, item)
+                onObjectRemoved: (index, item) => folderMenu.removeItem(item)
+            }
+            MenuItem { text: qsTr("New folder…"); onTriggered: navigation.folderRequested(place.conversation) }
+            MenuItem { text: qsTr("No folder"); enabled: !!place.conversation.folder; onTriggered: place.put({ folder: "" }) }
+        }
+        Menu {
+            id: silence
+            title: place.conversation.muted ? (place.conversation.mutedUntil ? qsTr("Silent until %1").arg(Ferrix.dayTime(place.conversation.mutedUntil)) : qsTr("Silent")) : qsTr("Silence")
+            MenuItem { text: qsTr("Not silent any more"); enabled: place.conversation.muted === true; onTriggered: place.put({ mute: 0 }) }
+            MenuItem { text: qsTr("For an hour"); onTriggered: place.put({ mute: 60 }) }
+            MenuItem { text: qsTr("For 8 hours"); onTriggered: place.put({ mute: 480 }) }
+            MenuItem { text: qsTr("For a day"); onTriggered: place.put({ mute: 1440 }) }
+            MenuItem { text: qsTr("For a week"); onTriggered: place.put({ mute: 10080 }) }
+            MenuItem { text: qsTr("For good"); onTriggered: place.put({ mute: -1 }) }
+        }
+        MenuItem {
+            text: place.conversation.archived ? qsTr("Out of the archive") : qsTr("Into the archive")
+            onTriggered: place.put({ archived: !place.conversation.archived })
+        }
+        MenuSeparator {}
+        MenuItem {
+            visible: place.conversation.kind === "direct"
+            height: visible ? implicitHeight : 0
+            text: qsTr("Who is this?")
+            onTriggered: Ferrix.personWanted(place.conversation.name, null)
+        }
+        MenuItem {
+            text: place.conversation.kind === "channel" ? qsTr("Leave channel") : qsTr("Close conversation")
+            onTriggered: Ferrix.ask("close", { id: place.conversation.id })
+        }
+    }
 
     ColumnLayout {
         anchors.fill: parent
@@ -102,27 +177,58 @@ Rectangle {
 
                 width: ListView.view.width
 
-                Label {
-                    visible: entry.conversation.heads && entry.conversation.kind !== "server"
-                    leftPadding: 14
-                    topPadding: 12
-                    bottomPadding: 4
-                    text: entry.conversation.kind === "channel" ? qsTr("Channels") : qsTr("Direct messages")
-                    color: Theme.muted
-                    font.pixelSize: Theme.small
-                    font.weight: Font.DemiBold
+                // The name of a part of the list, which opens and closes it.
+                AbstractButton {
+                    id: head
+                    visible: !!entry.conversation.head
+                    x: 8
+                    width: parent.width - 16
+                    topPadding: 11
+                    bottomPadding: 3
+                    leftPadding: 6
+                    rightPadding: 8
+                    text: navigation.partName(entry.conversation)
+                    Accessible.name: entry.conversation.closed ? qsTr("%1, closed").arg(text) : text
+                    onClicked: Ferrix.ask("turn", { group: entry.conversation.key })
+                    background: Rectangle {
+                        y: 7
+                        height: parent.height - 7
+                        radius: 6
+                        color: "transparent"
+                        border.width: head.visualFocus ? 2 : 0
+                        border.color: Theme.secondary
+                    }
+                    contentItem: RowLayout {
+                        spacing: 6
+                        Icon { name: entry.conversation.closed ? "right" : "down"; size: 10; color: head.hovered ? Theme.text : Theme.muted }
+                        Label {
+                            Layout.fillWidth: true
+                            text: head.text
+                            color: head.hovered ? Theme.text : Theme.muted
+                            font.pixelSize: Theme.small
+                            font.weight: Font.DemiBold
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                        }
+                        Badge {
+                            visible: entry.conversation.closed === true && count > 0
+                            count: entry.conversation.mentions || entry.conversation.unread || 0
+                            loud: entry.conversation.mentions > 0
+                        }
+                    }
                 }
                 AbstractButton {
                     id: button
+                    visible: !entry.conversation.head
                     readonly property bool server: entry.conversation.kind === "server"
 
                     x: 8
                     width: parent.width - 16
                     height: Theme.fontSize + (Theme.modern ? 19 : 11)
-                    text: server ? qsTr("Server messages") : entry.conversation.name
+                    text: server ? qsTr("Server messages") : entry.conversation.name || ""
                     Accessible.role: Accessible.ListItem
                     Accessible.name: entry.conversation.unread > 0 ? qsTr("%1, unread: %2").arg(text).arg(entry.conversation.unread) : text
-                    Accessible.selected: entry.conversation.current
+                    Accessible.selected: entry.conversation.current === true
                     onClicked: {
                         Ferrix.open(entry.conversation.id);
                         navigation.chosen();
@@ -146,8 +252,8 @@ Rectangle {
                         Label {
                             Layout.fillWidth: true
                             text: entry.conversation.kind === "channel" ? button.text.replace(/^#/, "") : entry.conversation.profile && entry.conversation.profile["display-name"] || button.text
-                            color: entry.conversation.current || entry.conversation.unread > 0 ? Theme.text : Theme.muted
-                            font.weight: entry.conversation.unread > 0 ? Font.Bold : Font.Normal
+                            color: entry.conversation.current || (entry.conversation.unread > 0 && !entry.conversation.muted) ? Theme.text : Theme.muted
+                            font.weight: entry.conversation.unread > 0 && !entry.conversation.muted ? Font.Bold : Font.Normal
                             font.italic: entry.conversation.kind === "channel" && !entry.conversation.joined
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
@@ -160,6 +266,14 @@ Rectangle {
                             color: active && active.buffer === entry.conversation.id ? Theme.ok : Theme.primary
                             Accessible.role: Accessible.StaticText
                             Accessible.name: qsTr("A call goes on")
+                        }
+                        Icon {
+                            visible: entry.conversation.muted === true
+                            name: "silent"
+                            size: 14
+                            color: Theme.muted
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: qsTr("Silent")
                         }
                         Icon {
                             visible: entry.conversation.secret === true
@@ -179,26 +293,13 @@ Rectangle {
                             Accessible.name: entry.conversation.away ? qsTr("away") : qsTr("online")
                         }
                         Badge {
-                            count: entry.conversation.mentions || entry.conversation.unread
-                            loud: entry.conversation.mentions > 0 || entry.conversation.kind === "direct"
+                            count: entry.conversation.mentions || entry.conversation.unread || 0
+                            loud: !entry.conversation.muted && (entry.conversation.mentions > 0 || entry.conversation.kind === "direct")
                         }
                     }
                     TapHandler {
                         acceptedButtons: Qt.RightButton
-                        onTapped: if (!button.server) leave.popup()
-                    }
-                    Menu {
-                        id: leave
-                        MenuItem {
-                            visible: entry.conversation.kind === "direct"
-                            height: visible ? implicitHeight : 0
-                            text: qsTr("Who is this?")
-                            onTriggered: Ferrix.personWanted(entry.conversation.name, null)
-                        }
-                        MenuItem {
-                            text: entry.conversation.kind === "channel" ? qsTr("Leave channel") : qsTr("Close conversation")
-                            onTriggered: Ferrix.ask("close", { id: entry.conversation.id })
-                        }
+                        onTapped: if (!button.server) place.begin(entry.conversation)
                     }
                 }
             }

@@ -56,7 +56,7 @@ impl MessageKind {
         }
     }
 
-    const fn from_number(number: i64) -> Self {
+    pub(crate) const fn from_number(number: i64) -> Self {
         match number {
             1 => Self::Notice,
             2 => Self::Action,
@@ -81,8 +81,10 @@ pub enum Delivery {
     Unknown,
     /// The server refused it, for this reason.
     Failed(String),
-    /// It was not sent, because it could not be encrypted. The code says why;
-    /// sometimes it is about somebody.
+    /// It waits for a connection, and is sent by itself then.
+    Queued,
+    /// It was not sent, mostly because it could not be encrypted. The code
+    /// says why; sometimes it is about somebody.
     Unsealed { code: &'static str, who: String },
 }
 
@@ -90,7 +92,20 @@ impl Delivery {
     /// Whether the message may be tried again, or taken away.
     #[must_use]
     pub const fn is_lost(&self) -> bool {
-        matches!(self, Self::Unknown | Self::Failed(_) | Self::Unsealed { .. })
+        matches!(self, Self::Unknown | Self::Failed(_) | Self::Unsealed { .. } | Self::Queued)
+    }
+
+    /// Whether the message is still on this side of the connection, or on its
+    /// way. It has no place among the others yet.
+    #[must_use]
+    pub const fn is_waiting(&self) -> bool {
+        matches!(self, Self::Sending | Self::Queued)
+    }
+
+    /// Whether the server has the message, as far as that can be known.
+    #[must_use]
+    pub const fn is_done(&self) -> bool {
+        matches!(self, Self::Confirmed | Self::Sent)
     }
 }
 
@@ -198,6 +213,14 @@ pub struct ChatMessage {
     pub preview: Option<Arc<Preview>>,
     pub delivery: Delivery,
     pub reactions: Vec<Reaction>,
+    pub bookmark: Option<Bookmark>,
+}
+
+/// A message that the person wants to find again.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct Bookmark {
+    /// When to remind them of it, in milliseconds.
+    pub remind: Option<i64>,
 }
 
 impl ChatMessage {
@@ -231,7 +254,11 @@ impl ChatMessage {
 }
 
 pub(crate) const COLUMNS: &str = "m.id, m.msgid, m.time, m.nick, m.account, m.kind, m.text, m.reply_to, m.own, m.bot, m.voice, \
-     m.sealed, m.seal";
+     m.sealed, m.seal, EXISTS (SELECT 1 FROM bookmarks WHERE message = m.id), \
+     (SELECT remind FROM bookmarks WHERE message = m.id)";
+
+/// How many there are of them.
+pub(crate) const COLUMN_COUNT: usize = 15;
 
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<ChatMessage> {
     Ok(ChatMessage {
@@ -253,6 +280,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<ChatMessage> {
             }
             None => None,
         },
+        bookmark: if row.get(13)? { Some(Bookmark { remind: row.get(14)? }) } else { None },
         ..ChatMessage::default()
     })
 }

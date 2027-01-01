@@ -162,7 +162,7 @@ impl Terminal {
                     // A long line can become several messages.
                     let mut own =
                         messages.iter().filter(|m| m.own && m.id > *before && text.contains(&m.text));
-                    own.clone().next().is_some() && own.all(|m| m.delivery != Delivery::Sending)
+                    own.clone().next().is_some() && own.all(|m| !m.delivery.is_waiting())
                 });
                 if arrived {
                     self.sending = None;
@@ -178,6 +178,8 @@ impl Terminal {
             Update::Members { .. }
             | Update::Typing { .. }
             | Update::Found { .. }
+            | Update::Browsed { .. }
+            | Update::Reminder(_)
             | Update::Profiles { .. }
             | Update::Bots { .. }
             | Update::Uploads(_)
@@ -277,7 +279,7 @@ impl Terminal {
 
     fn message(&mut self, buffer: &BufferId, message: &ChatMessage) {
         match &message.delivery {
-            Delivery::Sending | Delivery::Unknown => return,
+            Delivery::Sending | Delivery::Queued | Delivery::Unknown => return,
             Delivery::Failed(reason) => {
                 if self.shown.insert(message.id) {
                     eprintln!("! not sent: {reason}");

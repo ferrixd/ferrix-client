@@ -56,7 +56,11 @@ to open, so a call that ends closes the microphone, whatever the window does.
 
 **A message is never sent twice by itself.** If the connection is lost before
 the server confirmed a message, its state is unknown. Ferrix looks for it in the
-history after the next login. If it is not there, the person decides.
+history after the next login. If it is not there, the person decides. What was
+written without a connection never went out, so it is sent later by itself: for
+channels after the join, by the same way as anything new, so that the decision
+about encryption is made then and not before. What was not confirmed is in a
+table of its own and comes back after a new start.
 
 **The QML files are plain resources.** cxx-qt 0.10 would compile them against
 the types of the build before. They are read when the app starts.

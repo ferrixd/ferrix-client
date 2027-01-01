@@ -24,6 +24,10 @@
     <file>Field.qml</file>
     <file>FileView.qml</file>
     <file>HelpDialog.qml</file>
+    <file>HitRow.qml</file>
+    <file>Chip.qml</file>
+    <file>InboxPane.qml</file>
+    <file>FolderDialog.qml</file>
     <file>Icon.qml</file>
     <file>IconButton.qml</file>
     <file>IgnoredDialog.qml</file>

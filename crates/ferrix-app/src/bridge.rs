@@ -446,6 +446,7 @@ impl qobject::RowModel {
             "messages" => List::Messages,
             "members" => List::Members,
             "hits" => List::Hits,
+            "marks" => List::Marks,
             other => {
                 tracing::error!("there is no list {other}");
                 return;

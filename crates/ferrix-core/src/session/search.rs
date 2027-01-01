@@ -45,7 +45,8 @@ impl Session {
     pub fn search(&mut self, text: &str, query: &Query) {
         // What is looked for may tell what is talked about in secret. What was
         // decrypted here is found here.
-        if self.has_secrets() || query.is_empty() || query.has_link || !self.link.caps.has("soju.im/search") {
+        if self.has_secrets() || query.is_empty() || query.is_local() || !self.link.caps.has("soju.im/search")
+        {
             return;
         }
         // The server wants the whole name.

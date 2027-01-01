@@ -861,6 +861,14 @@
         <source>Message to %1 (encrypted)</source>
         <translation>Nachricht an %1 (verschlüsselt)</translation>
     </message>
+    <message>
+        <source>Commands need a connection. Your text stays here.</source>
+        <translation>Befehle brauchen eine Verbindung. Dein Text bleibt hier.</translation>
+    </message>
+    <message>
+        <source>Message to %1 (sent once there is a connection)</source>
+        <translation>Nachricht an %1 (wird gesendet, sobald es eine Verbindung gibt)</translation>
+    </message>
 </context>
 <context>
     <name>Conversation</name>
@@ -1852,6 +1860,10 @@
         <source>The account has as many passkeys as the server allows.</source>
         <translation>Das Konto hat so viele Passkeys, wie der Server erlaubt.</translation>
     </message>
+    <message>
+        <source>This waited for a connection for more than a day. It was not sent by itself any more.</source>
+        <translation>Das hat mehr als einen Tag auf eine Verbindung gewartet. Es wurde nicht mehr von selbst gesendet.</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -1905,6 +1917,29 @@
     <message>
         <source>Play from %1</source>
         <translation>Von %1 abspielen</translation>
+    </message>
+</context>
+<context>
+    <name>FolderDialog</name>
+    <message>
+        <source>New folder</source>
+        <translation>Neuer Ordner</translation>
+    </message>
+    <message>
+        <source>Name of the folder</source>
+        <translation>Name des Ordners</translation>
+    </message>
+    <message>
+        <source>%1 goes into it. A folder is gone with its last conversation.</source>
+        <translation>%1 kommt hinein. Ein Ordner verschwindet mit seiner letzten Unterhaltung.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Create</source>
+        <translation>Anlegen</translation>
     </message>
 </context>
 <context>
@@ -2001,6 +2036,25 @@
         <source>In a call: microphone, camera, raise a hand</source>
         <translation>Im Anruf: Mikrofon, Kamera, Hand heben</translation>
     </message>
+    <message>
+        <source>Inbox: unread, mentions, bookmarks</source>
+        <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen</translation>
+    </message>
+</context>
+<context>
+    <name>HitRow</name>
+    <message>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Remove the bookmark</source>
+        <translation>Lesezeichen entfernen</translation>
+    </message>
+    <message>
+        <source>Reminder: %1</source>
+        <translation>Erinnerung: %1</translation>
+    </message>
 </context>
 <context>
     <name>IgnoredDialog</name>
@@ -2027,6 +2081,45 @@
     <message>
         <source>Stop ignoring</source>
         <translation>Nicht mehr ignorieren</translation>
+    </message>
+</context>
+<context>
+    <name>InboxPane</name>
+    <message>
+        <source>Inbox</source>
+        <translation>Posteingang</translation>
+    </message>
+    <message>
+        <source>Unread</source>
+        <translation>Ungelesen</translation>
+    </message>
+    <message>
+        <source>Mentions</source>
+        <translation>Erwähnungen</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Lesezeichen</translation>
+    </message>
+    <message>
+        <source>You have read everything.</source>
+        <translation>Du hast alles gelesen.</translation>
+    </message>
+    <message>
+        <source>Nobody has named you lately.</source>
+        <translation>Niemand hat dich in letzter Zeit erwähnt.</translation>
+    </message>
+    <message>
+        <source>There are no bookmarks yet. The buttons at a message make one, also with a reminder.</source>
+        <translation>Es gibt noch keine Lesezeichen. Die Knöpfe an einer Nachricht setzen eines, auch mit Erinnerung.</translation>
+    </message>
+    <message>
+        <source>Unread conversations</source>
+        <translation>Ungelesene Unterhaltungen</translation>
+    </message>
+    <message>
+        <source>%1, unread: %2</source>
+        <translation>%1, ungelesen: %2</translation>
     </message>
 </context>
 <context>
@@ -2396,6 +2489,30 @@
         <source>This link leads nowhere that Ferrix knows.</source>
         <translation>Mit diesem Link kann Ferrix nichts anfangen.</translation>
     </message>
+    <message>
+        <source>Reminder: %1 in %2</source>
+        <translation>Erinnerung: %1 in %2</translation>
+    </message>
+    <message>
+        <source>Reminder: %1: %2</source>
+        <translation>Erinnerung: %1: %2</translation>
+    </message>
+    <message>
+        <source>Inbox</source>
+        <translation>Posteingang</translation>
+    </message>
+    <message>
+        <source>Favorite or not</source>
+        <translation>Favorit oder nicht</translation>
+    </message>
+    <message>
+        <source>Silence or not</source>
+        <translation>Stumm oder nicht</translation>
+    </message>
+    <message>
+        <source>Into the archive, or back</source>
+        <translation>Ins Archiv oder zurück</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -2586,6 +2703,54 @@
         <source>Compare keys</source>
         <translation>Schlüssel vergleichen</translation>
     </message>
+    <message>
+        <source>Waits until you are in the channel again</source>
+        <translation>Wartet, bis du wieder im Channel bist</translation>
+    </message>
+    <message>
+        <source>Waits for the connection</source>
+        <translation>Wartet auf die Verbindung</translation>
+    </message>
+    <message>
+        <source>Reminder: %1</source>
+        <translation>Erinnerung: %1</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Bookmark and reminder</source>
+        <translation>Lesezeichen und Erinnerung</translation>
+    </message>
+    <message>
+        <source>Remove the bookmark</source>
+        <translation>Lesezeichen entfernen</translation>
+    </message>
+    <message>
+        <source>Remind me in 20 minutes</source>
+        <translation>In 20 Minuten erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in an hour</source>
+        <translation>In einer Stunde erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in three hours</source>
+        <translation>In drei Stunden erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me tomorrow at 9</source>
+        <translation>Morgen um 9 Uhr erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in a week at 9</source>
+        <translation>In einer Woche um 9 Uhr erinnern</translation>
+    </message>
+    <message>
+        <source>No reminder</source>
+        <translation>Keine Erinnerung</translation>
+    </message>
 </context>
 <context>
     <name>ModerationDialog</name>
@@ -2775,6 +2940,82 @@
     <message>
         <source>A call goes on</source>
         <translation>Hier läuft ein Anruf</translation>
+    </message>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Archive</source>
+        <translation>Archiv</translation>
+    </message>
+    <message>
+        <source>Not a favorite any more</source>
+        <translation>Kein Favorit mehr</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>Favorit</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>New folder…</source>
+        <translation>Neuer Ordner …</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Kein Ordner</translation>
+    </message>
+    <message>
+        <source>Silent until %1</source>
+        <translation>Stumm bis %1</translation>
+    </message>
+    <message>
+        <source>Silent</source>
+        <translation>Stumm</translation>
+    </message>
+    <message>
+        <source>Silence</source>
+        <translation>Stummschalten</translation>
+    </message>
+    <message>
+        <source>Not silent any more</source>
+        <translation>Nicht mehr stumm</translation>
+    </message>
+    <message>
+        <source>For an hour</source>
+        <translation>Für eine Stunde</translation>
+    </message>
+    <message>
+        <source>For 8 hours</source>
+        <translation>Für 8 Stunden</translation>
+    </message>
+    <message>
+        <source>For a day</source>
+        <translation>Für einen Tag</translation>
+    </message>
+    <message>
+        <source>For a week</source>
+        <translation>Für eine Woche</translation>
+    </message>
+    <message>
+        <source>For good</source>
+        <translation>Auf Dauer</translation>
+    </message>
+    <message>
+        <source>Out of the archive</source>
+        <translation>Aus dem Archiv holen</translation>
+    </message>
+    <message>
+        <source>Into the archive</source>
+        <translation>Ins Archiv</translation>
+    </message>
+    <message>
+        <source>%1, closed</source>
+        <translation>%1, zugeklappt</translation>
     </message>
 </context>
 <context>
@@ -3457,10 +3698,6 @@
         <translation>Suchen</translation>
     </message>
     <message>
-        <source>Also: from:nick  in:channel  has:link  before:2026-12-31  after:2026-01-01</source>
-        <translation>Auch: from:nick  in:channel  has:link  before:2026-12-31  after:2026-01-01</translation>
-    </message>
-    <message>
         <source>Nothing was found on this device.</source>
         <translation>Auf diesem Gerät wurde nichts gefunden.</translation>
     </message>
@@ -3475,6 +3712,38 @@
     <message>
         <source>Found messages</source>
         <translation>Gefundene Nachrichten</translation>
+    </message>
+    <message>
+        <source>Also: from:nick  in:channel  server:name  before:2026-12-31  after:2026-01-01</source>
+        <translation>Auch: from:nick  in:channel  server:name  before:2026-12-31  after:2026-01-01</translation>
+    </message>
+    <message>
+        <source>Files</source>
+        <translation>Dateien</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Bilder</translation>
+    </message>
+    <message>
+        <source>Videos</source>
+        <translation>Videos</translation>
+    </message>
+    <message>
+        <source>Links</source>
+        <translation>Links</translation>
+    </message>
+    <message>
+        <source>Reactions</source>
+        <translation>Reaktionen</translation>
+    </message>
+    <message>
+        <source>Mentions</source>
+        <translation>Erwähnungen</translation>
+    </message>
+    <message>
+        <source>Bookmarks</source>
+        <translation>Lesezeichen</translation>
     </message>
 </context>
 <context>
@@ -3537,6 +3806,10 @@
     <message>
         <source>Settings (Ctrl+,)</source>
         <translation>Einstellungen (Strg+,)</translation>
+    </message>
+    <message>
+        <source>Inbox: unread, mentions, bookmarks (Ctrl+J)</source>
+        <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen (Strg+J)</translation>
     </message>
 </context>
 <context>
@@ -3624,10 +3897,6 @@
     <message>
         <source>Keep messages on this device</source>
         <translation>Nachrichten auf diesem Gerät behalten</translation>
-    </message>
-    <message>
-        <source>Older ones are deleted from this device when Ferrix starts. The server has its own rules.</source>
-        <translation>Ältere werden beim Start von Ferrix von diesem Gerät gelöscht. Der Server hat eigene Regeln.</translation>
     </message>
     <message>
         <source>7 days</source>
@@ -3772,6 +4041,18 @@
     <message>
         <source>Without a window, only with the icon next to the clock.</source>
         <translation>Ohne Fenster, nur mit dem Symbol neben der Uhr.</translation>
+    </message>
+    <message>
+        <source>Search only on this device</source>
+        <translation>Nur auf diesem Gerät suchen</translation>
+    </message>
+    <message>
+        <source>Otherwise the servers that can do it search as well, and learn what you look for.</source>
+        <translation>Sonst suchen auch die Server, die das können, und erfahren, wonach du suchst.</translation>
+    </message>
+    <message>
+        <source>Older ones are deleted from this device when Ferrix starts, except for bookmarks. The server has its own rules.</source>
+        <translation>Ältere werden beim Start von Ferrix von diesem Gerät gelöscht, außer Lesezeichen. Der Server hat eigene Regeln.</translation>
     </message>
 </context>
 <context>

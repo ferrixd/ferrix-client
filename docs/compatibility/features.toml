@@ -45,7 +45,23 @@ state = "interoperable"
 
 [[feature]]
 name = "Search on this device"
+state = "interoperable"
+note = "With from:, in:, server:, has:, is:, before: and after:. Days begin at midnight UTC."
+
+[[feature]]
+name = "Writing without a connection"
+state = "interoperable"
+note = "Messages wait, also over a new start, and go out once the conversation can be written to. After a day, Ferrix does not send them by itself any more. Commands, reactions and new files do not wait."
+
+[[feature]]
+name = "Favorites, folders, an archive, and silent conversations"
 state = "tested"
+note = "Only on this device: no server knows about them."
+
+[[feature]]
+name = "Inbox for all networks, bookmarks and reminders"
+state = "tested"
+note = "Only on this device. A reminder comes while Ferrix runs, or at its next start."
 
 [[feature]]
 name = "Encrypted database"

@@ -77,12 +77,16 @@ ColumnLayout {
         problem = Ferrix.check(input.text);
         if (problem)
             return;
+        const isCommand = input.text.startsWith("/") && !input.text.startsWith("//") && !input.text.startsWith("/me ");
+        if (isCommand && Ferrix.network && Ferrix.network.phase !== "online") {
+            problem = qsTr("Commands need a connection. Your text stays here.");
+            return;
+        }
         if (calling && !Ferrix.current.canWrite) {
             problem = qsTr("You cannot write here now. Your text stays here.");
             return;
         }
-        const isCommand = input.text.startsWith("/") && !input.text.startsWith("//") && !input.text.startsWith("/me ");
-        if (!isCommand && !Ferrix.current.canWrite) {
+        if (!isCommand && !Ferrix.current.canWrite && !Ferrix.current.canQueue) {
             problem = Ferrix.current.kind === "server" ? qsTr("Only commands can be sent here, such as /join.") : qsTr("You cannot write here now. Your text stays here.");
             return;
         }
@@ -284,7 +288,7 @@ ColumnLayout {
                 font.family: Theme.classic ? "monospace" : Qt.application.font.family
                 textFormat: TextArea.PlainText
                 background: null
-                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : (Ferrix.current.secrecy && Ferrix.current.secrecy.on ? qsTr("Message to %1 (encrypted)") : qsTr("Message to %1")).arg(Ferrix.current.name)
+                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : (Ferrix.current.canQueue ? qsTr("Message to %1 (sent once there is a connection)") : Ferrix.current.secrecy && Ferrix.current.secrecy.on ? qsTr("Message to %1 (encrypted)") : qsTr("Message to %1")).arg(Ferrix.current.name)
                 Accessible.name: placeholderText
                 onTextChanged: {
                     composer.problem = "";

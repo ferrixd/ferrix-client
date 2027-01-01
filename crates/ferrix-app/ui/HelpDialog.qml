@@ -12,6 +12,7 @@ Dialog {
     readonly property var keys: [
         ["Ctrl+K", qsTr("Switch the conversation")], ["Ctrl+P", qsTr("All actions")],
         ["Ctrl+F", qsTr("Search here")], ["Ctrl+Shift+F", qsTr("Search everywhere")],
+        ["Ctrl+J", qsTr("Inbox: unread, mentions, bookmarks")],
         ["Alt+↑ / Alt+↓", qsTr("Previous and next conversation")], ["Alt+Shift+↑ / ↓", qsTr("Previous and next unread conversation")],
         ["Ctrl+T", qsTr("Join or write to somebody")], ["Ctrl+W", qsTr("Close conversation")],
         ["Ctrl+N", qsTr("Add a network")], ["Ctrl+,", qsTr("Settings")], ["Ctrl+/", qsTr("This overview")],

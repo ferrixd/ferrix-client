@@ -17,7 +17,7 @@ Item {
     readonly property bool failed: ["failed", "unknown", "unsealed"].includes(message.state)
     /// Encrypted, but it cannot be read.
     readonly property string closed: Ferrix.sealedText(message.seal)
-    readonly property bool plain: !message.seal && (speaks || message.kind === "action") && message.state !== "sending" && message.state !== "unsealed" && !!Ferrix.current.secrecy && Ferrix.current.secrecy.on
+    readonly property bool plain: !message.seal && (speaks || message.kind === "action") && !["sending", "queued", "unsealed"].includes(message.state) && !!Ferrix.current.secrecy && Ferrix.current.secrecy.on
     readonly property bool canReact: !!message.msgid && Ferrix.current.canReact === true
     readonly property bool canRedact: !!message.msgid && Ferrix.current.canRedact === true
     /// Shortly after somebody has jumped here.
@@ -63,6 +63,18 @@ Item {
         case "wallops": return qsTr("%1 to everybody: %2").arg(nick).arg(text);
         default: return text;
         }
+    }
+
+    /// Makes it a bookmark, with a reminder at a time if there is one.
+    function keep(remind) {
+        Ferrix.bookmark(Ferrix.current.id, message.id, true, remind);
+    }
+    /// So many days from today on, in the morning.
+    function morning(days) {
+        const date = new Date();
+        date.setDate(date.getDate() + days);
+        date.setHours(9, 0, 0, 0);
+        return date.getTime();
     }
 
     HoverHandler { id: hover }
@@ -251,7 +263,7 @@ Item {
                     wrapMode: TextEdit.Wrap
                     font.pixelSize: row.event && !Theme.classic ? Theme.small : Theme.fontSize
                     font.family: Theme.classic ? "monospace" : Qt.application.font.family
-                    color: row.event || row.closed || row.message.state === "sending" || row.message.state === "unknown" ? Theme.muted : Theme.text
+                    color: row.event || row.closed || ["sending", "queued", "unknown"].includes(row.message.state) ? Theme.muted : Theme.text
                     selectionColor: Theme.secondary
                     selectedTextColor: Theme.background
                     // The HTML comes from Ferrix: everything from outside in
@@ -303,7 +315,7 @@ Item {
 
                 // --- what became of it ---
                 RowLayout {
-                    visible: row.failed || row.message.state === "sending" || row.message.state === "sent"
+                    visible: row.failed || ["sending", "queued", "sent"].includes(row.message.state)
                     spacing: 8
                     Icon {
                         name: row.failed ? "warning" : row.message.state === "sent" ? "check" : "clock"
@@ -315,6 +327,7 @@ Item {
                         text: {
                             switch (row.message.state) {
                             case "sending": return qsTr("Sending…");
+                            case "queued": return Ferrix.network && Ferrix.network.phase === "online" ? qsTr("Waits until you are in the channel again") : qsTr("Waits for the connection");
                             case "sent": return qsTr("Sent; this server does not confirm messages");
                             case "unsealed": return Ferrix.unsealed(row.message.code, row.message.reason);
                             case "unknown": return qsTr("The connection was lost. It is not known whether this arrived.");
@@ -326,11 +339,11 @@ Item {
                     }
                 }
                 RowLayout {
-                    visible: row.failed
+                    visible: row.failed || row.message.state === "queued"
                     spacing: 14
                     Layout.leftMargin: 22
                     Repeater {
-                        model: row.failed ? [...(row.message.code === "changed" ? [{ name: qsTr("Compare keys"), ask: "key" }] : []), { name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }] : []
+                        model: parent.visible ? [...(row.message.code === "changed" ? [{ name: qsTr("Compare keys"), ask: "key" }] : []), ...(row.failed ? [{ name: qsTr("Send again"), ask: "retry" }] : []), { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }] : []
                         AbstractButton {
                             id: choice
                             required property var modelData
@@ -345,6 +358,18 @@ Item {
                             }
                             onClicked: modelData.ask === "key" ? row.keyRequested(row.message.reason) : modelData.ask === "edit" ? row.editRequested() : Ferrix.ask(modelData.ask, { message: row.message.id })
                         }
+                    }
+                }
+
+                // --- what the person wants to find again ---
+                RowLayout {
+                    visible: !!row.message.bookmark
+                    spacing: 6
+                    Icon { name: row.message.bookmark && row.message.bookmark.remind ? "clock" : "bookmark"; size: 13; color: Theme.secondary }
+                    Label {
+                        text: row.message.bookmark && row.message.bookmark.remind ? qsTr("Reminder: %1").arg(Ferrix.dayTime(row.message.bookmark.remind)) : qsTr("Bookmark")
+                        color: Theme.muted
+                        font.pixelSize: Theme.small
                     }
                 }
 
@@ -401,7 +426,7 @@ Item {
 
             // --- what can be done with it ---
             Rectangle {
-                visible: (hover.hovered || emojis.opened) && !row.event
+                visible: (hover.hovered || emojis.opened || keeping.opened) && !row.event
                 anchors.right: parent.right
                 anchors.rightMargin: 14
                 y: -12
@@ -433,6 +458,34 @@ Item {
                         size: 17
                         text: qsTr("Answer")
                         onClicked: row.replyRequested()
+                    }
+                    IconButton {
+                        visible: row.message.canBookmark
+                        symbol: "bookmark"
+                        size: 17
+                        color: row.message.bookmark ? Theme.secondary : Theme.muted
+                        text: qsTr("Bookmark and reminder")
+                        onClicked: keeping.popup()
+                        Menu {
+                            id: keeping
+                            width: 290
+                            MenuItem {
+                                text: row.message.bookmark ? qsTr("Remove the bookmark") : qsTr("Bookmark")
+                                onTriggered: row.message.bookmark ? Ferrix.bookmark(Ferrix.current.id, row.message.id, false, null) : row.keep(null)
+                            }
+                            MenuSeparator {}
+                            MenuItem { text: qsTr("Remind me in 20 minutes"); onTriggered: row.keep(Date.now() + 20 * 60000) }
+                            MenuItem { text: qsTr("Remind me in an hour"); onTriggered: row.keep(Date.now() + 3600000) }
+                            MenuItem { text: qsTr("Remind me in three hours"); onTriggered: row.keep(Date.now() + 3 * 3600000) }
+                            MenuItem { text: qsTr("Remind me tomorrow at 9"); onTriggered: row.keep(row.morning(1)) }
+                            MenuItem { text: qsTr("Remind me in a week at 9"); onTriggered: row.keep(row.morning(7)) }
+                            MenuItem {
+                                visible: !!row.message.bookmark && !!row.message.bookmark.remind
+                                height: visible ? implicitHeight : 0
+                                text: qsTr("No reminder")
+                                onTriggered: row.keep(null)
+                            }
+                        }
                     }
                     IconButton {
                         symbol: "copy"

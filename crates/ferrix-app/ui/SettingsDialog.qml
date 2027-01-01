@@ -111,9 +111,15 @@ Dialog {
         checked: !!dialog.settings.privacy && dialog.settings.privacy.external_media === true
         onClicked: Ferrix.change({ privacy: { external_media: checked } })
     }
+    Toggle {
+        text: qsTr("Search only on this device")
+        hint: qsTr("Otherwise the servers that can do it search as well, and learn what you look for.")
+        checked: !!dialog.settings.privacy && dialog.settings.privacy.local_search === true
+        onClicked: Ferrix.change({ privacy: { local_search: checked } })
+    }
     Choice {
         label: qsTr("Keep messages on this device")
-        hint: qsTr("Older ones are deleted from this device when Ferrix starts. The server has its own rules.")
+        hint: qsTr("Older ones are deleted from this device when Ferrix starts, except for bookmarks. The server has its own rules.")
         value: dialog.settings.storage ? dialog.settings.storage.history_retention_days : 90
         options: [{ value: 7, name: qsTr("7 days") }, { value: 30, name: qsTr("30 days") }, { value: 90, name: qsTr("90 days") }, { value: 365, name: qsTr("1 year") }, { value: 0, name: qsTr("Always") }]
         onChosen: value => Ferrix.change({ storage: { history_retention_days: value } })

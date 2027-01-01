@@ -9,6 +9,8 @@ Rectangle {
 
     signal addRequested
     signal settingsRequested
+    signal inboxRequested
+    property bool inbox: false
 
     implicitWidth: 64
     color: Theme.background
@@ -19,6 +21,26 @@ Rectangle {
         anchors.bottomMargin: 10
         spacing: 8
 
+        Item {
+            Layout.alignment: Qt.AlignHCenter
+            implicitWidth: 40
+            implicitHeight: 40
+            IconButton {
+                anchors.centerIn: parent
+                symbol: "inbox"
+                size: 22
+                text: qsTr("Inbox: unread, mentions, bookmarks (Ctrl+J)")
+                checked: bar.inbox
+                onClicked: bar.inboxRequested()
+            }
+            Badge {
+                anchors.right: parent.right
+                anchors.top: parent.top
+                anchors.margins: -3
+                count: Ferrix.overview.mentions
+                loud: true
+            }
+        }
         ListView {
             id: list
             Layout.fillWidth: true

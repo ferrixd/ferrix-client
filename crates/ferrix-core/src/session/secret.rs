@@ -592,6 +592,9 @@ impl Session {
         }
         // A look-up that failed right away.
         if self.phase != Phase::Online {
+            if let What::Say { text, kind, reply, voice, .. } = what {
+                self.queue(key, &text, kind, reply.as_deref(), voice);
+            }
             return;
         }
         let line = match &what {
@@ -788,7 +791,14 @@ impl Session {
         if let Some(buffer) = self.buffers.get_mut(key)
             && let Some(message) = buffer.messages.iter_mut().find(|m| m.id == id)
         {
-            Arc::make_mut(message).delivery = Delivery::Unsealed { code: why.code, who: why.who };
+            let message = Arc::make_mut(message);
+            if why.code == "offline" && self.phase != Phase::Online {
+                // It never left, so it can go by itself later.
+                message.delivery = Delivery::Queued;
+                message.sealed = None;
+            } else {
+                message.delivery = Delivery::Unsealed { code: why.code, who: why.who };
+            }
             self.changes.messages.insert(key.to_owned());
         }
     }
@@ -986,7 +996,7 @@ impl Session {
         if message.own
             && readable
             && let Some(buffer) = self.buffers.get_mut(&key)
-            && let Some(at) = buffer.unconfirmed(&message.text)
+            && let Some(at) = buffer.unconfirmed(&message.text, &[Delivery::Sending, Delivery::Unknown])
             && message.time >= buffer.messages[at].time - 120_000
         {
             buffer.messages.remove(at);
@@ -996,6 +1006,7 @@ impl Session {
         let before = buffer.mentions;
         if let Some(line) = buffer.messages.iter_mut().find(|m| m.id == message.id) {
             message.reactions.clone_from(&line.reactions);
+            message.bookmark = line.bookmark;
             *line = Arc::new(message.clone());
         } else if live {
             return;

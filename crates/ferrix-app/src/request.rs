@@ -1,6 +1,6 @@
 //! What the interface asks for, as JSON.
 
-use ferrix_core::{Act, BufferId, Enroll, NetworkConfig, Question};
+use ferrix_core::{Act, Arrange, Browse, BufferId, Enroll, NetworkConfig, Question};
 use ferrix_settings::Settings;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
@@ -21,6 +21,23 @@ impl<'de> Deserialize<'de> for Id {
             Some(BufferId { network: network.parse().ok()?, key: key.to_owned() })
         });
         id.map(Self).ok_or_else(|| D::Error::custom("not the id of a conversation"))
+    }
+}
+
+/// What to see in the inbox.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Inbox {
+    Mentions,
+    Bookmarks,
+}
+
+impl From<Inbox> for Browse {
+    fn from(inbox: Inbox) -> Self {
+        match inbox {
+            Inbox::Mentions => Self::Mentions,
+            Inbox::Bookmarks => Self::Bookmarks,
+        }
     }
 }
 
@@ -192,6 +209,25 @@ pub(crate) enum Request {
     Search {
         text: String,
     },
+    Browse {
+        what: Inbox,
+    },
+    /// Puts a conversation somewhere else in the list, or silences it.
+    Arrange {
+        id: Id,
+        arrange: Arrange,
+    },
+    /// Opens or closes a part of the list.
+    Turn {
+        group: String,
+    },
+    Bookmark {
+        id: Id,
+        message: i64,
+        on: bool,
+        /// When to remind the person of it, in milliseconds.
+        remind: Option<i64>,
+    },
     /// Something in a channel.
     Channel {
         id: Id,
@@ -297,6 +333,9 @@ mod tests {
             r#"{"do":"call","network":1,"call":{"call":"screen","surface":null}}"#,
             r#"{"do":"look","look":{"audio":true,"video":false}}"#,
             r#"{"do":"look","look":null}"#,
+            r#"{"do":"arrange","id":"1/bob","arrange":{"mute":-1}}"#,
+            r#"{"do":"bookmark","id":"1/bob","message":5,"on":true,"remind":null}"#,
+            r#"{"do":"browse","what":"mentions"}"#,
             r#"{"do":"enroll","config":{"host":"h"},"step":{"step":"forgot","account":"a"}}"#,
         ] {
             serde_json::from_str::<Request>(json).unwrap();

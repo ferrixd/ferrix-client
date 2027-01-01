@@ -135,11 +135,13 @@ pub struct Privacy {
     /// Load pictures from other sites without asking. They then learn the
     /// address of this device.
     pub external_media: bool,
+    /// Never let a server search: it would learn what is looked for.
+    pub local_search: bool,
 }
 
 impl Default for Privacy {
     fn default() -> Self {
-        Self { typing_indicators: true, sync_read_markers: true, external_media: false }
+        Self { typing_indicators: true, sync_read_markers: true, external_media: false, local_search: false }
     }
 }
 
