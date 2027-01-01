@@ -113,7 +113,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask doctor
       - name: Lints
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        # The same crates as in the tests, so that nothing is built twice.
+        run: cargo clippy --locked --all-targets -p ferrix-app -p ferrix-audio -p ferrix-passkey -p ferrix-video -- -D warnings
       - name: Tests
         run: cargo xtask test --suite app
       - name: The interface loads
@@ -141,7 +142,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask doctor
       - name: Lints
-        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+        # The same crates as in the tests, so that nothing is built twice.
+        run: cargo clippy --locked --all-targets -p ferrix-app -p ferrix-audio -p ferrix-passkey -p ferrix-video -- -D warnings
       - name: Tests
         run: cargo xtask test --suite app
       - name: The interface loads
@@ -160,7 +162,7 @@ jobs:
             mkdir -p /usr/local/etc/pkg/repos
             # The newest Rust instead of that of the quarter.
             sed 's,/quarterly,/latest,' /etc/pkg/FreeBSD.conf > /usr/local/etc/pkg/repos/FreeBSD.conf
-            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx alsa-lib pulseaudio \
+            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx dbus alsa-lib pulseaudio \
               qt6-base qt6-declarative qt6-tools qt6-multimedia
           run: |
             set -e

@@ -207,7 +207,8 @@ pub(super) fn macos(work: &Path, out: &Path) -> Result<String, String> {
 pub(super) fn freebsd(work: &Path, out: &Path) -> Result<String, String> {
     let root = work.join("root");
     usual(&root, "usr/local", false)?;
-    let needed = ["qt6-base", "qt6-declarative", "qt6-multimedia", "libvpx", "alsa-lib", "pulseaudio"];
+    let needed =
+        ["qt6-base", "qt6-declarative", "qt6-multimedia", "libvpx", "dbus", "alsa-lib", "pulseaudio"];
     let needed = needed
         .map(|name| output(Command::new("pkg").args(["query", "%n: {origin: %o, version: \"%v\"}", name])));
     let needed = needed.into_iter().collect::<Result<Vec<_>, _>>()?.join("");

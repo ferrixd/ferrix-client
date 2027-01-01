@@ -6,7 +6,7 @@ Each package is made on the system that it is for:
 | ------- | ------------- | ------------- |
 | `cargo xtask package deb` | `.deb` for the Debian or Ubuntu it is made on | dpkg |
 | `cargo xtask package rpm` | `.rpm` for the Fedora it is made on | rpmbuild |
-| `cargo xtask package appimage` | An AppImage with Qt inside | `LINUXDEPLOY` names [linuxdeploy](https://github.com/linuxdeploy/linuxdeploy), with its Qt plugin next to it |
+| `cargo xtask package appimage` | An AppImage with Qt inside, for systems that are not older than the one it is made on (in CI: Ubuntu 24.04 with glibc 2.39) | `LINUXDEPLOY` names [linuxdeploy](https://github.com/linuxdeploy/linuxdeploy), with its Qt plugin next to it |
 | `cargo xtask package windows` | A ZIP that runs from any directory, and an installer | Visual Studio; Inno Setup 6 for the installer |
 | `cargo xtask package macos` | A disk image | The tools of Xcode |
 | `cargo xtask package freebsd` | A `.pkg` | pkg |

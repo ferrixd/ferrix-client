@@ -86,9 +86,10 @@ jobs:
           path: target/packages/*
           if-no-files-found: error
 
-  # On an old system, so that it runs on all that are newer.
+  # On the oldest system with a PipeWire that is new enough. The AppImage runs
+  # on all that are not older.
   appimage:
-    runs-on: ubuntu-22.04
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -145,7 +146,7 @@ jobs:
   flatpak:
     runs-on: ubuntu-latest
     container:
-      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.9
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
       options: --privileged
     steps:
       - uses: actions/checkout@v7
@@ -296,7 +297,7 @@ jobs:
           prepare: |
             mkdir -p /usr/local/etc/pkg/repos
             sed 's,/quarterly,/latest,' /etc/pkg/FreeBSD.conf > /usr/local/etc/pkg/repos/FreeBSD.conf
-            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx alsa-lib pulseaudio \
+            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx dbus alsa-lib pulseaudio \
               qt6-base qt6-declarative qt6-tools qt6-multimedia
           run: |
             set -e
