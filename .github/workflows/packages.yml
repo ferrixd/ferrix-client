@@ -303,7 +303,7 @@ jobs:
           prepare: |
             mkdir -p /usr/local/etc/pkg/repos
             sed 's,/quarterly,/latest,' /etc/pkg/FreeBSD.conf > /usr/local/etc/pkg/repos/FreeBSD.conf
-            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx dbus alsa-lib pulseaudio \
+            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx hidapi dbus alsa-lib pulseaudio \
               qt6-base qt6-declarative qt6-tools qt6-multimedia
           run: |
             set -e
