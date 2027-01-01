@@ -240,10 +240,11 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
-          version: 6.8.*
+          # Older ones want a framework that Xcode 26 does not have any more.
+          version: 6.10.*
           modules: qtmultimedia
           cache: true
-      # Qt 6.8 uses a function of the processor that Xcode 26 wants to be declared.
+      # Qt uses a function of the processor that Xcode 26 wants to be declared.
       - name: Help Qt with a new Xcode
         if: runner.arch == 'ARM64'
         run: echo "CXXFLAGS=-include arm_acle.h" >> "$GITHUB_ENV"
