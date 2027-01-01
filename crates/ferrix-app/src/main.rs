@@ -5,9 +5,11 @@
 
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 
+mod autostart;
 mod bridge;
 mod clock;
 mod files;
+mod link;
 mod markdown;
 mod notify;
 mod presenter;
@@ -25,10 +27,11 @@ use presenter::Paths;
 const HELP: &str = "\
 Ferrix, a client for IRC
 
-Usage: ferrix-app [--data <directory>]
+Usage: ferrix-app [options] [irc://<server>/<channel>]
 
   --data <directory>  Keep everything in this directory, apart from the usual
                       place. Good for trying something out
+  --hidden            Start in the background, if the system shows an icon for it
   -h, --help          Show this text
   -V, --version       Show the version
 
@@ -38,21 +41,25 @@ FERRIX_LOG=debug shows what happens inside, without passwords or messages.
 fn main() -> ExitCode {
     let mut args = std::env::args().skip(1);
     let mut data = None;
+    let mut hidden = false;
+    let mut link = String::new();
     while let Some(arg) = args.next() {
-        match (arg.as_str(), args.next()) {
-            ("--data", Some(dir)) => data = Some(PathBuf::from(dir)),
-            ("-h" | "--help", _) => {
+        match arg.as_str() {
+            "--hidden" => hidden = true,
+            text if link::read(text).is_some() => link = arg,
+            "--data" => match args.next() {
+                Some(dir) => data = Some(PathBuf::from(dir)),
+                None => return wrong(),
+            },
+            "-h" | "--help" => {
                 println!("{HELP}");
                 return ExitCode::SUCCESS;
             }
-            ("-V" | "--version", _) => {
+            "-V" | "--version" => {
                 println!("Ferrix {}", env!("CARGO_PKG_VERSION"));
                 return ExitCode::SUCCESS;
             }
-            _ => {
-                eprintln!("{HELP}");
-                return ExitCode::from(2);
-            }
+            _ => return wrong(),
         }
     }
     // The library for PulseAudio calls it an error when we hang up.
@@ -63,8 +70,32 @@ fn main() -> ExitCode {
         eprintln!("There is no home directory. Use --data to name a directory.");
         return ExitCode::FAILURE;
     };
+    let address = address(&paths);
     bridge::set_paths(paths);
-    run()
+    bridge::start_hidden(hidden);
+    run(&address, &link)
+}
+
+fn wrong() -> ExitCode {
+    eprintln!("{HELP}");
+    ExitCode::from(2)
+}
+
+/// Where the Ferrix with these files can be reached by another start. Two with
+/// the same files would get in the way of each other.
+fn address(paths: &Paths) -> String {
+    let _ = std::fs::create_dir_all(&paths.data);
+    let dir = paths.data.canonicalize().unwrap_or_else(|_| paths.data.clone());
+    let socket = dir.join("running");
+    // No system takes longer paths for a socket.
+    if let Some(socket) = socket.to_str().filter(|socket| cfg!(unix) && socket.len() < 100) {
+        return socket.to_owned();
+    }
+    use std::hash::{DefaultHasher, Hash as _, Hasher as _};
+    let mut hasher = DefaultHasher::new();
+    dir.hash(&mut hasher);
+    std::env::var_os("USERNAME").hash(&mut hasher);
+    format!("ferrix-{:016x}", hasher.finish())
 }
 
 fn paths(data: Option<PathBuf>) -> Option<Paths> {
@@ -75,12 +106,17 @@ fn paths(data: Option<PathBuf>) -> Option<Paths> {
     Some(Paths { settings: dirs.config_dir().join("settings.toml"), data: dirs.data_local_dir().to_owned() })
 }
 
-fn run() -> ExitCode {
+fn run(address: &str, link: &str) -> ExitCode {
     let mut app = QGuiApplication::new();
     if let Some(mut app) = app.as_mut() {
         app.as_mut().set_application_name(&QString::from("Ferrix"));
         app.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
     }
+    bridge::introduce();
+    if bridge::hand_over(address, link) {
+        return ExitCode::SUCCESS;
+    }
+    notify::prepare();
     // The look is in `ui/`; no other style must get in between.
     QQuickStyle::set_style(&QString::from("Basic"));
     let mut engine = QQmlApplicationEngine::new();

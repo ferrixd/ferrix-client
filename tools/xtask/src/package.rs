@@ -1,0 +1,121 @@
+//! Makes packages to install. Each kind is made on the system that it is for.
+
+mod licenses;
+mod systems;
+
+use std::fs;
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+use crate::{cargo, run, target};
+
+pub(crate) const KINDS: &str = "deb, rpm, appimage, windows, macos, freebsd, or tree <directory>";
+
+/// How the program is called on all desktops and in all stores.
+const ID: &str = "chat.ferrix.Ferrix";
+const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+pub(crate) fn make(kind: &str) -> Result<(), String> {
+    let out = target().join("packages");
+    create(&out)?;
+    let work = target().join("package").join(kind);
+    if work.exists() {
+        fs::remove_dir_all(&work).map_err(|error| at(&work, &error))?;
+    }
+    create(&work)?;
+    // The tools run in other directories.
+    let (work, out) = (absolute(&work)?, absolute(&out)?);
+    let file = match kind {
+        "deb" => systems::deb(&work, &out),
+        "rpm" => systems::rpm(&work, &out),
+        "appimage" => systems::appimage(&work, &out),
+        "windows" => systems::windows(&work, &out),
+        "macos" => systems::macos(&work, &out),
+        "freebsd" => systems::freebsd(&work, &out),
+        _ => return Err(format!("There is no package {kind}, only: {KINDS}")),
+    }?;
+    let crates = licenses::crates()?;
+    let bill = out.join(format!("{}.cdx.json", file.trim_end_matches(".tar")));
+    write(&bill, licenses::bill(&crates)?)?;
+    println!("{}", out.join(file).display());
+    Ok(())
+}
+
+/// Builds the app and puts it where systems with `/usr` want it.
+pub(crate) fn tree(root: &Path) -> Result<(), String> {
+    usual(root, "usr", false)
+}
+
+/// The same below another prefix. With `all`, libraries of others are in the
+/// package, and their licenses have to be as well.
+fn usual(root: &Path, prefix: &str, all: bool) -> Result<(), String> {
+    let source = crate::root().join("packaging");
+    let linux = source.join("linux");
+    let prefix = root.join(prefix);
+    let share = prefix.join("share");
+    copy(&build()?, &prefix.join("bin/ferrix"))?;
+    copy(&linux.join(format!("{ID}.desktop")), &share.join(format!("applications/{ID}.desktop")))?;
+    copy(&linux.join(format!("{ID}.metainfo.xml")), &share.join(format!("metainfo/{ID}.metainfo.xml")))?;
+    let icons = share.join("icons/hicolor");
+    copy(&source.join("icon.svg"), &icons.join(format!("scalable/apps/{ID}.svg")))?;
+    copy(&linux.join("icon.png"), &icons.join(format!("256x256/apps/{ID}.png")))?;
+    licenses::put(&share.join("doc/ferrix"), all)
+}
+
+/// The app as it goes to others.
+fn build() -> Result<PathBuf, String> {
+    // The names of functions are of use to nobody who installs it.
+    let strip = ["--config", "profile.release.strip=true", "--config", "profile.release.debug=0"];
+    cargo(&[&["build", "--locked", "--release", "-p", "ferrix-app"], &strip[..]].concat())?;
+    Ok(target().join("release").join(format!("ferrix-app{}", std::env::consts::EXE_SUFFIX)))
+}
+
+// --- files ---
+
+fn at(path: &Path, error: &dyn std::fmt::Display) -> String {
+    format!("{}: {error}", path.display())
+}
+
+fn absolute(path: &Path) -> Result<PathBuf, String> {
+    // `canonicalize` gives names on Windows that many tools do not know.
+    std::path::absolute(path).map_err(|error| at(path, &error))
+}
+
+fn create(dir: &Path) -> Result<(), String> {
+    fs::create_dir_all(dir).map_err(|error| at(dir, &error))
+}
+
+fn write(path: &Path, text: impl AsRef<[u8]>) -> Result<(), String> {
+    path.parent().map_or(Ok(()), create)?;
+    fs::write(path, text).map_err(|error| at(path, &error))
+}
+
+fn read(path: &Path) -> Result<String, String> {
+    fs::read_to_string(path).map_err(|error| at(path, &error))
+}
+
+fn copy(from: &Path, to: &Path) -> Result<(), String> {
+    to.parent().map_or(Ok(()), create)?;
+    fs::copy(from, to).map(|_| ()).map_err(|error| at(from, &error))
+}
+
+/// All files below a directory.
+fn files(dir: &Path) -> Result<Vec<PathBuf>, String> {
+    let mut all = Vec::new();
+    for entry in fs::read_dir(dir).map_err(|error| at(dir, &error))?.flatten() {
+        let path = entry.path();
+        if path.is_dir() && !path.is_symlink() { all.extend(files(&path)?) } else { all.push(path) }
+    }
+    all.sort();
+    Ok(all)
+}
+
+/// What a program prints.
+fn output(command: &mut Command) -> Result<String, String> {
+    let name = command.get_program().to_string_lossy().into_owned();
+    let output = command.output().map_err(|error| format!("{name}: {error}"))?;
+    if !output.status.success() {
+        return Err(format!("{name}: {}\n{}", output.status, String::from_utf8_lossy(&output.stderr)));
+    }
+    String::from_utf8(output.stdout).map_err(|error| format!("{name}: {error}"))
+}

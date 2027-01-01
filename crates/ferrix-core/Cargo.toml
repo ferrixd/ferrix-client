@@ -34,3 +34,7 @@ zeroize.workspace = true
 tempfile.workspace = true
 rcgen = "0.14"
 toml.workspace = true
+
+# With a D-Bus of its own, except where that one cannot be built.
+[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+keyring = { workspace = true, features = ["vendored"] }

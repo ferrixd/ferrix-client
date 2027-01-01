@@ -6,8 +6,8 @@ Qt Quick. There is no browser inside, no telemetry, and no service in between:
 Ferrix talks only to the servers you enter.
 
 > [!NOTE]
-> Ferrix is at its beginning. Version 0.1 is for trying out on Linux. There are
-> no packages yet.
+> Ferrix is at its beginning. Version 0.1 is for trying out. There is no
+> release yet; CI makes [packages](docs/packaging/README.md) of every version.
 
 ## What works
 
@@ -25,6 +25,8 @@ Ferrix talks only to the servers you enter.
 - Profiles, moderation, ignoring people, and the commands of bots
 - Notifications of the system
 - An encrypted database on the device, and search in it without a connection
+- `irc://` and `ircs://` links, an icon in the tray, staying in the background,
+  and starting with the computer
 - Dark, light, black and high-contrast themes; a modern, a compact and a
   classic layout; narrow windows
 - German and English
@@ -34,9 +36,10 @@ Not there yet: the mobile apps.
 
 | Platform | State |
 | -------- | ----- |
-| Linux | The app is built and tested in CI, and was tried by hand with X11 |
-| Windows, macOS | CI tests the core and the command line; nobody has built the app yet |
-| FreeBSD, Android, iOS | Not tried |
+| Linux | Built, tested and packaged in CI, and tried by hand with X11 |
+| Windows, macOS | Built, tested and packaged in CI, where the window opens; nobody has tried it by hand yet |
+| FreeBSD | The same, but calls have no camera and no screen of one's own |
+| Android, iOS | Not there |
 
 ## Building
 
@@ -48,7 +51,7 @@ sudo apt install build-essential perl cmake libgl-dev libasound2-dev qt6-base-de
   libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev \
   qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
-  qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel fonts-noto-color-emoji
+  qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel qml6-module-qt-labs-platform fonts-noto-color-emoji
 ```
 
 Videos also want `qml6-module-qtmultimedia`, and on Ubuntu 24.04 the packages
@@ -73,6 +76,7 @@ cargo run -p ferrix-cli -- --help
 
 - [Architecture](docs/architecture/README.md)
 - [Security and privacy](docs/security/README.md)
+- [Packages](docs/packaging/README.md)
 - [Development](docs/development/README.md)
 - [Compatibility](docs/compatibility/README.md)
 

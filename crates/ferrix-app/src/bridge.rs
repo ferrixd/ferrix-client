@@ -48,6 +48,15 @@ pub(crate) mod qobject {
         #[cxx_name = "useLanguage"]
         fn show_language(language: &QString);
 
+        include!("desktop.h");
+
+        /// Gives a link to the Ferrix that already runs with these files. If
+        /// there is none, this one listens from now on.
+        #[cxx_name = "handOver"]
+        fn hand_over(address: &QString, link: &QString) -> bool;
+        /// Tells the desktop who this is.
+        fn introduce();
+
         include!("pictures.h");
 
         /// Shows a picture of a call wherever one of this name is wanted. An
@@ -100,6 +109,25 @@ pub(crate) mod qobject {
         #[qinvokable]
         fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString);
 
+        /// Where a link from outside leads, as JSON.
+        #[qinvokable]
+        #[cxx_name = "readLink"]
+        fn read_link(self: &Core, link: &QString) -> QString;
+
+        /// Whether Ferrix should begin without a window.
+        #[qinvokable]
+        #[cxx_name = "startsHidden"]
+        fn starts_hidden(self: &Core) -> bool;
+
+        /// Whether Ferrix starts with the system: `on`, `off`, or `no` if that
+        /// is not possible.
+        #[qinvokable]
+        fn autostart(self: &Core) -> QString;
+
+        #[qinvokable]
+        #[cxx_name = "setAutostart"]
+        fn set_autostart(self: &Core, on: bool) -> QString;
+
         /// Shows all texts in this language.
         #[qinvokable]
         #[cxx_name = "useLanguage"]
@@ -120,6 +148,10 @@ pub(crate) mod qobject {
         /// Says which list this is.
         #[qinvokable]
         fn attach(self: Pin<&mut RowModel>, list: &QString);
+
+        /// How many rows there are.
+        #[qinvokable]
+        fn size(self: &RowModel) -> i32;
 
         /// The position of a row, or -1.
         #[qinvokable]
@@ -185,6 +217,9 @@ pub(crate) mod qobject {
 /// The only role of a row. 256 is `Qt::UserRole`.
 const JSON: i32 = 256;
 
+/// Whether to begin without a window.
+static HIDDEN: OnceLock<bool> = OnceLock::new();
+
 static PATHS: OnceLock<Paths> = OnceLock::new();
 
 /// The lists that have said where they are, until the presenter takes them.
@@ -198,6 +233,17 @@ pub(crate) fn prepare_engine(engine: Pin<&mut cxx_qt_lib::QQmlApplicationEngine>
 /// Says where the files are. Called once, before there is any QML.
 pub(crate) fn set_paths(paths: Paths) {
     let _ = PATHS.set(paths);
+}
+
+pub(crate) fn start_hidden(hidden: bool) {
+    let _ = HIDDEN.set(hidden);
+}
+
+pub(crate) use qobject::introduce;
+
+/// Gives a link to the Ferrix that already runs, if there is one.
+pub(crate) fn hand_over(address: &str, link: &str) -> bool {
+    qobject::hand_over(&QString::from(address), &QString::from(link))
 }
 
 #[derive(Default)]
@@ -269,6 +315,34 @@ impl qobject::Core {
             Err(InputError::Incomplete(name)) => serde_json::json!({ "why": "incomplete", "name": name }),
         };
         QString::from(&value.to_string())
+    }
+
+    #[allow(clippy::unused_self)]
+    fn read_link(&self, link: &QString) -> QString {
+        let place = crate::link::read(&link.to_string());
+        QString::from(&serde_json::json!(place).to_string())
+    }
+
+    #[allow(clippy::unused_self)]
+    fn starts_hidden(&self) -> bool {
+        HIDDEN.get().copied().unwrap_or(false)
+    }
+
+    #[allow(clippy::unused_self)]
+    fn autostart(&self) -> QString {
+        let state = match crate::autostart::is_on() {
+            _ if !crate::autostart::possible() => "no",
+            true => "on",
+            false => "off",
+        };
+        QString::from(state)
+    }
+
+    fn set_autostart(&self, on: bool) -> QString {
+        if let Err(error) = crate::autostart::set(on) {
+            tracing::error!("starting with the system: {error}");
+        }
+        self.autostart()
     }
 
     #[allow(clippy::unused_self)]
@@ -388,6 +462,10 @@ impl qobject::RowModel {
     fn get(&self, row: i32) -> QString {
         let row = usize::try_from(row).ok().and_then(|row| self.rows.get(row));
         row.map_or_else(QString::default, |row| QString::from(&*row.json))
+    }
+
+    fn size(&self) -> i32 {
+        position(self.rows.len())
     }
 
     fn row_count(&self, parent: &QModelIndex) -> i32 {

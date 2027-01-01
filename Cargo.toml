@@ -60,7 +60,7 @@ aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"]
 base64 = "0.22"
 directories = "6"
 jiff = "1"
-keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust"] }
 notify-rust = { version = "4", default-features = false, features = ["z"] }
 pulldown-cmark = { version = "0.13", default-features = false }
 rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }

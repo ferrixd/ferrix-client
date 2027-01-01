@@ -1,0 +1,16 @@
+[Desktop Entry]
+Type=Application
+Name=Ferrix
+GenericName=IRC Client
+GenericName[de]=IRC-Client
+Comment=Chat on IRC
+Comment[de]=Auf IRC chatten
+Exec=ferrix %u
+Icon=chat.ferrix.Ferrix
+Terminal=false
+StartupNotify=true
+StartupWMClass=ferrix
+SingleMainWindow=true
+Categories=Network;InstantMessaging;IRCClient;Qt;
+Keywords=irc;chat;ferrixd;
+MimeType=x-scheme-handler/irc;x-scheme-handler/ircs;

@@ -107,7 +107,7 @@ ColumnLayout {
         if (!word)
             return;
         const start = word[0].toLowerCase();
-        for (let i = 0; i < Ferrix.members.rowCount(); i++) {
+        for (let i = 0; i < Ferrix.members.size(); i++) {
             const nick = Ferrix.row(Ferrix.members, i).nick;
             if (nick.toLowerCase().startsWith(start)) {
                 const from = before.length - start.length;

@@ -11,7 +11,7 @@ pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction
 pub use search::{Hit, Query};
 
 use std::path::Path;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use serde::Serialize;
@@ -163,6 +163,17 @@ fn locked(db: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
     db.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
+/// The first connection makes `SQLite` ready. It says that it is before
+/// `SQLCipher` is, so a second thread would open a database without encryption
+/// and fail. All others wait here.
+fn prepare_library() {
+    static READY: Once = Once::new();
+    READY.call_once(|| {
+        // If this fails, the next one does as well, and says why.
+        let _ = Connection::open_in_memory();
+    });
+}
+
 impl Store {
     /// Opens the database, and creates it when there is none.
     ///
@@ -170,6 +181,7 @@ impl Store {
     ///
     /// The key is wrong, or the file cannot be used.
     pub fn open(path: &Path, key: &Key) -> Result<Self> {
+        prepare_library();
         Self::prepare(Connection::open(path)?, key)
     }
 
@@ -179,6 +191,7 @@ impl Store {
     ///
     /// SQLite fails.
     pub fn in_memory() -> Result<Self> {
+        prepare_library();
         Self::prepare(Connection::open_in_memory()?, &Key::Raw(Zeroizing::new([0; 32])))
     }
 

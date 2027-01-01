@@ -36,6 +36,10 @@
   The camera and the microphone are only open in a call, or while its preview
   is. Which way a call takes is up to the server: if it only allows its relay,
   the others do not learn the address of this device.
+- **Links from outside** (`irc://`) never do anything by themselves: Ferrix shows
+  where they lead, and asks. They cannot turn off TLS.
+- **Other programs** of the same person can ask a running Ferrix to come to the
+  front or to show such a link, and nothing else. Those of other people cannot.
 - **What servers send** is limited in size and number, and shown as text. Links
   open only for `http` and `https`.
 

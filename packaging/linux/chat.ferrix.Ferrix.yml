@@ -1,0 +1,46 @@
+# Builds from this checkout:
+#   flatpak-builder --user --install --force-clean target/flatpak packaging/linux/chat.ferrix.Ferrix.yml
+# It fetches the crates while it builds. A store like Flathub would want a list
+# of them instead.
+id: chat.ferrix.Ferrix
+runtime: org.kde.Platform
+runtime-version: "6.10"
+sdk: org.kde.Sdk
+sdk-extensions:
+  - org.freedesktop.Sdk.Extension.rust-stable
+  - org.freedesktop.Sdk.Extension.llvm21
+command: ferrix
+finish-args:
+  - --share=network
+  - --share=ipc
+  - --socket=wayland
+  - --socket=fallback-x11
+  - --socket=pulseaudio
+  # Cameras and security keys.
+  - --device=all
+  - --talk-name=org.freedesktop.Notifications
+  - --talk-name=org.freedesktop.secrets
+  - --talk-name=org.kde.StatusNotifierWatcher
+  # Where files are saved.
+  - --filesystem=xdg-download
+build-options:
+  append-path: /usr/lib/sdk/rust-stable/bin:/usr/lib/sdk/llvm21/bin
+  prepend-ld-library-path: /usr/lib/sdk/llvm21/lib
+  env:
+    LIBCLANG_PATH: /usr/lib/sdk/llvm21/lib
+    CARGO_HOME: /run/build/ferrix/cargo
+modules:
+  - name: ferrix
+    buildsystem: simple
+    build-options:
+      build-args:
+        - --share=network
+    build-commands:
+      - cargo xtask package tree tree
+      - cp -a tree/usr/. /app
+    sources:
+      - type: dir
+        path: ../..
+        skip:
+          - target
+          - .git
