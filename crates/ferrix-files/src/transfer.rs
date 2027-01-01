@@ -60,7 +60,10 @@ pub struct Transport {
 }
 
 impl Transport {
-    async fn open(&self, url: &Url) -> Result<TokioIo<Patient<Box<dyn ferrix_network::Stream>>>, TransferError> {
+    async fn open(
+        &self,
+        url: &Url,
+    ) -> Result<TokioIo<Patient<Box<dyn ferrix_network::Stream>>>, TransferError> {
         let host = url.host_str().ok_or(TransferError::Address)?.to_owned();
         let port = url.port_or_known_default().ok_or(TransferError::Address)?;
         let tls = match url.scheme() {
