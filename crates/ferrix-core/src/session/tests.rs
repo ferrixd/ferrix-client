@@ -14,7 +14,17 @@ const LS: &str = ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256 message-tags server-time
 
 fn session(credentials: Option<Credentials>) -> Session {
     let identity = Identity { nick: "me".into(), realname: String::new(), credentials };
-    Session::new(identity, Options { typing: true, sync_read: true, keys: true }, Arc::new(AtomicI64::new(1)))
+    Session::new(
+        identity,
+        Options {
+            typing: true,
+            sync_read: true,
+            keys: true,
+            callers: Default::default(),
+            encrypt_calls: true,
+        },
+        Arc::new(AtomicI64::new(1)),
+    )
 }
 
 fn login(method: Method) -> Option<Credentials> {

@@ -311,6 +311,10 @@ pub(super) fn notice(network: i64, notice: &Notice) -> Value {
             "what": "bot", "network": network, "code": code, "channel": channel,
             "nick": nick, "by": by, "text": text,
         }),
+        Notice::CallEnded { peer, reason } => json!({
+            "what": "call-ended", "network": network, "peer": format::clean(peer), "reason": reason,
+        }),
+        Notice::Call { code } => json!({ "what": "call", "network": network, "code": code }),
         Notice::Show { what, text } => {
             json!({ "what": "show", "network": network, "pane": what, "text": text })
         }

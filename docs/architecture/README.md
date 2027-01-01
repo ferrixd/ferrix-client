@@ -14,7 +14,9 @@
 | `ferrix-settings` | The settings of the person |
 | `ferrix-files` | Encryption, transfer and pictures of files that are shared |
 | `ferrix-e2ee` | Encrypted messages: keys, devices, trust, and groups of MLS |
-| `ferrix-audio` | Plays sound and records voice messages |
+| `ferrix-calls` | The signals, keys and connections of calls: WebRTC between two people, in a mesh, and with a LiveKit server |
+| `ferrix-audio` | Plays sound, records voice messages, and is the ears and the mouth of calls |
+| `ferrix-video` | Camera, screen, and the coding of pictures with VP8 |
 | `ferrix-core` | `Session`: what one connection means. `Engine`: runs all of them |
 | `ferrix-cli` | A client for the command line |
 | `ferrix-app` | The app |
@@ -45,6 +47,11 @@ and ISUPPORT alone.
 happens in a task for each network. The session decides who may read and what to
 do with the result; the worker knows nothing about conversations. Everything it
 needs is in the database, so nothing is lost when Ferrix ends at any moment.
+
+**Sound and pictures go past the interface.** The engine hands coded frames to
+the studio of the app, which runs the devices, decodes, and draws each picture
+straight into its item in the window. The presenter only tells the studio what
+to open, so a call that ends closes the microphone, whatever the window does.
 
 **A message is never sent twice by itself.** If the connection is lost before
 the server confirmed a message, its state is unknown. Ferrix looks for it in the

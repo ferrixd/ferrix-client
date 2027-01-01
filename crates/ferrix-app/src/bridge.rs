@@ -47,6 +47,13 @@ pub(crate) mod qobject {
         fn prepare_engine(engine: Pin<&mut QQmlApplicationEngine>);
         #[cxx_name = "useLanguage"]
         fn show_language(language: &QString);
+
+        include!("pictures.h");
+
+        /// Shows a picture of a call wherever one of this name is wanted. An
+        /// empty one takes it away.
+        #[cxx_name = "showPicture"]
+        fn show_picture(name: &str, width: u32, height: u32, rgbx: &[u8]);
     }
 
     extern "RustQt" {
@@ -59,6 +66,7 @@ pub(crate) mod qobject {
         #[qproperty(QString, settings)]
         #[qproperty(QString, bots)]
         #[qproperty(QString, uploads)]
+        #[qproperty(QString, calls)]
         type Core = super::CoreRust;
 
         /// Something happened that is not part of the state.
@@ -200,6 +208,7 @@ pub struct CoreRust {
     settings: QString,
     bots: QString,
     uploads: QString,
+    calls: QString,
     requests: Option<mpsc::UnboundedSender<Request>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -459,11 +468,19 @@ impl Screen for QtScreen {
                 Part::Settings => core.set_settings(json),
                 Part::Bots => core.set_bots(json),
                 Part::Uploads => core.set_uploads(json),
+                Part::Calls => core.set_calls(json),
             }
         });
     }
 
     fn event(&mut self, json: String) {
         let _ = self.core.queue(move |core| core.happened(QString::from(&json)));
+    }
+
+    fn pictures(&self) -> crate::studio::Show {
+        Box::new(|name, picture| match picture {
+            Some(it) => qobject::show_picture(&name, it.width, it.height, &it.rgbx),
+            None => qobject::show_picture(&name, 0, 0, &[]),
+        })
     }
 }

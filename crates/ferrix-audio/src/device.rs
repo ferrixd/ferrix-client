@@ -26,6 +26,80 @@ fn host() -> cpal::Host {
     cpal::default_host()
 }
 
+/// The names of the devices that there are.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Devices {
+    pub microphones: Vec<String>,
+    pub speakers: Vec<String>,
+}
+
+/// What a loudspeaker plays, as PulseAudio lists it among the microphones.
+const MONITOR: &str = ".monitor";
+
+fn name(device: &cpal::Device) -> Option<String> {
+    Some(device.description().ok()?.name().to_owned())
+}
+
+fn is_monitor(device: &cpal::Device) -> bool {
+    device.id().is_ok_and(|id| id.to_string().ends_with(MONITOR))
+}
+
+impl Devices {
+    /// Asks the system. This can take a moment.
+    #[must_use]
+    pub fn list() -> Self {
+        let host = host();
+        let names = |devices: Vec<cpal::Device>| {
+            let mut names: Vec<String> = devices.iter().filter_map(name).collect();
+            names.sort();
+            names.dedup();
+            names
+        };
+        let inputs = host.input_devices().into_iter().flatten().filter(|device| !is_monitor(device));
+        let outputs = host.output_devices().into_iter().flatten();
+        Self { microphones: names(inputs.collect()), speakers: names(outputs.collect()) }
+    }
+}
+
+/// Where sound is recorded from.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum From<'a> {
+    /// A microphone by its name; that of the system if there is no such one.
+    Microphone(&'a str),
+    /// What this loudspeaker plays.
+    Speaker(&'a str),
+}
+
+fn speaker(host: &cpal::Host, wanted: &str) -> Option<cpal::Device> {
+    let find = || host.output_devices().ok()?.find(|device| name(device).is_some_and(|name| name == wanted));
+    (!wanted.is_empty()).then(find).flatten().or_else(|| host.default_output_device())
+}
+
+fn source(from: From<'_>) -> Option<cpal::Device> {
+    let host = host();
+    match from {
+        From::Microphone(wanted) => {
+            let find = || {
+                let mut all = host.input_devices().ok()?.filter(|device| !is_monitor(device));
+                all.find(|device| name(device).is_some_and(|name| name == wanted))
+            };
+            (!wanted.is_empty()).then(find).flatten().or_else(|| host.default_input_device())
+        }
+        From::Speaker(wanted) => {
+            let speaker = speaker(&host, wanted)?;
+            if cfg!(any(target_os = "linux", target_os = "freebsd")) {
+                let monitor = format!("{}{MONITOR}", speaker.id().ok()?);
+                host.input_devices()
+                    .ok()?
+                    .find(|device| device.id().is_ok_and(|id| id.to_string() == monitor))
+            } else {
+                // Recording from a loudspeaker gives what it plays.
+                Some(speaker)
+            }
+        }
+    }
+}
+
 /// On Linux, the buffers of the system can be seconds long if nobody asks for
 /// less. Elsewhere they are short anyway.
 fn stream_config(supported: &SupportedStreamConfig) -> StreamConfig {
@@ -81,8 +155,9 @@ pub(crate) struct Output {
 }
 
 impl Output {
-    pub(crate) fn open() -> Result<Self, AudioError> {
-        let device = host().default_output_device().ok_or(AudioError::NoOutput)?;
+    /// Opens the device of this name, or that of the system.
+    pub(crate) fn open(name: &str) -> Result<Self, AudioError> {
+        let device = speaker(&host(), name).ok_or(AudioError::NoOutput)?;
         let config = device.default_output_config()?;
         let rate = config.sample_rate();
         // Half a second, so that a busy computer does not matter. The rest
@@ -104,6 +179,11 @@ impl Output {
 
     fn waiting(&self) -> usize {
         self.size * 2 - self.ring.slots()
+    }
+
+    /// How long it plays what it has.
+    pub(crate) fn lead(&self) -> Duration {
+        Duration::from_secs_f64(self.waiting() as f64 / f64::from(self.rate * 2))
     }
 
     pub(crate) fn wants(&self) -> bool {
@@ -158,7 +238,7 @@ fn output<T: SizedSample + FromSample<f32>>(
     Ok(device.build_output_stream(stream_config(config), fill, watch(failed), None)?)
 }
 
-/// Records one channel with [`RATE`].
+/// Records one or two channels with [`RATE`].
 pub(crate) struct Input {
     _stream: Stream,
     ring: Consumer<f32>,
@@ -168,15 +248,19 @@ pub(crate) struct Input {
 }
 
 impl Input {
-    pub(crate) fn open() -> Result<Self, AudioError> {
-        let device = host().default_input_device().ok_or(AudioError::NoInput)?;
-        let config = device.default_input_config()?;
+    pub(crate) fn open(from: From<'_>, stereo: bool) -> Result<Self, AudioError> {
+        let device = source(from).ok_or(AudioError::NoInput)?;
+        let config = match device.default_input_config() {
+            Err(_) if matches!(from, From::Speaker(_)) => device.default_output_config()?,
+            config => config?,
+        };
         let rate = config.sample_rate();
         let (producer, ring) = RingBuffer::new(rate as usize * 2);
         let failed = Arc::new(AtomicBool::new(false));
-        let stream = with_format!(config.sample_format(), input(&device, &config, producer, &failed))?;
+        let stream =
+            with_format!(config.sample_format(), input(&device, &config, stereo, producer, &failed))?;
         stream.play()?;
-        let resampler = Resampler::new(rate, RATE, 1);
+        let resampler = Resampler::new(rate, RATE, if stereo { 2 } else { 1 });
         Ok(Self { _stream: stream, ring, resampler, buffer: Vec::new(), failed })
     }
 
@@ -197,6 +281,7 @@ impl Input {
 fn input<T: SizedSample>(
     device: &cpal::Device,
     config: &SupportedStreamConfig,
+    stereo: bool,
     mut ring: Producer<f32>,
     failed: &Arc<AtomicBool>,
 ) -> Result<Stream, AudioError>
@@ -206,8 +291,16 @@ where
     let channels = usize::from(config.channels()).max(1);
     let take = move |data: &[T], _: &cpal::InputCallbackInfo| {
         for frame in data.chunks(channels) {
-            let sum: f32 = frame.iter().map(|sample| sample.to_sample::<f32>()).sum();
             // Full only if nobody reads any more.
+            if stereo {
+                if ring.slots() >= 2 {
+                    let left = frame[0].to_sample::<f32>();
+                    let _ = ring.push(left);
+                    let _ = ring.push(frame.get(1).map_or(left, |right| right.to_sample::<f32>()));
+                }
+                continue;
+            }
+            let sum: f32 = frame.iter().map(|sample| sample.to_sample::<f32>()).sum();
             let _ = ring.push(sum / channels as f32);
         }
     };

@@ -1,6 +1,6 @@
 [package]
 name = "ferrix-audio"
-description = "Sound for Ferrix: playing files and recording voice messages"
+description = "Sound for Ferrix: files, voice messages and calls"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -15,6 +15,7 @@ workspace = true
 ogg = "0.9"
 opus = "0.4"
 rtrb = "0.4"
+sonora = "0.3"
 symphonia = { version = "0.6", default-features = false, features = ["aac", "flac", "isomp4", "mkv", "mp3", "ogg", "opt-simd", "pcm", "vorbis", "wav"] }
 thiserror.workspace = true
 tracing.workspace = true

@@ -5,6 +5,11 @@
     <file>Avatar.qml</file>
     <file>AwayDialog.qml</file>
     <file>Badge.qml</file>
+    <file>CallDevices.qml</file>
+    <file>CallInviteDialog.qml</file>
+    <file>CallPreview.qml</file>
+    <file>CallStage.qml</file>
+    <file>CallTile.qml</file>
     <file>CertificateDialog.qml</file>
     <file>ChannelDialog.qml</file>
     <file>ChannelsDialog.qml</file>
@@ -32,13 +37,16 @@
     <file>Navigation.qml</file>
     <file>NetworkDialog.qml</file>
     <file>PersonDialog.qml</file>
+    <file>Phone.qml</file>
     <file>PictureDialog.qml</file>
     <file>ProfileDialog.qml</file>
+    <file>RingingCard.qml</file>
     <file>SearchPane.qml</file>
     <file>SecurityDialog.qml</file>
     <file>ServerBar.qml</file>
     <file>SettingsDialog.qml</file>
     <file>StartPage.qml</file>
+    <file>SurfaceDialog.qml</file>
     <file>Switcher.qml</file>
     <file>SoundView.qml</file>
     <file>TextButton.qml</file>

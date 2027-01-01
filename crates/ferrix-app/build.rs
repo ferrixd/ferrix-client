@@ -15,9 +15,12 @@ fn main() {
     // would compile them against the types of the build before.
     CxxQtBuilder::new_qml_module(QmlModule::new("chat.ferrix.core"))
         .qt_module("Network")
+        .qt_module("Quick")
         .qt_module("QuickControls2")
         .include_dir("cpp")
         .cpp_file("cpp/engine.cpp")
+        .cpp_file("cpp/pictures.h")
+        .cpp_file("cpp/pictures.cpp")
         .file("src/bridge.rs")
         .qrc("ui/ui.qrc")
         .qrc(translations(&out))

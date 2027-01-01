@@ -13,6 +13,7 @@ mod notify;
 mod presenter;
 mod request;
 mod rows;
+mod studio;
 
 use std::path::PathBuf;
 use std::process::ExitCode;

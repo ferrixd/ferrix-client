@@ -3,6 +3,7 @@
 //! This knows nothing of Qt. It runs in a thread of its own, so that a flood
 //! of messages does not hold up the interface.
 
+mod calls;
 mod render;
 
 use std::collections::{BTreeMap, HashMap};
@@ -27,6 +28,7 @@ use zeroize::Zeroizing;
 use crate::files;
 use crate::request::{Id, Request};
 use crate::rows::{Row, Step, steps};
+use crate::studio::{self, Studio};
 
 /// The lists on the screen.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -53,6 +55,8 @@ pub(crate) enum Part {
     Bots,
     /// The files that are on their way.
     Uploads,
+    /// The call of this person, and all others.
+    Calls,
 }
 
 /// Where the interface is.
@@ -61,6 +65,8 @@ pub(crate) trait Screen {
     fn part(&mut self, part: Part, json: String);
     /// Something that happened once.
     fn event(&mut self, json: String);
+    /// Where the pictures of calls go.
+    fn pictures(&self) -> studio::Show;
 }
 
 /// Where the files are.
@@ -125,6 +131,14 @@ pub(crate) struct Presenter<S> {
     sound: Option<(String, Duration)>,
     /// Where the voice message goes that is recorded.
     recording: Option<BufferId>,
+    calls: calls::Calls,
+    /// Opens with the database.
+    studio: Option<Studio>,
+    tell_studio: mpsc::UnboundedSender<studio::Event>,
+    studio_events: Option<mpsc::UnboundedReceiver<studio::Event>>,
+    /// Events for the interface from threads that were looking for something.
+    found: mpsc::UnboundedSender<Value>,
+    take_found: Option<mpsc::UnboundedReceiver<Value>>,
     drawn: HashMap<i64, Drawn>,
     lists: HashMap<List, Vec<Row>>,
     parts: HashMap<Part, String>,
@@ -136,6 +150,8 @@ impl<S: Screen> Presenter<S> {
         let audio = Audio::start(move |event| {
             let _ = tell.send(event);
         });
+        let (tell_studio, studio_events) = mpsc::unbounded_channel();
+        let (found, take_found) = mpsc::unbounded_channel();
         Self {
             screen,
             paths,
@@ -164,6 +180,12 @@ impl<S: Screen> Presenter<S> {
             sounds: Some(sounds),
             sound: None,
             recording: None,
+            calls: calls::Calls::default(),
+            studio: None,
+            tell_studio,
+            studio_events: Some(studio_events),
+            found,
+            take_found: Some(take_found),
             drawn: HashMap::new(),
             lists: HashMap::new(),
             parts: HashMap::new(),
@@ -174,9 +196,13 @@ impl<S: Screen> Presenter<S> {
     pub(crate) async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>) {
         let mut updates = self.start();
         let Some(mut sounds) = self.sounds.take() else { return };
+        let Some(mut studio) = self.studio_events.take() else { return };
+        let Some(mut found) = self.take_found.take() else { return };
         loop {
             tokio::select! {
                 Some(event) = sounds.recv() => self.sound_event(event),
+                Some(event) = studio.recv() => self.studio_event(event),
+                Some(event) = found.recv() => self.screen.event(event.to_string()),
                 request = requests.recv() => match request {
                     Some(Request::Unlock { passphrase }) => {
                         if let Some(new) = self.unlock(passphrase.0) {
@@ -241,7 +267,11 @@ impl<S: Screen> Presenter<S> {
 
     fn begin(&mut self, store: Store) -> Option<mpsc::UnboundedReceiver<Update>> {
         match Engine::start(store, self.settings.clone()) {
-            Ok((engine, updates)) => {
+            Ok((mut engine, updates)) => {
+                if let Some(media) = engine.take_media() {
+                    let tell = self.tell_studio.clone();
+                    self.studio = Some(Studio::start(media, self.screen.pictures(), tell));
+                }
                 self.engine = Some(engine);
                 Some(updates)
             }
@@ -367,6 +397,10 @@ impl<S: Screen> Presenter<S> {
                 self.send(Command::Fetch { network, link, want });
             }
             Request::Enroll { config, step } => self.send(Command::Enroll { config, step }),
+            Request::Call { network, call } => self.call(network, call),
+            Request::Look { look } => self.look(look),
+            Request::Devices => self.list_devices(),
+            Request::Surfaces => self.list_surfaces(),
             Request::Settings { settings } => self.change_settings(*settings),
         }
     }
@@ -382,6 +416,7 @@ impl<S: Screen> Presenter<S> {
                 if redraw {
                     self.show_messages();
                 }
+                self.set_scene();
             }
             Err(error) => {
                 let event = json!({ "what": "settings-failed", "detail": error.to_string() });
@@ -442,6 +477,7 @@ impl<S: Screen> Presenter<S> {
                 self.show_everywhere();
                 self.show_current();
                 self.show_overview();
+                self.show_calls();
             }
             Update::Buffers(buffers) => {
                 self.buffers = buffers;
@@ -451,6 +487,7 @@ impl<S: Screen> Presenter<S> {
                 self.show_everywhere();
                 self.show_current();
                 self.show_overview();
+                self.show_calls();
             }
             Update::Opened { buffer, draft } => {
                 self.unread = self.buffers.iter().find(|b| b.id == buffer).map_or(0, |b| b.unread);
@@ -487,6 +524,7 @@ impl<S: Screen> Presenter<S> {
                 if self.open.as_ref() == Some(&buffer) {
                     self.members = members;
                     self.show_members();
+                    self.show_calls();
                     self.show_current();
                 }
             }
@@ -535,6 +573,7 @@ impl<S: Screen> Presenter<S> {
                     self.screen.event(event.to_string());
                 }
             }
+            Update::Calls(views) => self.calls_changed(views),
             Update::Uploads(uploads) => {
                 self.uploads = uploads;
                 self.show_uploads();

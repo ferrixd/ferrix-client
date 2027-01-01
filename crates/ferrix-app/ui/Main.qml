@@ -136,6 +136,20 @@ ApplicationWindow {
                 if (Ferrix.settings.general.notifications !== "off")
                     Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"));
                 break;
+            case "call-ended": {
+                const words = Phone.ended(event.peer, event.reason);
+                if (words)
+                    toast.show(words);
+                break;
+            }
+            case "call":
+                toast.show(Phone.problem(event.code));
+                break;
+            case "device-trouble":
+                // (The dialog before a call says it itself.)
+                if (!callPreview.visible)
+                    toast.show(Phone.trouble(event.device, event.detail));
+                break;
             case "raise":
                 window.show();
                 window.raise();
@@ -192,6 +206,9 @@ ApplicationWindow {
             onEncryptionRequested: account => encryptionDialog.begin(account)
             onDevicesRequested: accountDialog.begin()
             onChannelRequested: channelDialog.begin("settings")
+            onCallDevicesRequested: callDevices.open()
+            onSurfacesRequested: surfaceDialog.begin()
+            onCallInviteRequested: callInvite.begin()
         }
         ColumnLayout {
             visible: window.side === "search" || (window.side === "members" && Ferrix.current.kind === "channel")
@@ -235,6 +252,77 @@ ApplicationWindow {
         onAddRequested: networkDialog.begin(null)
     }
 
+    // The call, while something else is open.
+    Loader {
+        id: miniCall
+        active: !!Phone.active && !(conversation.visible && conversation.hasCall)
+        anchors.right: parent.right
+        anchors.top: parent.top
+        anchors.topMargin: 64
+        anchors.rightMargin: 14
+        z: 8
+        width: Math.min(320, parent.width - 28)
+        height: Phone.active && (Phone.active.video || Phone.active.participants.some(person => person.video || person.screen)) ? 270 : 170
+        sourceComponent: CallStage {
+            mini: true
+            onOpenRequested: {
+                if (window.narrow) {
+                    window.showsList = false;
+                    window.side = "";
+                }
+                if (Phone.active.buffer)
+                    Ferrix.open(Phone.active.buffer);
+            }
+        }
+    }
+
+    // Who calls.
+    Column {
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.top: parent.top
+        anchors.topMargin: 20
+        z: 20
+        width: Math.min(440, parent.width - 24)
+        spacing: 10
+        Repeater {
+            readonly property string names: Phone.calls.ringing.map(ring => ring.network + "/" + ring.id).join("\n")
+            model: names ? names.split("\n") : []
+            RingingCard { required property string modelData; key: modelData; width: parent.width }
+        }
+    }
+
+    // One picture on the whole screen.
+    Popup {
+        id: large
+        property int before: Window.Windowed
+        parent: Overlay.overlay
+        width: parent ? parent.width : 0
+        height: parent ? parent.height : 0
+        padding: 0
+        modal: true
+        focus: true
+        visible: Phone.large !== ""
+        closePolicy: Popup.CloseOnEscape
+        onAboutToShow: { before = window.visibility; window.visibility = Window.FullScreen; }
+        onClosed: { Phone.large = ""; window.visibility = before; }
+        onVisibleChanged: Ferrix.dialogs += visible ? 1 : -1
+        background: Rectangle { color: "#000000" }
+        contentItem: CallTile {
+            key: Phone.large || "me/camera"
+            radius: 0
+            TapHandler { onDoubleTapped: large.close() }
+            IconButton {
+                anchors.left: parent.left
+                anchors.top: parent.top
+                anchors.margins: 12
+                symbol: "minimize"
+                color: "#F1F3F6"
+                text: qsTr("Back to the window (Esc)")
+                onClicked: large.close()
+            }
+        }
+    }
+
     Toast {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
@@ -250,6 +338,18 @@ ApplicationWindow {
     SettingsDialog { id: settingsDialog }
     AccountDialog { id: accountDialog }
     AwayDialog { id: awayDialog }
+    CallPreview { id: callPreview }
+    CallInviteDialog { id: callInvite }
+    SurfaceDialog { id: surfaceDialog }
+    Dialog {
+        id: callDevices
+        title: qsTr("Microphone, camera and loudspeakers")
+        CallDevices {}
+    }
+    Connections {
+        target: Phone
+        function onPreviewWanted(target) { callPreview.begin(target); }
+    }
     ChannelDialog { id: channelDialog }
     ChannelsDialog { id: channelsDialog }
     EncryptionDialog { id: encryptionDialog; onDevicesRequested: accountDialog.begin() }
@@ -276,6 +376,8 @@ ApplicationWindow {
             { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
             { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
             { name: qsTr("Message encryption"), keys: "", run: () => { if (Ferrix.current.kind !== "server") encryptionDialog.begin(""); } },
+            { name: qsTr("Call"), keys: "", run: () => { if (!Phone.active) Phone.begin(false); } },
+            { name: qsTr("Call with video"), keys: "", run: () => { if (!Phone.active) Phone.begin(true); } },
             { name: qsTr("My profile"), keys: "", run: () => profileDialog.begin() },
             { name: qsTr("Account and devices"), keys: "", run: () => accountDialog.begin() },
             { name: qsTr("Away"), keys: "", run: () => awayDialog.begin() },
@@ -318,6 +420,9 @@ ApplicationWindow {
     Key { sequences: ["Ctrl+Shift+Tab", "Ctrl+Backtab", "Alt+Up"]; onActivated: Ferrix.ask("step", { by: -1, unread: false }) }
     Key { sequence: "Alt+Shift+Down"; onActivated: Ferrix.ask("step", { by: 1, unread: true }) }
     Key { sequence: "Alt+Shift+Up"; onActivated: Ferrix.ask("step", { by: -1, unread: true }) }
+    Key { sequence: "Alt+M"; enabled: !!Phone.active; onActivated: Phone.toggleAudio() }
+    Key { sequence: "Alt+V"; enabled: !!Phone.active; onActivated: Phone.toggleVideo() }
+    Key { sequence: "Alt+H"; enabled: !!Phone.active && Phone.active.group; onActivated: Phone.toggleHand() }
     Key { sequence: "PgUp"; onActivated: conversation.scroll(-1) }
     Key { sequence: "PgDown"; onActivated: conversation.scroll(1) }
     Key {

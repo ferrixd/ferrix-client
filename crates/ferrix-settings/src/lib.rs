@@ -19,6 +19,7 @@ pub struct Settings {
     pub network: Network,
     pub security: Security,
     pub privacy: Privacy,
+    pub calls: Calls,
     pub storage: Storage,
 }
 
@@ -137,6 +138,48 @@ pub struct Privacy {
 impl Default for Privacy {
     fn default() -> Self {
         Self { typing_indicators: true, sync_read_markers: true, external_media: false }
+    }
+}
+
+/// Who one may be called by.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Callers {
+    #[default]
+    All,
+    /// Who is logged in.
+    Accounts,
+    /// Who shares a channel with this person.
+    Channels,
+    Nobody,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Calls {
+    /// Who may call.
+    pub from: Callers,
+    /// Start the calls of channels encrypted from one end to the other.
+    /// Calls between two always are, if both can.
+    pub encrypted: bool,
+    /// Play a tone when somebody calls.
+    pub ring: bool,
+    /// The names of the devices; empty for those of the system.
+    pub microphone: String,
+    pub speaker: String,
+    pub camera: String,
+}
+
+impl Default for Calls {
+    fn default() -> Self {
+        Self {
+            from: Callers::All,
+            encrypted: true,
+            ring: true,
+            microphone: String::new(),
+            speaker: String::new(),
+            camera: String::new(),
+        }
     }
 }
 

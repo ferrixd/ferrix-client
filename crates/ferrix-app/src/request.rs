@@ -46,6 +46,77 @@ impl std::fmt::Debug for Password {
     }
 }
 
+/// A look at camera and microphone before a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+pub(crate) struct Look {
+    pub(crate) audio: bool,
+    pub(crate) video: bool,
+}
+
+/// What to do with a call. `audio` and `video` say what is on at first.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(tag = "call", rename_all = "kebab-case")]
+pub(crate) enum Call {
+    Place {
+        nick: String,
+        audio: bool,
+        video: bool,
+    },
+    Accept {
+        id: String,
+        audio: bool,
+        video: bool,
+    },
+    Start {
+        channel: String,
+        audio: bool,
+        video: bool,
+        encrypted: bool,
+    },
+    Join {
+        id: String,
+        audio: bool,
+        video: bool,
+    },
+    Reject {
+        id: String,
+    },
+    HangUp,
+    Audio {
+        on: bool,
+    },
+    Video {
+        on: bool,
+    },
+    Hand {
+        up: bool,
+    },
+    /// Shows a screen or a window, or nothing any more.
+    Screen {
+        surface: Option<String>,
+        #[serde(default)]
+        sound: bool,
+    },
+    /// Turns off the sound that somebody shares, only here.
+    Hush {
+        sid: String,
+        on: bool,
+    },
+    Invite {
+        nick: String,
+    },
+    Mute {
+        nick: String,
+        on: bool,
+    },
+    Remove {
+        nick: String,
+        ban: bool,
+    },
+    /// Ends it for everybody.
+    End,
+}
+
 #[derive(Debug, Clone, Deserialize)]
 #[serde(tag = "do", rename_all = "kebab-case")]
 pub(crate) enum Request {
@@ -181,6 +252,18 @@ pub(crate) enum Request {
         config: NetworkConfig,
         step: Enroll,
     },
+    Call {
+        network: i64,
+        call: Call,
+    },
+    /// Turns on camera and microphone for a look, or off again.
+    Look {
+        look: Option<Look>,
+    },
+    /// Which microphones, loudspeakers and cameras there are.
+    Devices,
+    /// What of the screen can be shown.
+    Surfaces,
     Settings {
         settings: Box<Settings>,
     },
@@ -204,6 +287,10 @@ mod tests {
             r##"{"do":"channel","id":"1/#a","act":{"act":"ban","who":"x","minutes":60,"kick":true}}"##,
             r##"{"do":"channel","id":"1/#a","act":{"act":"change","modes":[{"mode":"k","on":true,"value":"x"}]}}"##,
             r#"{"do":"ask","network":1,"question":{"ask":"change-password","old":"a","new":"b"}}"#,
+            r#"{"do":"call","network":1,"call":{"call":"place","nick":"x","audio":true,"video":false}}"#,
+            r#"{"do":"call","network":1,"call":{"call":"screen","surface":null}}"#,
+            r#"{"do":"look","look":{"audio":true,"video":false}}"#,
+            r#"{"do":"look","look":null}"#,
             r#"{"do":"enroll","config":{"host":"h"},"step":{"step":"forgot","account":"a"}}"#,
         ] {
             serde_json::from_str::<Request>(json).unwrap();

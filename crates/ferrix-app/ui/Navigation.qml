@@ -153,6 +153,15 @@ Rectangle {
                             wrapMode: Text.NoWrap
                         }
                         Icon {
+                            readonly property var active: Phone.active
+                            visible: (!!active && active.buffer === entry.conversation.id) || (!!Phone.here && Phone.here.channels.some(call => call.buffer === entry.conversation.id))
+                            name: "phone"
+                            size: 14
+                            color: active && active.buffer === entry.conversation.id ? Theme.ok : Theme.primary
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: qsTr("A call goes on")
+                        }
+                        Icon {
                             visible: entry.conversation.secret === true
                             name: "lock"
                             size: 12

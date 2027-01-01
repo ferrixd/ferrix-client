@@ -5,6 +5,7 @@
 
 mod ask;
 mod bots;
+mod calls;
 mod channel;
 mod login;
 mod person;
@@ -14,6 +15,7 @@ mod secret;
 mod send;
 
 pub(crate) use ask::outcome;
+pub use calls::CallAct;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
@@ -66,6 +68,10 @@ pub struct Options {
     /// Whether to take part in encrypted messages. Without a place to keep
     /// keys, every start would be another device for the account.
     pub keys: bool,
+    /// Who may call this person.
+    pub callers: ferrix_settings::Callers,
+    /// Whether the calls of channels are started encrypted.
+    pub encrypt_calls: bool,
 }
 
 /// Something for the database.
@@ -184,6 +190,15 @@ pub enum Notice {
     },
     /// Another device of the account waits to be approved.
     DeviceWaits,
+    /// A call is over, or did not start.
+    CallEnded {
+        peer: String,
+        reason: String,
+    },
+    /// Something went wrong or changed in a call that goes on.
+    Call {
+        code: String,
+    },
     /// The person wants to see something: `channels`, `channel`, `ignored`
     /// or `help`. The text is what to look for.
     Show {
@@ -221,6 +236,10 @@ pub struct Changes {
     pub upgrade: Option<u16>,
     /// The host promises TLS for so many seconds.
     pub sts_duration: Option<u64>,
+    /// Something about calls may have changed.
+    pub calls: bool,
+    /// Work for the transport of calls.
+    pub orders: Vec<ferrix_calls::Order>,
     /// Work for whoever encrypts.
     pub(crate) secrets: Vec<Request>,
     /// The answers to [`Session::ask_keys`]; none if the connection closed.
@@ -266,6 +285,8 @@ struct Link {
     commands: BTreeSet<String>,
     /// The id of the message that is being read.
     msgid: Option<String>,
+    /// Whether the server has calls.
+    calls: bool,
     nick_tries: u32,
     catch_up: HashMap<String, CatchUp>,
     /// Conversations an older page was asked for.
@@ -307,6 +328,7 @@ pub struct Session {
     pub away: Option<String>,
     bots: bots::Bots,
     secrets: secret::Secrets,
+    calls: ferrix_calls::Calls,
     /// The channel whose settings are on the screen.
     looked_at: Option<String>,
     /// The ids of messages that a search has found, by `msgid`.
@@ -324,7 +346,7 @@ impl Session {
     pub fn new(identity: Identity, options: Options, ids: Arc<AtomicI64>) -> Self {
         let mut buffers = BTreeMap::new();
         buffers.insert(SERVER.to_owned(), Buffer::new("", BufferKind::Server, i64::MAX));
-        Self {
+        let mut session = Self {
             nick: identity.nick.clone(),
             identity,
             options,
@@ -343,13 +365,16 @@ impl Session {
             away: None,
             bots: bots::Bots::default(),
             secrets: secret::Secrets::default(),
+            calls: ferrix_calls::Calls::default(),
             looked_at: None,
             found_ids: HashMap::new(),
             joining: HashMap::new(),
             link: Link::default(),
             out: VecDeque::new(),
             changes: Changes::default(),
-        }
+        };
+        session.set_options(options);
+        session
     }
 
     /// Brings back a conversation with its newest messages.
@@ -368,8 +393,9 @@ impl Session {
         self.ignored = IgnoreList(people);
     }
 
-    pub const fn set_options(&mut self, options: Options) {
+    pub fn set_options(&mut self, options: Options) {
         self.options = options;
+        self.set_call_options(calls::privacy(options.callers), options.encrypt_calls);
     }
 
     pub fn set_identity(&mut self, identity: Identity) {
@@ -381,7 +407,9 @@ impl Session {
 
     /// Everything that has changed since the last call.
     pub fn take_changes(&mut self) -> Changes {
-        std::mem::take(&mut self.changes)
+        let mut changes = std::mem::take(&mut self.changes);
+        self.drain_calls(&mut changes);
+        changes
     }
 
     /// The lines to send.
@@ -450,6 +478,11 @@ impl Session {
         self.sync_due(now);
         self.bots_tick(now);
         self.secrets_tick(now);
+        self.check_calls();
+        if self.calls.is_active() || self.link.calls {
+            self.calls.tick(std::time::Instant::now());
+            self.changes.calls = true;
+        }
     }
 
     /// The connection is gone, or there is none yet.
@@ -458,6 +491,10 @@ impl Session {
         self.forget_asked();
         self.reset_bots();
         self.reset_secrets();
+        if self.link.calls {
+            self.calls.disconnected();
+            self.changes.calls = true;
+        }
         self.looked_at = None;
         self.link = Link { isupport: std::mem::take(&mut self.link.isupport), ..Link::default() };
         self.out.clear();

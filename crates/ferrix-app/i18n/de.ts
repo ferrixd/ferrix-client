@@ -164,6 +164,345 @@
     </message>
 </context>
 <context>
+    <name>CallDevices</name>
+    <message>
+        <source>Of the system</source>
+        <translation>Wie im System</translation>
+    </message>
+    <message>
+        <source>%1 (not connected)</source>
+        <translation>%1 (nicht angeschlossen)</translation>
+    </message>
+    <message>
+        <source>Microphone</source>
+        <translation>Mikrofon</translation>
+    </message>
+    <message>
+        <source>Loudspeakers</source>
+        <translation>Lautsprecher</translation>
+    </message>
+    <message>
+        <source>Camera</source>
+        <translation>Kamera</translation>
+    </message>
+</context>
+<context>
+    <name>CallInviteDialog</name>
+    <message>
+        <source>Invite to the call</source>
+        <translation>Zum Anruf einladen</translation>
+    </message>
+    <message>
+        <source>Name</source>
+        <translation>Name</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Invite</source>
+        <translation>Einladen</translation>
+    </message>
+</context>
+<context>
+    <name>CallPreview</name>
+    <message>
+        <source>Call %1</source>
+        <translation>%1 anrufen</translation>
+    </message>
+    <message>
+        <source>Join the call in %1</source>
+        <translation>Am Anruf in %1 teilnehmen</translation>
+    </message>
+    <message>
+        <source>Start a call in %1</source>
+        <translation>Anruf in %1 starten</translation>
+    </message>
+    <message>
+        <source>The camera is turned on…</source>
+        <translation>Die Kamera wird eingeschaltet …</translation>
+    </message>
+    <message>
+        <source>The camera is off</source>
+        <translation>Die Kamera ist aus</translation>
+    </message>
+    <message>
+        <source>You can be heard</source>
+        <translation>Du bist zu hören</translation>
+    </message>
+    <message>
+        <source>Say something</source>
+        <translation>Sag etwas</translation>
+    </message>
+    <message>
+        <source>With microphone</source>
+        <translation>Mit Mikrofon</translation>
+    </message>
+    <message>
+        <source>With camera</source>
+        <translation>Mit Kamera</translation>
+    </message>
+    <message>
+        <source>Encrypt from one end to the other</source>
+        <translation>Ende-zu-Ende verschlüsseln</translation>
+    </message>
+    <message>
+        <source>Then only people whose program can do this may join.</source>
+        <translation>Dann können nur Personen teilnehmen, deren Programm das beherrscht.</translation>
+    </message>
+    <message>
+        <source>Choose devices…</source>
+        <translation>Geräte auswählen …</translation>
+    </message>
+    <message>
+        <source>Your call with %1 ends then.</source>
+        <translation>Dein Anruf mit %1 endet dann.</translation>
+    </message>
+    <message>
+        <source>This server does not allow calls that are encrypted from one end to the other.</source>
+        <translation>Dieser Server erlaubt keine Ende-zu-Ende-verschlüsselten Anrufe.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Call</source>
+        <translation>Anrufen</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Teilnehmen</translation>
+    </message>
+    <message>
+        <source>Start</source>
+        <translation>Starten</translation>
+    </message>
+</context>
+<context>
+    <name>CallStage</name>
+    <message>
+        <source>Call with %1</source>
+        <translation>Anruf mit %1</translation>
+    </message>
+    <message>
+        <source>Encrypted from one end to the other. Details</source>
+        <translation>Ende-zu-Ende-verschlüsselt. Einzelheiten</translation>
+    </message>
+    <message>
+        <source>Encrypted only up to the server. Details</source>
+        <translation>Nur bis zum Server verschlüsselt. Einzelheiten</translation>
+    </message>
+    <message>
+        <source>Show whoever speaks large</source>
+        <translation>Wer spricht, groß zeigen</translation>
+    </message>
+    <message>
+        <source>Show all with the same size</source>
+        <translation>Alle gleich groß zeigen</translation>
+    </message>
+    <message>
+        <source>Show the messages</source>
+        <translation>Nachrichten zeigen</translation>
+    </message>
+    <message>
+        <source>Fill the conversation</source>
+        <translation>Ganze Unterhaltung ausfüllen</translation>
+    </message>
+    <message>
+        <source>Show the call above the messages</source>
+        <translation>Anruf über den Nachrichten zeigen</translation>
+    </message>
+    <message>
+        <source>Show the call in a small window</source>
+        <translation>Anruf klein zeigen</translation>
+    </message>
+    <message>
+        <source>Move your picture to another corner</source>
+        <translation>Dein Bild in eine andere Ecke schieben</translation>
+    </message>
+    <message>
+        <source>Hide your picture</source>
+        <translation>Dein Bild ausblenden</translation>
+    </message>
+    <message>
+        <source>Others see your screen.</source>
+        <translation>Andere sehen deinen Bildschirm.</translation>
+    </message>
+    <message>
+        <source>A moderator has muted you.</source>
+        <translation>Die Moderation hat dich stummgeschaltet.</translation>
+    </message>
+    <message>
+        <source>Turn off the microphone (Alt+M)</source>
+        <translation>Mikrofon ausschalten (Alt+M)</translation>
+    </message>
+    <message>
+        <source>Turn on the microphone (Alt+M)</source>
+        <translation>Mikrofon einschalten (Alt+M)</translation>
+    </message>
+    <message>
+        <source>Turn off the camera (Alt+V)</source>
+        <translation>Kamera ausschalten (Alt+V)</translation>
+    </message>
+    <message>
+        <source>Turn on the camera (Alt+V)</source>
+        <translation>Kamera einschalten (Alt+V)</translation>
+    </message>
+    <message>
+        <source>Stop showing the screen</source>
+        <translation>Bildschirm nicht mehr zeigen</translation>
+    </message>
+    <message>
+        <source>Show your screen…</source>
+        <translation>Bildschirm zeigen …</translation>
+    </message>
+    <message>
+        <source>Lower your hand (Alt+H)</source>
+        <translation>Hand senken (Alt+H)</translation>
+    </message>
+    <message>
+        <source>Raise your hand (Alt+H)</source>
+        <translation>Hand heben (Alt+H)</translation>
+    </message>
+    <message>
+        <source>Invite somebody…</source>
+        <translation>Jemanden einladen …</translation>
+    </message>
+    <message>
+        <source>Microphone, camera and loudspeakers…</source>
+        <translation>Mikrofon, Kamera und Lautsprecher …</translation>
+    </message>
+    <message>
+        <source>Show your picture again</source>
+        <translation>Dein Bild wieder zeigen</translation>
+    </message>
+    <message>
+        <source>Leave the call</source>
+        <translation>Anruf verlassen</translation>
+    </message>
+    <message>
+        <source>Hang up</source>
+        <translation>Auflegen</translation>
+    </message>
+    <message>
+        <source>End the call for everybody…</source>
+        <translation>Anruf für alle beenden …</translation>
+    </message>
+    <message>
+        <source>Encryption of the call</source>
+        <translation>Verschlüsselung des Anrufs</translation>
+    </message>
+    <message>
+        <source>Sound and pictures are encrypted from one end to the other. Nobody in between can hear or see them, not even the server.</source>
+        <translation>Ton und Bild sind Ende-zu-Ende-verschlüsselt. Niemand dazwischen kann sie hören oder sehen, auch der Server nicht.</translation>
+    </message>
+    <message>
+        <source>The connection to the media server is encrypted. The server itself could hear and see the call.</source>
+        <translation>Die Verbindung zum Medienserver ist verschlüsselt. Der Server selbst könnte den Anruf hören und sehen.</translation>
+    </message>
+    <message>
+        <source>The connection between you is encrypted. Without end-to-end encryption, a dishonest server could still listen in.</source>
+        <translation>Die Verbindung zwischen euch ist verschlüsselt. Ohne Ende-zu-Ende-Verschlüsselung könnte ein unehrlicher Server trotzdem mithören.</translation>
+    </message>
+    <message>
+        <source>Read this code to each other. If it is the same for everybody, nobody is in between.</source>
+        <translation>Lest euch diesen Code gegenseitig vor. Ist er bei allen gleich, hört niemand dazwischen mit.</translation>
+    </message>
+    <message>
+        <source>End the call for everybody?</source>
+        <translation>Anruf für alle beenden?</translation>
+    </message>
+    <message>
+        <source>Everybody in the call of %1 is disconnected.</source>
+        <translation>Alle im Anruf von %1 werden getrennt.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>End</source>
+        <translation>Beenden</translation>
+    </message>
+</context>
+<context>
+    <name>CallTile</name>
+    <message>
+        <source>speaks</source>
+        <translation>spricht</translation>
+    </message>
+    <message>
+        <source>Microphone off</source>
+        <translation>Mikrofon aus</translation>
+    </message>
+    <message>
+        <source>Raises a hand</source>
+        <translation>Hebt die Hand</translation>
+    </message>
+    <message>
+        <source>Your screen is being recorded…</source>
+        <translation>Dein Bildschirm wird aufgenommen …</translation>
+    </message>
+    <message>
+        <source>The screen is on its way…</source>
+        <translation>Der Bildschirm wird übertragen …</translation>
+    </message>
+    <message>
+        <source>Your screen</source>
+        <translation>Dein Bildschirm</translation>
+    </message>
+    <message>
+        <source>You</source>
+        <translation>Du</translation>
+    </message>
+    <message>
+        <source>Screen of %1</source>
+        <translation>Bildschirm von %1</translation>
+    </message>
+    <message>
+        <source>Play the sound of this screen</source>
+        <translation>Ton dieses Bildschirms einschalten</translation>
+    </message>
+    <message>
+        <source>Turn off the sound of this screen</source>
+        <translation>Ton dieses Bildschirms ausschalten</translation>
+    </message>
+    <message>
+        <source>Show all again</source>
+        <translation>Wieder alle zeigen</translation>
+    </message>
+    <message>
+        <source>Show large</source>
+        <translation>Groß zeigen</translation>
+    </message>
+    <message>
+        <source>Fill the whole screen</source>
+        <translation>Als Vollbild zeigen</translation>
+    </message>
+    <message>
+        <source>Moderate %1</source>
+        <translation>%1 moderieren</translation>
+    </message>
+    <message>
+        <source>Let speak again</source>
+        <translation>Wieder sprechen lassen</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Stummschalten</translation>
+    </message>
+    <message>
+        <source>Remove from the call</source>
+        <translation>Aus dem Anruf entfernen</translation>
+    </message>
+    <message>
+        <source>Ban from the call</source>
+        <translation>Vom Anruf ausschließen</translation>
+    </message>
+</context>
+<context>
     <name>CertificateDialog</name>
     <message>
         <source>Is this the right server?</source>
@@ -620,6 +959,18 @@
     <message>
         <source>Your devices…</source>
         <translation>Deine Geräte …</translation>
+    </message>
+    <message>
+        <source>Join the call (%1)</source>
+        <translation>Am Anruf teilnehmen (%1)</translation>
+    </message>
+    <message>
+        <source>Call with video…</source>
+        <translation>Videoanruf …</translation>
+    </message>
+    <message>
+        <source>Call…</source>
+        <translation>Anrufen …</translation>
     </message>
 </context>
 <context>
@@ -1538,6 +1889,10 @@
         <source>Commands</source>
         <translation>Befehle</translation>
     </message>
+    <message>
+        <source>In a call: microphone, camera, raise a hand</source>
+        <translation>Im Anruf: Mikrofon, Kamera, Hand heben</translation>
+    </message>
 </context>
 <context>
     <name>IgnoredDialog</name>
@@ -1881,6 +2236,22 @@
     <message>
         <source>Message encryption</source>
         <translation>Nachrichten-Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>Back to the window (Esc)</source>
+        <translation>Zurück zum Fenster (Esc)</translation>
+    </message>
+    <message>
+        <source>Microphone, camera and loudspeakers</source>
+        <translation>Mikrofon, Kamera und Lautsprecher</translation>
+    </message>
+    <message>
+        <source>Call</source>
+        <translation>Anrufen</translation>
+    </message>
+    <message>
+        <source>Call with video</source>
+        <translation>Videoanruf</translation>
     </message>
 </context>
 <context>
@@ -2258,6 +2629,10 @@
         <source>Encrypted</source>
         <translation>Verschlüsselt</translation>
     </message>
+    <message>
+        <source>A call goes on</source>
+        <translation>Hier läuft ein Anruf</translation>
+    </message>
 </context>
 <context>
     <name>NetworkDialog</name>
@@ -2496,6 +2871,205 @@
         <source>Compare keys</source>
         <translation>Schlüssel vergleichen</translation>
     </message>
+    <message>
+        <source>Call</source>
+        <translation>Anrufen</translation>
+    </message>
+</context>
+<context>
+    <name>Phone</name>
+    <message>
+        <source>It rings…</source>
+        <translation>Es klingelt …</translation>
+    </message>
+    <message>
+        <source>Calling…</source>
+        <translation>Ruft an …</translation>
+    </message>
+    <message>
+        <source>Connecting…</source>
+        <translation>Verbindet …</translation>
+    </message>
+    <message>
+        <source>Connecting again…</source>
+        <translation>Verbindet erneut …</translation>
+    </message>
+    <message>
+        <source>Nobody else is here yet</source>
+        <translation>Noch ist niemand sonst hier</translation>
+    </message>
+    <message>
+        <source>The call with %1 is over.</source>
+        <translation>Der Anruf mit %1 ist beendet.</translation>
+    </message>
+    <message>
+        <source>%1 declined the call.</source>
+        <translation>%1 hat den Anruf abgelehnt.</translation>
+    </message>
+    <message>
+        <source>%1 is in another call.</source>
+        <translation>%1 ist in einem anderen Anruf.</translation>
+    </message>
+    <message>
+        <source>%1 cannot be reached now.</source>
+        <translation>%1 ist gerade nicht erreichbar.</translation>
+    </message>
+    <message>
+        <source>%1 does not answer.</source>
+        <translation>%1 antwortet nicht.</translation>
+    </message>
+    <message>
+        <source>%1 hung up.</source>
+        <translation>%1 hat aufgelegt.</translation>
+    </message>
+    <message>
+        <source>Answered on another device.</source>
+        <translation>Auf einem anderen Gerät angenommen.</translation>
+    </message>
+    <message>
+        <source>Declined on another device.</source>
+        <translation>Auf einem anderen Gerät abgelehnt.</translation>
+    </message>
+    <message>
+        <source>The call has reached its time limit.</source>
+        <translation>Der Anruf hat die Höchstdauer erreicht.</translation>
+    </message>
+    <message>
+        <source>The connection to the call was lost.</source>
+        <translation>Die Verbindung zum Anruf ist abgebrochen.</translation>
+    </message>
+    <message>
+        <source>%1 went offline.</source>
+        <translation>%1 ist offline gegangen.</translation>
+    </message>
+    <message>
+        <source>You were removed from the call.</source>
+        <translation>Du wurdest aus dem Anruf entfernt.</translation>
+    </message>
+    <message>
+        <source>The call in %1 is over.</source>
+        <translation>Der Anruf in %1 ist beendet.</translation>
+    </message>
+    <message>
+        <source>The call goes on on another device.</source>
+        <translation>Der Anruf läuft auf einem anderen Gerät weiter.</translation>
+    </message>
+    <message>
+        <source>Calls were turned off on this server.</source>
+        <translation>Anrufe wurden auf diesem Server abgeschaltet.</translation>
+    </message>
+    <message>
+        <source>You left the channel and its call.</source>
+        <translation>Du hast den Channel und damit den Anruf verlassen.</translation>
+    </message>
+    <message>
+        <source>The call could not be encrypted and has ended.</source>
+        <translation>Der Anruf ließ sich nicht verschlüsseln und wurde beendet.</translation>
+    </message>
+    <message>
+        <source>The call in %1 goes on in another call.</source>
+        <translation>Der Anruf in %1 wird in einem anderen Anruf fortgesetzt.</translation>
+    </message>
+    <message>
+        <source>The server with the call in %1 cannot be reached.</source>
+        <translation>Der Server mit dem Anruf in %1 ist nicht erreichbar.</translation>
+    </message>
+    <message>
+        <source>The call has failed.</source>
+        <translation>Der Anruf ist fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>Calls need an account. Log in first.</source>
+        <translation>Für Anrufe brauchst du ein Konto. Melde dich zuerst an.</translation>
+    </message>
+    <message>
+        <source>You may not do that here.</source>
+        <translation>Das darfst du hier nicht.</translation>
+    </message>
+    <message>
+        <source>The call is full.</source>
+        <translation>Der Anruf ist voll.</translation>
+    </message>
+    <message>
+        <source>You were removed from this call.</source>
+        <translation>Du wurdest aus diesem Anruf entfernt.</translation>
+    </message>
+    <message>
+        <source>The media server cannot be reached. Try again later.</source>
+        <translation>Der Medienserver ist nicht erreichbar. Versuch es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>Too many calls. Try again in a minute.</source>
+        <translation>Zu viele Anrufe. Versuch es in einer Minute noch einmal.</translation>
+    </message>
+    <message>
+        <source>This call is over.</source>
+        <translation>Dieser Anruf ist beendet.</translation>
+    </message>
+    <message>
+        <source>Join the channel first.</source>
+        <translation>Betritt zuerst den Channel.</translation>
+    </message>
+    <message>
+        <source>This person cannot be called now.</source>
+        <translation>Diese Person kann gerade nicht angerufen werden.</translation>
+    </message>
+    <message>
+        <source>They have to join the channel first.</source>
+        <translation>Die Person muss zuerst den Channel betreten.</translation>
+    </message>
+    <message>
+        <source>A moderator has muted you.</source>
+        <translation>Die Moderation hat dich stummgeschaltet.</translation>
+    </message>
+    <message>
+        <source>You may speak again. Turn on your microphone when you want to.</source>
+        <translation>Du darfst wieder sprechen. Schalte dein Mikrofon ein, wenn du möchtest.</translation>
+    </message>
+    <message>
+        <source>The invitation was sent.</source>
+        <translation>Die Einladung wurde verschickt.</translation>
+    </message>
+    <message>
+        <source>The server cannot have more calls now.</source>
+        <translation>Der Server kann gerade keine weiteren Anrufe aufnehmen.</translation>
+    </message>
+    <message>
+        <source>There is no relay for this call now. Try again later.</source>
+        <translation>Für diesen Anruf gibt es gerade keinen Vermittlungsserver. Versuch es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>Calls have to be encrypted on this server.</source>
+        <translation>Auf diesem Server müssen Anrufe verschlüsselt sein.</translation>
+    </message>
+    <message>
+        <source>The encryption of the call has failed.</source>
+        <translation>Die Verschlüsselung des Anrufs ist fehlgeschlagen.</translation>
+    </message>
+    <message>
+        <source>The other side cannot encrypt calls, and this server wants that.</source>
+        <translation>Die Gegenseite kann Anrufe nicht verschlüsseln, aber dieser Server verlangt es.</translation>
+    </message>
+    <message>
+        <source>The data for the call is too large to send.</source>
+        <translation>Die Daten für den Anruf sind zu groß zum Senden.</translation>
+    </message>
+    <message>
+        <source>The call could not be set up.</source>
+        <translation>Der Anruf konnte nicht aufgebaut werden.</translation>
+    </message>
+    <message>
+        <source>The camera does not work: %1</source>
+        <translation>Die Kamera funktioniert nicht: %1</translation>
+    </message>
+    <message>
+        <source>The screen cannot be shown any more: %1</source>
+        <translation>Der Bildschirm kann nicht mehr gezeigt werden: %1</translation>
+    </message>
+    <message>
+        <source>The sound device does not work: %1</source>
+        <translation>Das Audiogerät funktioniert nicht: %1</translation>
+    </message>
 </context>
 <context>
     <name>PictureDialog</name>
@@ -2621,6 +3195,37 @@
     <message>
         <source>Pictures</source>
         <translation>Bilder</translation>
+    </message>
+</context>
+<context>
+    <name>RingingCard</name>
+    <message>
+        <source>%1 invites you to the call in %2</source>
+        <translation>%1 lädt dich zum Anruf in %2 ein</translation>
+    </message>
+    <message>
+        <source>%1 calls you with video</source>
+        <translation>%1 ruft dich mit Video an</translation>
+    </message>
+    <message>
+        <source>%1 calls you</source>
+        <translation>%1 ruft dich an</translation>
+    </message>
+    <message>
+        <source>Your call with %1 ends then.</source>
+        <translation>Dein Anruf mit %1 endet dann.</translation>
+    </message>
+    <message>
+        <source>Answer</source>
+        <translation>Annehmen</translation>
+    </message>
+    <message>
+        <source>With camera</source>
+        <translation>Mit Kamera</translation>
+    </message>
+    <message>
+        <source>Decline</source>
+        <translation>Ablehnen</translation>
     </message>
 </context>
 <context>
@@ -2894,6 +3499,42 @@
         <source>Those sites then learn your IP address. Without this, Ferrix asks before each one.</source>
         <translation>Diese Seiten erfahren dann deine IP-Adresse. Ohne das fragt Ferrix vor jedem Bild.</translation>
     </message>
+    <message>
+        <source>Calls</source>
+        <translation>Anrufe</translation>
+    </message>
+    <message>
+        <source>Who may call you</source>
+        <translation>Wer dich anrufen darf</translation>
+    </message>
+    <message>
+        <source>Everybody</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>People with an account</source>
+        <translation>Personen mit Konto</translation>
+    </message>
+    <message>
+        <source>People from my channels</source>
+        <translation>Personen aus meinen Channels</translation>
+    </message>
+    <message>
+        <source>Nobody</source>
+        <translation>Niemand</translation>
+    </message>
+    <message>
+        <source>Play a tone when somebody calls</source>
+        <translation>Bei Anrufen klingeln</translation>
+    </message>
+    <message>
+        <source>Encrypt calls in channels from one end to the other</source>
+        <translation>Anrufe in Channels Ende-zu-Ende verschlüsseln</translation>
+    </message>
+    <message>
+        <source>Calls between two people always are, if both programs can do it.</source>
+        <translation>Anrufe zu zweit sind es immer, wenn beide Programme es beherrschen.</translation>
+    </message>
 </context>
 <context>
     <name>SoundView</name>
@@ -2991,6 +3632,45 @@
     <message>
         <source>Unlock</source>
         <translation>Entsperren</translation>
+    </message>
+</context>
+<context>
+    <name>SurfaceDialog</name>
+    <message>
+        <source>Show your screen</source>
+        <translation>Bildschirm zeigen</translation>
+    </message>
+    <message>
+        <source>There is nothing that can be shown.</source>
+        <translation>Es gibt nichts, das gezeigt werden kann.</translation>
+    </message>
+    <message>
+        <source>Looking for screens and windows…</source>
+        <translation>Bildschirme und Fenster werden gesucht …</translation>
+    </message>
+    <message>
+        <source>Window</source>
+        <translation>Fenster</translation>
+    </message>
+    <message>
+        <source>Screen</source>
+        <translation>Bildschirm</translation>
+    </message>
+    <message>
+        <source>With the sound of the computer</source>
+        <translation>Mit dem Ton des Computers</translation>
+    </message>
+    <message>
+        <source>Others hear everything that is played here, but not themselves.</source>
+        <translation>Andere hören alles, was hier abgespielt wird, aber nicht sich selbst.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Zeigen</translation>
     </message>
 </context>
 <context>

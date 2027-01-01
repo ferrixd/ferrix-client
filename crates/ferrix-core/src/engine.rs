@@ -32,7 +32,7 @@ use crate::config::{NetworkConfig, Problem};
 use crate::input::Input;
 use crate::people::Profile;
 use crate::secrets::{Reply, Request, Secrecy, Standing};
-use crate::session::{Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
+use crate::session::{CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
 
 /// Changes are collected for this long, so that a burst of messages is drawn
 /// once.
@@ -159,6 +159,11 @@ pub enum Command {
         config: NetworkConfig,
         step: Enroll,
     },
+    /// Does something with a call.
+    Call {
+        network: i64,
+        act: CallAct,
+    },
     Settings(Box<Settings>),
 }
 
@@ -270,6 +275,8 @@ pub enum Update {
         network: i64,
         link: String,
     },
+    /// The calls of the networks that have any.
+    Calls(Vec<(i64, ferrix_calls::View)>),
     /// The database does not work; new messages may not be saved.
     StorageFailed(String),
 }
@@ -278,6 +285,7 @@ pub enum Update {
 #[derive(Debug)]
 pub struct Engine {
     commands: Option<mpsc::UnboundedSender<Command>>,
+    media: Option<ferrix_calls::Media>,
     thread: Option<thread::JoinHandle<()>>,
 }
 
@@ -317,11 +325,15 @@ impl Engine {
             .thread_name("ferrix-io")
             .enable_all()
             .build()?;
+        let (control, media) = {
+            let _inside = runtime.enter();
+            ferrix_calls::start()
+        };
         let (commands, from_ui) = mpsc::unbounded_channel();
         let (to_ui, updates) = mpsc::unbounded_channel();
         let thread = thread::Builder::new().name("ferrix-engine".into()).spawn(move || {
             runtime.block_on(async move {
-                match State::new(store, settings, keys, to_ui.clone()) {
+                match State::new(store, settings, keys, control, to_ui.clone()) {
                     Ok(state) => state.run(from_ui).await,
                     Err(error) => {
                         let _ = to_ui.send(Update::StorageFailed(error.to_string()));
@@ -330,7 +342,13 @@ impl Engine {
             });
             runtime.shutdown_background();
         })?;
-        Ok((Self { commands: Some(commands), thread: Some(thread) }, updates))
+        Ok((Self { commands: Some(commands), media: Some(media), thread: Some(thread) }, updates))
+    }
+
+    /// Sound and pictures of calls, for whoever has the codecs. Only the first
+    /// one who asks gets it.
+    pub const fn take_media(&mut self) -> Option<ferrix_calls::Media> {
+        self.media.take()
     }
 
     /// Asks for something. Nothing happens when the engine has failed.
@@ -372,6 +390,11 @@ struct Network {
     retry_at: Option<Instant>,
 }
 
+/// What the transport of calls says next.
+async fn heard(transport: &mut Option<ferrix_calls::Control>) -> Option<ferrix_calls::Event> {
+    transport.as_mut()?.next().await
+}
+
 struct State {
     store: Store,
     settings: Settings,
@@ -393,6 +416,11 @@ struct State {
     asked: u64,
     /// Whether to take part in encrypted messages.
     keys: bool,
+    /// Moves sound and pictures, for the network of the call.
+    transport: Option<ferrix_calls::Control>,
+    calling: Option<i64>,
+    /// What the interface knows of the calls.
+    calls: Vec<(i64, ferrix_calls::View)>,
     // What to tell the interface with the next flush.
     dirty: HashSet<Dirty>,
     flush_at: Option<Instant>,
@@ -408,11 +436,18 @@ enum Dirty {
     Profiles,
     Bots,
     Uploads,
+    Calls,
 }
 
-const fn options(settings: &Settings, keys: bool) -> Options {
+fn options(settings: &Settings, keys: bool) -> Options {
     let privacy = &settings.privacy;
-    Options { typing: privacy.typing_indicators, sync_read: privacy.sync_read_markers, keys }
+    Options {
+        typing: privacy.typing_indicators,
+        sync_read: privacy.sync_read_markers,
+        keys,
+        callers: settings.calls.from,
+        encrypt_calls: settings.calls.encrypted,
+    }
 }
 
 fn identity(config: &NetworkConfig, password: &Secret) -> Identity {
@@ -430,6 +465,7 @@ impl State {
         store: Store,
         settings: Settings,
         keys: bool,
+        transport: ferrix_calls::Control,
         updates: mpsc::UnboundedSender<Update>,
     ) -> Result<Self, StorageError> {
         let days = i64::from(settings.storage.history_retention_days);
@@ -458,6 +494,9 @@ impl State {
             questions: HashMap::new(),
             asked: 0,
             keys,
+            transport: Some(transport),
+            calling: None,
+            calls: Vec::new(),
             dirty: HashSet::from([Dirty::Networks, Dirty::Buffers]),
             flush_at: Some(Instant::now()),
         };
@@ -528,12 +567,14 @@ impl State {
                 Some(event) = from_io.recv() => self.event(event),
                 Some(event) = from_files.recv() => self.file_event(event),
                 Some(event) = from_workers.recv() => self.worker_event(event),
+                Some(event) = heard(&mut self.transport) => self.call_event(event),
                 () = sleep_until(flush_at.unwrap_or_else(Instant::now)), if flush_at.is_some() => self.flush(),
                 _ = tick.tick() => self.tick(),
             }
         }
         let ids: Vec<i64> = self.networks.keys().copied().collect();
         for id in ids {
+            self.end_call(id);
             self.hang_up(id);
         }
         // The connections end once they have said goodbye, and with them the
@@ -586,6 +627,7 @@ impl State {
                 id
             }
             Command::RemoveNetwork(id) => {
+                self.end_call(id);
                 // Its keys go with it: nobody should encrypt for it any more.
                 if let Some(network) = self.networks.get(&id)
                     && let (Some(lines), Some(device)) = (&network.lines, network.session.key_device())
@@ -607,6 +649,7 @@ impl State {
                 id
             }
             Command::Disconnect(id) => {
+                self.end_call(id);
                 self.hang_up(id);
                 id
             }
@@ -779,6 +822,17 @@ impl State {
                 }
                 return Ok(());
             }
+            Command::Call { network: id, act } => {
+                if act.begins() {
+                    let others: Vec<i64> =
+                        self.networks.keys().copied().filter(|other| *other != id).collect();
+                    others.into_iter().for_each(|other| self.end_call(other));
+                }
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.call(act);
+                }
+                id
+            }
             Command::Settings(settings) => {
                 self.settings = *settings;
                 let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
@@ -786,6 +840,8 @@ impl State {
                     network.session.set_options(options(&self.settings, self.keys));
                     network.backoff = Backoff::new(Duration::from_secs(2), max);
                 }
+                let ids: Vec<i64> = self.networks.keys().copied().collect();
+                ids.into_iter().for_each(|id| self.collect(id));
                 return Ok(());
             }
         };
@@ -955,6 +1011,9 @@ impl State {
                 let _ = reply.send(answer);
             }
         }
+        if changes.calls {
+            self.calls_changed(id, changes.orders);
+        }
         for request in changes.secrets {
             self.encrypt(id, request);
         }
@@ -1042,6 +1101,43 @@ impl State {
             }
         }
         self.collect(event.network);
+    }
+
+    /// Carries out the orders of a call, and tells the other networks of it.
+    fn calls_changed(&mut self, id: i64, orders: Vec<ferrix_calls::Order>) {
+        for order in orders {
+            if matches!(order, ferrix_calls::Order::Begin { .. }) {
+                self.calling = Some(id);
+            }
+            if self.calling == Some(id)
+                && let Some(transport) = &mut self.transport
+            {
+                transport.order(order);
+            }
+        }
+        let caller = self.networks.iter().find(|(_, network)| network.session.in_call()).map(|(id, _)| *id);
+        for (id, network) in &mut self.networks {
+            network.session.set_busy(caller.is_some_and(|caller| caller != *id));
+        }
+        self.touch(Dirty::Calls);
+    }
+
+    fn call_event(&mut self, event: ferrix_calls::Event) {
+        let Some(id) = self.calling else { return };
+        if let Some(network) = self.networks.get_mut(&id) {
+            network.session.call_event(event);
+        }
+        self.collect(id);
+    }
+
+    /// Ends the call in this network, if there is one.
+    fn end_call(&mut self, id: i64) {
+        if let Some(network) = self.networks.get_mut(&id)
+            && network.session.in_call()
+        {
+            network.session.call(CallAct::HangUp);
+            self.collect(id);
+        }
     }
 
     fn is_shown(&self, network: i64) -> bool {
@@ -1178,6 +1274,14 @@ impl State {
         }
         if dirty.contains(&Dirty::Uploads) {
             send(Update::Uploads(self.files.views()));
+        }
+        if dirty.contains(&Dirty::Calls) {
+            let views = self.networks.iter().map(|(id, network)| (*id, network.session.calls()));
+            let views: Vec<_> = views.filter(|(_, view)| view.available || view.active.is_some()).collect();
+            if views != self.calls {
+                self.calls.clone_from(&views);
+                send(Update::Calls(views));
+            }
         }
         let Some(open) = &self.open else { return };
         let Some(session) = self.networks.get(&open.network).map(|n| &n.session) else { return };

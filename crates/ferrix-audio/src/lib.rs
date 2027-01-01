@@ -1,11 +1,14 @@
 //! Sound: plays what is in files, and records voice messages.
 //!
 //! [`Audio`] owns the devices. They are only open while something is played
-//! or recorded.
+//! or recorded. [`Talk`] is the same for a call.
 
 mod device;
+mod jitter;
 mod resample;
 mod sound;
+mod talk;
+mod tone;
 mod voice;
 
 use std::sync::Arc;
@@ -13,8 +16,11 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::Duration;
 
+pub use device::Devices;
 pub use resample::Resampler;
 pub use sound::Sound;
+pub use talk::{Heard, Spoken, Talk};
+pub use tone::{Ringing, Tone};
 pub use voice::{MAX_VOICE, RATE, Recording};
 
 use device::{Input, Output};
@@ -172,7 +178,7 @@ impl<F: Fn(Event)> Runner<F> {
             Command::Stop if matches!(self.now, Now::Play { .. }) => self.stop(),
             Command::Record => {
                 self.stop();
-                let start = || Ok((Input::open()?, VoiceEncoder::new()?));
+                let start = || Ok((Input::open(device::From::Microphone(""), false)?, VoiceEncoder::new()?));
                 match start() {
                     Ok((input, encoder)) => self.now = Now::Record { input, encoder },
                     Err(error) => (self.tell)(Event::CannotRecord(error)),
@@ -240,7 +246,7 @@ impl<F: Fn(Event)> Runner<F> {
 fn play(data: Arc<[u8]>, at: Duration) -> Result<(Sound, Output, Resampler), AudioError> {
     let mut sound = Sound::open(data)?;
     sound.seek(at);
-    let output = Output::open()?;
+    let output = Output::open("")?;
     let resampler = Resampler::new(sound.rate(), output.rate(), 2);
     Ok((sound, output, resampler))
 }

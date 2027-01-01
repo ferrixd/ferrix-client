@@ -181,6 +181,7 @@ impl Terminal {
             | Update::Profiles { .. }
             | Update::Bots { .. }
             | Update::Uploads(_)
+            | Update::Calls(_)
             | Update::Fetched { .. }
             | Update::FaceReady { .. }
             | Update::Enrolled { .. } => {}
@@ -360,6 +361,8 @@ fn notice_line(notice: &Notice) {
         Notice::Bot { code, channel, nick, text, .. } => {
             eprintln!("* Bot {nick} in {channel}: {code} {text}")
         }
+        Notice::CallEnded { peer, reason } => eprintln!("* The call with {} is over: {reason}", clean(peer)),
+        Notice::Call { code } => eprintln!("* Call: {code}"),
         Notice::Show { what: "help", .. } => {
             for (name, usage) in input::COMMANDS {
                 eprintln!("  /{name} {usage}");

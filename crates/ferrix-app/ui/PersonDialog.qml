@@ -196,6 +196,11 @@ Dialog {
             onClicked: { dialog.close(); dialog.editRequested(); }
         },
         TextButton {
+            visible: dialog.found && !dialog.person.me && !!Phone.here && !Phone.active
+            text: qsTr("Call")
+            onClicked: { dialog.close(); Phone.callPerson(dialog.nick, false); }
+        },
+        TextButton {
             visible: !dialog.person || !dialog.person.me
             text: qsTr("Write")
             kind: "primary"

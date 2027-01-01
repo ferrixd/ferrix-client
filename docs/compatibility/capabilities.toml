@@ -170,8 +170,7 @@ state = "implemented"
 
 [[capability]]
 name = "ferrix.chat/calls"
-state = "planned"
-note = "Phase 5."
+state = "interoperable"
 
 [[capability]]
 name = "ferrix.chat/e2ee"

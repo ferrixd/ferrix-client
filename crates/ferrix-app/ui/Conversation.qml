@@ -22,6 +22,13 @@ Rectangle {
     signal encryptionRequested(string account)
     signal devicesRequested
     signal pictureRequested(string link, string name)
+    signal callDevicesRequested
+    signal surfacesRequested
+    signal callInviteRequested
+
+    /// Whether the call of this person is shown here.
+    readonly property bool hasCall: !!Phone.active && Phone.size !== "mini" && Phone.active.buffer === current.id
+    readonly property bool onlyCall: hasCall && Phone.size === "full"
 
     color: Theme.surface
 
@@ -154,6 +161,22 @@ Rectangle {
                     onLinkActivated: link => Qt.openUrlExternally(link)
                 }
             }
+            TextButton {
+                visible: !!Phone.inChannel && !(Phone.active && Phone.active.buffer === conversation.current.id)
+                text: Phone.inChannel ? qsTr("Join the call (%1)").arg(Phone.inChannel.count) : ""
+                kind: "primary"
+                onClicked: Phone.begin(Phone.inChannel.video)
+            }
+            Repeater {
+                model: [{ video: false, symbol: "phone" }, { video: true, symbol: "video" }]
+                IconButton {
+                    required property var modelData
+                    visible: !!Phone.here && !Phone.inChannel && !Phone.active && conversation.current.canWrite === true && (conversation.current.kind === "direct" || (conversation.current.kind === "channel" && Phone.here.group))
+                    symbol: modelData.symbol
+                    text: modelData.video ? qsTr("Call with video…") : qsTr("Call…")
+                    onClicked: Phone.begin(modelData.video)
+                }
+            }
             IconButton {
                 symbol: "search"
                 text: qsTr("Search (Ctrl+F)")
@@ -228,9 +251,29 @@ Rectangle {
             }
         }
 
+        // --- call ---
+        Loader {
+            id: stage
+            active: conversation.hasCall
+            visible: active
+            Layout.fillWidth: true
+            Layout.fillHeight: conversation.onlyCall
+            Layout.preferredHeight: {
+                const call = Phone.active;
+                const pictures = !!call && (call.video || call.screen || call.participants.some(person => person.video || person.screen));
+                return Math.round(Math.min(conversation.height * 0.62, Math.max(210, conversation.height * (pictures ? 0.52 : 0.34))));
+            }
+            sourceComponent: CallStage {
+                onDevicesRequested: conversation.callDevicesRequested()
+                onSurfacesRequested: conversation.surfacesRequested()
+                onInviteRequested: conversation.callInviteRequested()
+            }
+        }
+
         // --- messages ---
         ListView {
             id: list
+            visible: !conversation.onlyCall
             /// Whether the newest message stays in view.
             property bool stick: true
             readonly property bool atEnd: atYEnd || contentHeight <= height
@@ -351,6 +394,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: 20
             Layout.preferredHeight: Theme.small + 6
+            visible: !conversation.onlyCall
             readonly property var nicks: conversation.current.typing || []
             text: nicks.length === 0 ? "" : nicks.length === 1 ? qsTr("%1 is writing…").arg(nicks[0]) : nicks.length <= 3 ? qsTr("%1 are writing…").arg(nicks.join(", ")) : qsTr("Several people are writing…")
             color: Theme.muted
@@ -390,6 +434,7 @@ Rectangle {
         }
         Composer {
             id: composer
+            visible: !conversation.onlyCall
             Layout.fillWidth: true
             onSent: list.toEnd()
         }

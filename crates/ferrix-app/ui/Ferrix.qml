@@ -23,6 +23,9 @@ Item {
     /// The files that are on their way.
     readonly property var uploads: core.uploads ? JSON.parse(core.uploads) : []
 
+    /// All calls; `Phone` makes sense of them.
+    readonly property var calls: core.calls ? JSON.parse(core.calls) : { active: null, ringing: [], networks: {} }
+
     readonly property RowModel networks: RowModel {}
     readonly property RowModel conversations: RowModel {}
     readonly property RowModel messages: RowModel {}

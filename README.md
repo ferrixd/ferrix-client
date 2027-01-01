@@ -20,6 +20,7 @@ Ferrix talks only to the servers you enter.
 - End-to-end encrypted messages, with keys to compare and devices to approve,
   together with the web client of ferrixd
 - Files, pictures and voice messages, encrypted before the upload
+- Calls with sound, camera and shared screens, between two people and in channels
 - Profiles, moderation, ignoring people, and the commands of bots
 - Notifications of the system
 - An encrypted database on the device, and search in it without a connection
@@ -27,7 +28,7 @@ Ferrix talks only to the servers you enter.
   classic layout; narrow windows
 - German and English
 
-Not there yet: calls, passkeys, and the mobile apps.
+Not there yet: passkeys and the mobile apps.
 [docs/compatibility](docs/compatibility) has the exact state of every feature, and says what is tested.
 
 | Platform | State |
@@ -43,6 +44,7 @@ Qt 6.4 or later. On Debian 13 or Ubuntu 24.04:
 
 ```sh
 sudo apt install build-essential perl cmake libgl-dev libasound2-dev qt6-base-dev qt6-declarative-dev qt6-l10n-tools \
+  libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev \
   qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
   qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel fonts-noto-color-emoji

@@ -21,6 +21,12 @@
   here and says why. A changed key stops everything until the person accepts it.
   Each message has a key of its own that is deleted after its use. What was
   decrypted is in the database of the device, like all other messages.
+- **Calls** use DTLS and SRTP like a browser. Calls between two people are also
+  encrypted end to end if both programs can do it, and those in channels if they
+  are started so; the code in the call shows whether somebody is in between.
+  The camera and the microphone are only open in a call, or while its preview
+  is. Which way a call takes is up to the server: if it only allows its relay,
+  the others do not learn the address of this device.
 - **What servers send** is limited in size and number, and shown as text. Links
   open only for `http` and `https`.
 

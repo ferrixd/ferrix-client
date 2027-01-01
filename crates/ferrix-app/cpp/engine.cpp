@@ -1,4 +1,5 @@
 #include "engine.h"
+#include "pictures.h"
 
 #include <QtCore/QCoreApplication>
 #include <QtCore/QLocale>
@@ -12,6 +13,7 @@ static QPointer<QQmlApplicationEngine> current;
 void prepareEngine(QQmlApplicationEngine &engine)
 {
     current = &engine;
+    qmlRegisterType<Video>("chat.ferrix.video", 1, 0, "Video");
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, QCoreApplication::instance(),
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
 }

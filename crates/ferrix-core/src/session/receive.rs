@@ -84,6 +84,9 @@ impl Session {
     pub(super) fn message(&mut self, message: &Message, label: Option<&str>) {
         let at = message.tag("time").and_then(time::parse).unwrap_or_else(time::now);
         self.link.msgid = message.tag("msgid").filter(|id| !id.is_empty()).map(str::to_owned);
+        if self.call_line(message) {
+            return;
+        }
         match message.command.as_str() {
             "PING" => self.send(&Message::new("PONG", message.params.iter().cloned())),
             "ERROR" => self.link.error = Some(format::to_plain(message.last())),

@@ -101,6 +101,26 @@ Dialog {
         onChosen: value => Ferrix.change({ storage: { history_retention_days: value } })
     }
 
+    Heading { text: qsTr("Calls") }
+    Choice {
+        label: qsTr("Who may call you")
+        value: dialog.settings.calls ? dialog.settings.calls.from : "all"
+        options: [{ value: "all", name: qsTr("Everybody") }, { value: "accounts", name: qsTr("People with an account") }, { value: "channels", name: qsTr("People from my channels") }, { value: "nobody", name: qsTr("Nobody") }]
+        onChosen: value => Ferrix.change({ calls: { from: value } })
+    }
+    Toggle {
+        text: qsTr("Play a tone when somebody calls")
+        checked: !!dialog.settings.calls && dialog.settings.calls.ring
+        onClicked: Ferrix.change({ calls: { ring: checked } })
+    }
+    Toggle {
+        text: qsTr("Encrypt calls in channels from one end to the other")
+        hint: qsTr("Calls between two people always are, if both programs can do it.")
+        checked: !!dialog.settings.calls && dialog.settings.calls.encrypted
+        onClicked: Ferrix.change({ calls: { encrypted: checked } })
+    }
+    CallDevices {}
+
     Heading { text: qsTr("Security") }
     Label {
         Layout.fillWidth: true

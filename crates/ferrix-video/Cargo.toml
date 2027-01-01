@@ -1,0 +1,25 @@
+[package]
+name = "ferrix-video"
+description = "Pictures for Ferrix: camera, screen and VP8 for calls"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[features]
+# Offers a camera that shows a moving pattern, for tests without one.
+pattern = []
+
+[lints]
+workspace = true
+
+[dependencies]
+nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
+thiserror.workspace = true
+tracing.workspace = true
+vpx-rs = "0.2"
+xcap = { version = "0.11", default-features = false }
+yuv = "0.8"
+zune-jpeg = "0.5"

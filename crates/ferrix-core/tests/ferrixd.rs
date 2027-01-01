@@ -8,6 +8,9 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "ferrixd/calls.rs"]
+mod calls;
+
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, Read as _, Write as _};
 use std::net::TcpListener;
@@ -110,6 +113,7 @@ impl Server {
         Process::new(binary)
             .args(["-c", "ferrixd.toml"])
             .current_dir(dir.path())
+            .env("FERRIX_TEST_SFU", "a secret that is long enough for it")
             .stdout(log.try_clone().unwrap())
             .stderr(log)
             .spawn()
@@ -186,6 +190,7 @@ struct Client {
     uploads: Vec<UploadView>,
     fetched: Vec<Result<Fetched, FileProblem>>,
     face: Option<String>,
+    calls: ferrix_core::calls::View,
 }
 
 impl Client {
@@ -213,6 +218,7 @@ impl Client {
             uploads: vec![],
             fetched: vec![],
             face: None,
+            calls: Default::default(),
         }
     }
 
@@ -320,8 +326,9 @@ impl Client {
             }
             assert!(
                 start.elapsed() < PATIENCE,
-                "waited too long for {what}\n{:#?}\n{:?}\n{:?}\n{:?}",
+                "waited too long for {what}\n{:#?}\n{:?}\n{:?}\n{:?}\n{:?}",
                 self.networks,
+                self.calls,
                 self.answers,
                 self.texts(),
                 self.notices
@@ -346,6 +353,9 @@ impl Client {
             Update::Uploads(uploads) => self.uploads = uploads,
             Update::Fetched { result, .. } => self.fetched.push(result),
             Update::FaceReady { link, .. } => self.face = Some(link),
+            Update::Calls(calls) => {
+                self.calls = calls.into_iter().next().map(|(_, view)| view).unwrap_or_default();
+            }
             Update::StorageFailed(error) => panic!("{error}"),
         }
     }
@@ -354,7 +364,7 @@ impl Client {
 #[test]
 #[ignore = "needs FERRIXD_BIN"]
 fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
-    let server = Server::start(E2EE);
+    let server = Server::start(&format!("{E2EE}\n[calls]\nenabled = true"));
     let client = Client::online(&server, "alice", &["#test"]);
     let network = &client.networks[0];
     let tls = network.tls.as_ref().unwrap();

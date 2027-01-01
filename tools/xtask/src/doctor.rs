@@ -76,6 +76,18 @@ pub(crate) fn run() -> Result<(), String> {
     let hint =
         format!("Qt {}.{} or later; QMAKE names its qmake (on Debian: qt6-declarative-dev)", QT.0, QT.1);
     report("Qt", good, &hint);
+    if !cfg!(windows) {
+        let vpx = output("pkg-config", &["--modversion", "vpx"]);
+        report("libvpx", vpx, "for the pictures of calls (on Debian: libvpx-dev)");
+    }
+    if cfg!(target_os = "linux") {
+        let pipewire = output("pkg-config", &["--modversion", "libpipewire-0.3"]);
+        report(
+            "PipeWire",
+            pipewire,
+            "to share the screen (on Debian: libpipewire-0.3-dev and libspa-0.2-dev)",
+        );
+    }
     for tool in ["lrelease", "lupdate"] {
         let path = qt_tool(tool).map(|path| path.display().to_string());
         report(tool, path, "part of Qt Linguist (on Debian: qt6-l10n-tools)");

@@ -1,7 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/xtask"]
-# Qt and ALSA are only needed for the app: plain `cargo build` and
+# Qt, ALSA, libvpx and the like are only needed for the app: plain `cargo build` and
 # `cargo test` work without them. The app is built with `-p ferrix-app` or `cargo xtask build`.
 default-members = [
     "crates/ferrix-irc",
@@ -11,6 +11,7 @@ default-members = [
     "crates/ferrix-settings",
     "crates/ferrix-files",
     "crates/ferrix-e2ee",
+    "crates/ferrix-calls",
     "crates/ferrix-core",
     "crates/ferrix-cli",
     "tools/xtask",
@@ -48,7 +49,9 @@ ferrix-storage = { path = "crates/ferrix-storage" }
 ferrix-settings = { path = "crates/ferrix-settings" }
 ferrix-files = { path = "crates/ferrix-files" }
 ferrix-e2ee = { path = "crates/ferrix-e2ee" }
+ferrix-calls = { path = "crates/ferrix-calls" }
 ferrix-audio = { path = "crates/ferrix-audio" }
+ferrix-video = { path = "crates/ferrix-video" }
 ferrix-core = { path = "crates/ferrix-core" }
 
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
@@ -78,3 +81,14 @@ zeroize = "1"
 lto = "thin"
 codegen-units = 1
 debug = 1
+
+# Without optimization these are too slow for a call.
+[profile.dev.package]
+ferrix-video.opt-level = 3
+sonora.opt-level = 3
+sonora-aec3.opt-level = 3
+sonora-fft.opt-level = 3
+str0m.opt-level = 2
+xcap.opt-level = 3
+yuv.opt-level = 3
+zune-jpeg.opt-level = 3
