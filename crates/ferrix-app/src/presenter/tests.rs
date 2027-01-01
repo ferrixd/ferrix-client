@@ -96,6 +96,7 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         problem: None,
         caps: vec!["message-tags".into()],
         away: None,
+        files: None,
         commands: Vec::new(),
     }]));
     presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));

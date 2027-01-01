@@ -58,6 +58,7 @@ pub(crate) mod qobject {
         #[qproperty(QString, everywhere)]
         #[qproperty(QString, settings)]
         #[qproperty(QString, bots)]
+        #[qproperty(QString, uploads)]
         type Core = super::CoreRust;
 
         /// Something happened that is not part of the state.
@@ -198,6 +199,7 @@ pub struct CoreRust {
     everywhere: QString,
     settings: QString,
     bots: QString,
+    uploads: QString,
     requests: Option<mpsc::UnboundedSender<Request>>,
     thread: Option<std::thread::JoinHandle<()>>,
 }
@@ -456,6 +458,7 @@ impl Screen for QtScreen {
                 Part::Everywhere => core.set_everywhere(json),
                 Part::Settings => core.set_settings(json),
                 Part::Bots => core.set_bots(json),
+                Part::Uploads => core.set_uploads(json),
             }
         });
     }

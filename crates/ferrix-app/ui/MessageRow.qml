@@ -28,10 +28,11 @@ Item {
     /// How the HTML of `markdown.rs` looks.
     readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
         + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
-        + ".quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
+        + ".bar { background-color: " + Theme.border + "; font-size: 4px; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
 
     signal replyRequested
     signal editRequested
+    signal pictureRequested(string link, string name)
     signal redactRequested
     signal jumpRequested(int id)
 
@@ -115,6 +116,7 @@ Item {
                 name: row.name
                 colorIndex: row.message.color
                 accent: row.message.profile && row.message.profile.color || ""
+                picture: row.message.profile && row.message.profile.avatar || ""
                 TapHandler { onTapped: Ferrix.personWanted(row.message.nick, Ferrix.memberOf(row.message.nick)) }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
@@ -206,7 +208,8 @@ Item {
                 // --- the text ---
                 TextEdit {
                     id: body
-                    visible: row.message.event !== "work"
+                    // The address of an encrypted file alone says nothing.
+                    visible: row.message.event !== "work" && !(row.message.files.length === 1 && row.message.files[0].encrypted && row.message.text.trim() === row.message.files[0].link)
                     Layout.fillWidth: true
                     readOnly: true
                     selectByMouse: true
@@ -241,6 +244,12 @@ Item {
                     }
                 }
 
+                // --- files ---
+                Repeater {
+                    model: row.message.files
+                    FileView { onPictureRequested: (link, name) => row.pictureRequested(link, name) }
+                }
+
                 // --- what the server found out about a link ---
                 Rectangle {
                     visible: !!row.message.preview
@@ -255,6 +264,14 @@ Item {
                         y: 9
                         width: parent.width - 24
                         spacing: 2
+                        FileView {
+                            // Only from one's own server, whatever the settings say.
+                            readonly property string image: row.message.preview && row.message.preview.image || ""
+                            readonly property string address: Ferrix.network && Ferrix.network.files && Ferrix.origin(Ferrix.network.files) === Ferrix.origin(image) ? image : ""
+                            modelData: ({ kind: "image", link: address, address: address, encrypted: false, name: "" })
+                            visible: shown
+                            onPictureRequested: (link, name) => row.pictureRequested(link, name)
+                        }
                         Label { Layout.fillWidth: true; text: row.message.preview ? row.message.preview.title : ""; font.weight: Font.DemiBold; maximumLineCount: 2; elide: Text.ElideRight }
                         Label { visible: text !== ""; Layout.fillWidth: true; text: row.message.preview ? row.message.preview.snippet : ""; color: Theme.muted; font.pixelSize: Theme.small; maximumLineCount: 3; elide: Text.ElideRight }
                     }

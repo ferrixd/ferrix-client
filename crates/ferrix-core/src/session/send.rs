@@ -156,6 +156,31 @@ impl Session {
         }
     }
 
+    /// Where files can be uploaded to, if this person may do that.
+    #[must_use]
+    pub fn file_host(&self) -> Option<&str> {
+        self.link.isupport.get("soju.im/FILEHOST").filter(|_| self.phase == Phase::Online)
+    }
+
+    /// Sends the link to a file that was uploaded.
+    pub fn send_file(&mut self, key: &str, link: &str, voice: Option<String>) {
+        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
+        let mut message = Message::new("PRIVMSG", [target.as_str(), link]);
+        let voice = voice.filter(|_| self.link.caps.has("message-tags"));
+        if let Some(voice) = &voice {
+            message = message.with_tag(super::receive::VOICE, voice.clone());
+        }
+        self.add_own(key, link, MessageKind::Text, None, message);
+        let last = self.buffers.get_mut(key).and_then(|b| b.messages.iter_mut().rev().find(|m| m.own));
+        if let Some(last) = last.filter(|m| m.text == link) {
+            let last = Arc::make_mut(last);
+            last.voice = voice;
+            if self.phase != Phase::Online {
+                last.delivery = Delivery::Failed(String::new());
+            }
+        }
+    }
+
     fn reply_tags(&self, reply_to: Option<&str>) -> Vec<(String, String)> {
         match reply_to {
             // The ratified tag, and the draft for clients that know only it.
@@ -235,7 +260,11 @@ impl Session {
             return;
         }
         if let Some(message) = self.discard(key, id) {
-            self.say(key, &message.text, message.kind, message.reply_to.as_deref());
+            if message.voice.is_some() {
+                self.send_file(key, &message.text, message.voice.clone());
+            } else {
+                self.say(key, &message.text, message.kind, message.reply_to.as_deref());
+            }
         }
     }
 

@@ -100,6 +100,7 @@ Rectangle {
                         name: entry.member.nick
                         colorIndex: entry.member.color
                         accent: entry.member.profile && entry.member.profile.color || ""
+                        picture: entry.member.profile && entry.member.profile.avatar || ""
                     }
                     ColumnLayout {
                         spacing: 0

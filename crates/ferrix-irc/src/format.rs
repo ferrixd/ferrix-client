@@ -135,6 +135,19 @@ fn find_link(text: &str) -> Option<(usize, usize)> {
     }
 }
 
+/// The web addresses in a text, in their order.
+#[must_use]
+pub fn links(text: &str) -> Vec<String> {
+    let plain = to_plain(text);
+    let mut rest = plain.as_str();
+    let mut out = Vec::new();
+    while let Some((start, end)) = find_link(rest) {
+        out.push(rest[start..end].to_owned());
+        rest = &rest[end..];
+    }
+    out
+}
+
 /// The text as HTML for a `Text` element, with web addresses as links.
 #[must_use]
 pub fn to_rich(text: &str) -> String {

@@ -4,9 +4,11 @@
 //! from and writing to the connections is done by others.
 
 mod enroll;
+mod files;
 mod io;
 
 pub use enroll::{Enroll, Enrolled, Terms};
+pub use files::{Fetched, FileProblem, Purpose, Source, UploadView, Want};
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -134,6 +136,19 @@ pub enum Command {
         step: Option<String>,
         text: Option<String>,
     },
+    /// Encrypts a file and uploads it. Its link is sent once it is there.
+    Upload {
+        source: Source,
+        purpose: Purpose,
+    },
+    RetryUpload(u64),
+    CancelUpload(u64),
+    /// Fetches what a link leads to, and decrypts it.
+    Fetch {
+        network: i64,
+        link: String,
+        want: Want,
+    },
     /// Makes an account, or a new password, on the server in `config`.
     Enroll {
         config: NetworkConfig,
@@ -160,6 +175,8 @@ pub struct NetworkView {
     pub away: Option<String>,
     /// The commands this person may use, if the server tells.
     pub commands: Vec<String>,
+    /// Where files can be uploaded to.
+    pub files: Option<String>,
 }
 
 /// A conversation to show in a list.
@@ -231,6 +248,19 @@ pub enum Update {
     Enrolled {
         host: String,
         result: Enrolled,
+    },
+    /// The uploads that are on their way, or did not get through.
+    Uploads(Vec<UploadView>),
+    Fetched {
+        link: String,
+        want: Want,
+        result: Result<Fetched, FileProblem>,
+    },
+    /// The new picture of this person is on the server. It is not in the
+    /// profile yet.
+    FaceReady {
+        network: i64,
+        link: String,
     },
     /// The database does not work; new messages may not be saved.
     StorageFailed(String),
@@ -323,6 +353,8 @@ struct State {
     /// The last search, and what was found for it so far.
     search: (String, Vec<Hit>),
     generation: u64,
+    files: files::Files,
+    from_files: Option<mpsc::UnboundedReceiver<files::Event>>,
     // What to tell the interface with the next flush.
     dirty: HashSet<Dirty>,
     flush_at: Option<Instant>,
@@ -337,6 +369,7 @@ enum Dirty {
     Typing,
     Profiles,
     Bots,
+    Uploads,
 }
 
 const fn options(settings: &Settings) -> Options {
@@ -365,6 +398,7 @@ impl State {
         }
         let ids = Arc::new(AtomicI64::new(store.next_id()?));
         let (events, from_io) = mpsc::channel(64);
+        let (files, from_files) = files::Files::new();
         let mut state = Self {
             store,
             settings,
@@ -376,6 +410,8 @@ impl State {
             from_io: Some(from_io),
             search: Default::default(),
             generation: 0,
+            files,
+            from_files: Some(from_files),
             dirty: HashSet::from([Dirty::Networks, Dirty::Buffers]),
             flush_at: Some(Instant::now()),
         };
@@ -418,7 +454,9 @@ impl State {
     }
 
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>) {
-        let Some(mut from_io) = self.from_io.take() else { return };
+        let (Some(mut from_io), Some(mut from_files)) = (self.from_io.take(), self.from_files.take()) else {
+            return;
+        };
         let mut tick = tokio::time::interval(Duration::from_secs(1));
         tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
         loop {
@@ -433,6 +471,7 @@ impl State {
                     None => break,
                 },
                 Some(event) = from_io.recv() => self.event(event),
+                Some(event) = from_files.recv() => self.file_event(event),
                 () = sleep_until(flush_at.unwrap_or_else(Instant::now)), if flush_at.is_some() => self.flush(),
                 _ = tick.tick() => self.tick(),
             }
@@ -643,6 +682,22 @@ impl State {
                     network.session.tell_bot(workflow, &action, step.as_deref(), text.as_deref());
                 }
                 id
+            }
+            Command::Upload { source, purpose } => {
+                self.upload(source, purpose);
+                return Ok(());
+            }
+            Command::RetryUpload(id) => {
+                self.start_upload(id);
+                return Ok(());
+            }
+            Command::CancelUpload(id) => {
+                self.cancel_upload(id);
+                return Ok(());
+            }
+            Command::Fetch { network, link, want } => {
+                self.fetch(network, link, want);
+                return Ok(());
             }
             Command::Enroll { config, step } => {
                 let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
@@ -1004,6 +1059,9 @@ impl State {
         if dirty.contains(&Dirty::Buffers) {
             send(Update::Buffers(self.buffer_views()));
         }
+        if dirty.contains(&Dirty::Uploads) {
+            send(Update::Uploads(self.files.views()));
+        }
         let Some(open) = &self.open else { return };
         let Some(session) = self.networks.get(&open.network).map(|n| &n.session) else { return };
         let Some(buffer) = session.buffer(&open.key) else { return };
@@ -1074,6 +1132,7 @@ impl Network {
             problem: self.problem.clone(),
             away: self.session.away.clone(),
             commands: self.session.server_commands().map(str::to_owned).collect(),
+            files: self.session.file_host().map(str::to_owned),
             caps: self.session.caps().enabled().map(str::to_owned).collect(),
         }
     }

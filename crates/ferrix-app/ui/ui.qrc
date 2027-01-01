@@ -16,6 +16,7 @@
     <file>EnrollDialog.qml</file>
     <file>Ferrix.qml</file>
     <file>Field.qml</file>
+    <file>FileView.qml</file>
     <file>HelpDialog.qml</file>
     <file>Icon.qml</file>
     <file>IconButton.qml</file>
@@ -29,6 +30,7 @@
     <file>Navigation.qml</file>
     <file>NetworkDialog.qml</file>
     <file>PersonDialog.qml</file>
+    <file>PictureDialog.qml</file>
     <file>ProfileDialog.qml</file>
     <file>SearchPane.qml</file>
     <file>SecurityDialog.qml</file>

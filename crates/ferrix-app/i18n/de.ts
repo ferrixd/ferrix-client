@@ -486,6 +486,26 @@
         <source>only for you</source>
         <translation>nur für dich</translation>
     </message>
+    <message>
+        <source>Share files</source>
+        <translation>Dateien teilen</translation>
+    </message>
+    <message>
+        <source>Upload of %1</source>
+        <translation>Hochladen von %1</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Discard</source>
+        <translation>Verwerfen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
 </context>
 <context>
     <name>Conversation</name>
@@ -564,6 +584,10 @@
     <message>
         <source>Channel settings</source>
         <translation>Channel-Einstellungen</translation>
+    </message>
+    <message>
+        <source>Share in %1</source>
+        <translation>In %1 teilen</translation>
     </message>
 </context>
 <context>
@@ -1082,6 +1106,58 @@
         <source>This is too long.</source>
         <translation>Das ist zu lang.</translation>
     </message>
+    <message>
+        <source>The file is too large.</source>
+        <translation>Die Datei ist zu groß.</translation>
+    </message>
+    <message>
+        <source>The file is not there any more.</source>
+        <translation>Die Datei gibt es nicht mehr.</translation>
+    </message>
+    <message>
+        <source>The server refused it: %1</source>
+        <translation>Der Server hat abgelehnt: %1</translation>
+    </message>
+    <message>
+        <source>The server refused it.</source>
+        <translation>Der Server hat abgelehnt.</translation>
+    </message>
+    <message>
+        <source>The connection to the files would not be encrypted.</source>
+        <translation>Die Verbindung zu den Dateien wäre nicht verschlüsselt.</translation>
+    </message>
+    <message>
+        <source>The identity of the server with the files is not confirmed.</source>
+        <translation>Die Identität des Servers mit den Dateien ist nicht bestätigt.</translation>
+    </message>
+    <message>
+        <source>There is no connection to the server with the files.</source>
+        <translation>Es besteht keine Verbindung zum Server mit den Dateien.</translation>
+    </message>
+    <message>
+        <source>The file cannot be decrypted. It is damaged, or somebody changed it.</source>
+        <translation>Die Datei lässt sich nicht entschlüsseln. Sie ist beschädigt oder wurde verändert.</translation>
+    </message>
+    <message>
+        <source>This picture cannot be shown here.</source>
+        <translation>Dieses Bild kann hier nicht angezeigt werden.</translation>
+    </message>
+    <message>
+        <source>Only people with an account can upload files.</source>
+        <translation>Nur wer ein Konto hat, kann Dateien hochladen.</translation>
+    </message>
+    <message>
+        <source>Files cannot be uploaded now.</source>
+        <translation>Dateien können gerade nicht hochgeladen werden.</translation>
+    </message>
+    <message>
+        <source>The file cannot be read. %1</source>
+        <translation>Die Datei kann nicht gelesen werden. %1</translation>
+    </message>
+    <message>
+        <source>The file could not be saved: %1</source>
+        <translation>Die Datei konnte nicht gespeichert werden: %1</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -1092,6 +1168,49 @@
     <message>
         <source>Show</source>
         <translation>Anzeigen</translation>
+    </message>
+</context>
+<context>
+    <name>FileView</name>
+    <message>
+        <source>Picture %1</source>
+        <translation>Bild %1</translation>
+    </message>
+    <message>
+        <source>Encrypted picture</source>
+        <translation>Verschlüsseltes Bild</translation>
+    </message>
+    <message>
+        <source>Voice message</source>
+        <translation>Sprachnachricht</translation>
+    </message>
+    <message>
+        <source>Encrypted sound</source>
+        <translation>Verschlüsselte Tonaufnahme</translation>
+    </message>
+    <message>
+        <source>Encrypted video</source>
+        <translation>Verschlüsseltes Video</translation>
+    </message>
+    <message>
+        <source>Encrypted file</source>
+        <translation>Verschlüsselte Datei</translation>
+    </message>
+    <message>
+        <source>Loading …</source>
+        <translation>Wird geladen …</translation>
+    </message>
+    <message>
+        <source>Load from %1</source>
+        <translation>Von %1 laden</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Erneut versuchen</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
     </message>
 </context>
 <context>
@@ -1408,6 +1527,18 @@
     <message>
         <source>A new message</source>
         <translation>Eine neue Nachricht</translation>
+    </message>
+    <message>
+        <source>There is no file or picture to attach.</source>
+        <translation>Es gibt keine Datei und kein Bild zum Anhängen.</translation>
+    </message>
+    <message>
+        <source>Saved: %1</source>
+        <translation>Gespeichert: %1</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Anzeigen</translation>
     </message>
 </context>
 <context>
@@ -1997,6 +2128,17 @@
     </message>
 </context>
 <context>
+    <name>PictureDialog</name>
+    <message>
+        <source>Picture</source>
+        <translation>Bild</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+</context>
+<context>
     <name>ProfileDialog</name>
     <message>
         <source>My profile on %1</source>
@@ -2093,6 +2235,22 @@
     <message>
         <source>Save</source>
         <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>Upload a picture …</source>
+        <translation>Bild hochladen …</translation>
+    </message>
+    <message>
+        <source>Uploading …</source>
+        <translation>Wird hochgeladen …</translation>
+    </message>
+    <message>
+        <source>A picture of you</source>
+        <translation>Ein Bild von dir</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Bilder</translation>
     </message>
 </context>
 <context>
@@ -2357,6 +2515,14 @@
     <message>
         <source>None</source>
         <translation>Keine</translation>
+    </message>
+    <message>
+        <source>Load pictures from other sites</source>
+        <translation>Bilder von anderen Seiten laden</translation>
+    </message>
+    <message>
+        <source>Those sites then learn your IP address. Without this, Ferrix asks before each one.</source>
+        <translation>Diese Seiten erfahren dann deine IP-Adresse. Ohne das fragt Ferrix vor jedem Bild.</translation>
     </message>
 </context>
 <context>

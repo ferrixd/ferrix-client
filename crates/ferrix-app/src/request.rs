@@ -24,6 +24,18 @@ impl<'de> Deserialize<'de> for Id {
     }
 }
 
+/// What to do with a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Want {
+    /// As large as fits into a conversation.
+    Picture,
+    /// As large as a screen.
+    Large,
+    Face,
+    Save,
+}
+
 /// A password on its way in. Never printed.
 #[derive(Clone, Default, Deserialize)]
 pub(crate) struct Password(pub(crate) String);
@@ -126,6 +138,28 @@ pub(crate) enum Request {
         action: String,
         step: Option<String>,
         text: Option<String>,
+    },
+    /// Shares a file in a conversation, or what is in the clipboard.
+    Attach {
+        id: Id,
+        /// As an address, `file://…`.
+        file: Option<String>,
+    },
+    /// Uploads a new picture of this person.
+    Face {
+        network: i64,
+        file: String,
+    },
+    RetryUpload {
+        id: u64,
+    },
+    CancelUpload {
+        id: u64,
+    },
+    Fetch {
+        network: i64,
+        link: String,
+        want: Want,
     },
     /// Makes an account, or a new password.
     Enroll {

@@ -19,8 +19,33 @@ Rectangle {
     signal certificateRequested
     signal editRequested
     signal channelRequested
+    signal pictureRequested(string link, string name)
 
     color: Theme.surface
+
+    // Files can be dropped anywhere on the conversation.
+    DropArea {
+        id: drop
+        anchors.fill: parent
+        z: 5
+        enabled: composer.canAttach
+        onEntered: drag => drag.accepted = drag.hasUrls
+        onDropped: drop => composer.attach(drop.urls.filter(url => url.toString().startsWith("file:")))
+        Rectangle {
+            anchors.fill: parent
+            anchors.margins: 8
+            visible: drop.containsDrag
+            radius: 14
+            color: Theme.tint(Theme.surface, 0.9)
+            border.width: 2
+            border.color: Theme.secondary
+            Label {
+                anchors.centerIn: parent
+                text: qsTr("Share in %1").arg(conversation.current.name || "")
+                font.pixelSize: Theme.large
+            }
+        }
+    }
 
     /// Shows a message, and loads older ones until it is there.
     function jump(id) {
@@ -218,6 +243,7 @@ Rectangle {
                     composer.input.forceActiveFocus();
                 }
                 onRedactRequested: redact.ask(message)
+                onPictureRequested: (link, name) => conversation.pictureRequested(link, name)
                 onEditRequested: {
                     // What is already in the field is not lost.
                     const before = composer.input.text.trim();

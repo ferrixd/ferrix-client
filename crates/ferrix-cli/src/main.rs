@@ -180,6 +180,9 @@ impl Terminal {
             | Update::Found { .. }
             | Update::Profiles { .. }
             | Update::Bots { .. }
+            | Update::Uploads(_)
+            | Update::Fetched { .. }
+            | Update::FaceReady { .. }
             | Update::Enrolled { .. } => {}
         }
         Ok(())

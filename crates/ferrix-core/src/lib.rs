@@ -22,7 +22,10 @@ pub use answer::{
 };
 pub use buffer::{Buffer, BufferKind, Member};
 pub use config::{NetworkConfig, Problem};
-pub use engine::{BufferId, BufferView, Command, Engine, Enroll, Enrolled, NetworkView, Terms, Update};
+pub use engine::{
+    BufferId, BufferView, Command, Engine, Enroll, Enrolled, Fetched, FileProblem, NetworkView, Purpose,
+    Source, Terms, Update, UploadView, Want,
+};
 pub use ferrix_storage::{ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction};
 pub use people::{PROFILE_KEYS, Profile, check_field};
 pub use session::{Notice, Phase};

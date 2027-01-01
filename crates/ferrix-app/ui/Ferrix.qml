@@ -20,6 +20,9 @@ Item {
     /// The commands of the bots here.
     readonly property var bots: core.bots ? JSON.parse(core.bots) : []
 
+    /// The files that are on their way.
+    readonly property var uploads: core.uploads ? JSON.parse(core.uploads) : []
+
     readonly property RowModel networks: RowModel {}
     readonly property RowModel conversations: RowModel {}
     readonly property RowModel messages: RowModel {}
@@ -45,7 +48,12 @@ Item {
 
     Core {
         id: core
-        onHappened: json => ferrix.happened(JSON.parse(json))
+        onHappened: json => {
+            const event = JSON.parse(json);
+            if (event.what === "fetched" && event.want !== "save")
+                ferrix.keep(event);
+            ferrix.happened(event);
+        }
     }
 
     function start() {
@@ -79,6 +87,62 @@ Item {
 
     function notify(conversation, title, body) {
         core.notify(conversation, title, body);
+    }
+
+    // --- files ---
+
+    /// Pictures that were fetched lately, by what was wanted and the link.
+    property var pictures: ({})
+    property var pictureOrder: []
+    /// Changes when a picture is there.
+    property int pictureCount: 0
+
+    function origin(address) {
+        const match = /^(https?:\/\/[^\/?#]+)/i.exec(address || "");
+        return match ? match[1].toLowerCase().replace(/^(https:.*):443$/, "$1") : "";
+    }
+    function hostOf(address) {
+        return origin(address).replace(/^https?:\/\//, "");
+    }
+    /// Whether a file may be fetched without asking. Any other server than
+    /// one's own would learn the address of this device.
+    function mayLoad(address) {
+        if (network && network.files && origin(network.files) === origin(address))
+            return true;
+        return !!settings.privacy && settings.privacy.external_media && /^https:/i.test(address);
+    }
+    function picture(want, link) {
+        return pictureCount >= 0 ? pictures[want + " " + link] || null : null;
+    }
+    function fetch(want, link) {
+        if (network)
+            ask("fetch", { network: network.id, link: link, want: want });
+    }
+    function keep(event) {
+        const name = event.want + " " + event.link;
+        if (!pictures[name])
+            pictureOrder.push(name);
+        pictures[name] = event;
+        while (pictureOrder.length > 80)
+            delete pictures[pictureOrder.shift()];
+        pictureCount += 1;
+    }
+    function fileProblem(problem) {
+        switch (problem.why) {
+        case "too-large": return qsTr("The file is too large.");
+        case "gone": return qsTr("The file is not there any more.");
+        case "refused": return problem.text ? qsTr("The server refused it: %1").arg(problem.text) : qsTr("The server refused it.");
+        case "plaintext": return qsTr("The connection to the files would not be encrypted.");
+        case "certificate": return qsTr("The identity of the server with the files is not confirmed.");
+        case "lost": return qsTr("There is no connection to the server with the files.");
+        case "damaged": return qsTr("The file cannot be decrypted. It is damaged, or somebody changed it.");
+        case "no-picture": return qsTr("This picture cannot be shown here.");
+        case "no-account": return qsTr("Only people with an account can upload files.");
+        case "offline": return qsTr("Files cannot be uploaded now.");
+        case "unreadable": return qsTr("The file cannot be read. %1").arg(problem.text);
+        case "not-saved": return qsTr("The file could not be saved: %1").arg(problem.text);
+        default: return problem.text || problem.why;
+        }
     }
 
     function timeZone() {

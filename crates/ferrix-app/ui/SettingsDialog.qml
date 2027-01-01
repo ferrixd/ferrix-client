@@ -87,6 +87,12 @@ Dialog {
         checked: !!dialog.settings.privacy && dialog.settings.privacy.sync_read_markers
         onClicked: Ferrix.change({ privacy: { sync_read_markers: checked } })
     }
+    Toggle {
+        text: qsTr("Load pictures from other sites")
+        hint: qsTr("Those sites then learn your IP address. Without this, Ferrix asks before each one.")
+        checked: !!dialog.settings.privacy && dialog.settings.privacy.external_media === true
+        onClicked: Ferrix.change({ privacy: { external_media: checked } })
+    }
     Choice {
         label: qsTr("Keep messages on this device")
         hint: qsTr("Older ones are deleted from this device when Ferrix starts. The server has its own rules.")

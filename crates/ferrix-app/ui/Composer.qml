@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import QtQuick.Dialogs
 import QtQuick.Layouts
 import "."
 
@@ -43,6 +44,21 @@ ColumnLayout {
             input.cursorPosition = input.length;
             input.forceActiveFocus();
         }
+    }
+
+    /// Whether files can be shared here.
+    readonly property bool canAttach: !!Ferrix.network && !!Ferrix.network.files && Ferrix.current.canWrite && Ferrix.current.kind !== "server"
+
+    function attach(files) {
+        for (const file of files)
+            Ferrix.ask("attach", { id: conversation, file: file.toString() });
+    }
+
+    FileDialog {
+        id: fileDialog
+        title: qsTr("Share files")
+        fileMode: FileDialog.OpenFiles
+        onAccepted: composer.attach(selectedFiles)
     }
 
     function saveDraft() {
@@ -181,6 +197,47 @@ ColumnLayout {
         IconButton { symbol: "close"; size: 14; text: qsTr("Do not answer"); onClicked: composer.answers = null }
     }
 
+    // --- files on their way ---
+    Repeater {
+        model: Ferrix.uploads.filter(u => u.conversation === composer.conversation)
+        RowLayout {
+            id: upload
+            required property var modelData
+            Layout.fillWidth: true
+            Layout.leftMargin: 20
+            Layout.rightMargin: 14
+            spacing: 8
+            Icon { name: "lock"; size: 14; color: Theme.muted }
+            Label {
+                Layout.fillWidth: true
+                wrapMode: Text.NoWrap
+                elide: Text.ElideMiddle
+                font.pixelSize: Theme.small
+                color: upload.modelData.problem ? Theme.error : Theme.text
+                text: upload.modelData.name + (upload.modelData.problem ? " – " + Ferrix.fileProblem(upload.modelData.problem) : "")
+            }
+            ProgressBar {
+                visible: !upload.modelData.problem
+                indeterminate: upload.modelData.total === 0
+                to: Math.max(1, upload.modelData.total)
+                value: upload.modelData.sent
+                Layout.preferredWidth: 140
+                Accessible.name: qsTr("Upload of %1").arg(upload.modelData.name)
+            }
+            TextButton {
+                visible: !!upload.modelData.problem
+                text: qsTr("Try again")
+                onClicked: Ferrix.ask("retry-upload", { id: upload.modelData.id })
+            }
+            IconButton {
+                symbol: "close"
+                size: 14
+                text: upload.modelData.problem ? qsTr("Discard") : qsTr("Cancel")
+                onClicked: Ferrix.ask("cancel-upload", { id: upload.modelData.id })
+            }
+        }
+    }
+
     Label {
         visible: text !== ""
         Layout.fillWidth: true
@@ -204,7 +261,7 @@ ColumnLayout {
 
         ScrollView {
             id: scroll
-            anchors.left: parent.left
+            anchors.left: attachButton.visible ? attachButton.right : parent.left
             anchors.right: sendButton.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
@@ -245,6 +302,12 @@ ColumnLayout {
                         event.accepted = true;
                         return;
                     }
+                    // Text goes into the field, and a picture on its way.
+                    if (event.matches(StandardKey.Paste) && !input.canPaste && composer.canAttach) {
+                        Ferrix.ask("attach", { id: composer.conversation, file: null });
+                        event.accepted = true;
+                        return;
+                    }
                     const list = composer.suggestions.length;
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         if (event.modifiers & Qt.ShiftModifier)
@@ -267,6 +330,16 @@ ColumnLayout {
                     }
                 }
             }
+        }
+        IconButton {
+            id: attachButton
+            visible: composer.canAttach
+            anchors.left: parent.left
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            symbol: "clip"
+            text: qsTr("Share files")
+            onClicked: fileDialog.open()
         }
         IconButton {
             id: sendButton

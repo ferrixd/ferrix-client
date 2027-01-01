@@ -96,6 +96,7 @@ Dialog {
             name: dialog.profile["display-name"] || dialog.nick
             colorIndex: dialog.color
             accent: dialog.profile.color || ""
+            picture: dialog.profile.avatar || ""
         }
         ColumnLayout {
             spacing: 2

@@ -12,7 +12,7 @@ use ferrix_network::Distrust;
 use serde_json::{Value, json};
 
 use crate::rows::Row;
-use crate::{clock, markdown};
+use crate::{clock, files, markdown};
 
 /// Messages of the same person within this time belong together.
 const GROUP: i64 = 5 * 60_000;
@@ -185,6 +185,7 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "profile": around.profile,
         "work": around.work,
         "preview": preview,
+        "files": files::links(&message.text, message.voice.as_deref()),
     });
     Row::new(message.id.to_string(), &value)
 }
@@ -390,5 +391,6 @@ pub(super) fn network(network: &NetworkView) -> Value {
         "caps": network.caps,
         "away": network.away,
         "commands": network.commands,
+        "files": network.files,
     })
 }

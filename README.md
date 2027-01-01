@@ -41,7 +41,7 @@ Qt 6.4 or later. On Debian 13 or Ubuntu 24.04:
 sudo apt install build-essential perl libgl-dev qt6-base-dev qt6-declarative-dev qt6-l10n-tools \
   qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
-  qml6-module-qtquick-window fonts-noto-color-emoji
+  qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel fonts-noto-color-emoji
 ```
 
 ```sh

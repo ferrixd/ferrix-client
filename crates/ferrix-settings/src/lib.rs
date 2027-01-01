@@ -129,11 +129,14 @@ pub struct Privacy {
     pub typing_indicators: bool,
     /// Tell the server what you have read, for your other devices.
     pub sync_read_markers: bool,
+    /// Load pictures from other sites without asking. They then learn the
+    /// address of this device.
+    pub external_media: bool,
 }
 
 impl Default for Privacy {
     fn default() -> Self {
-        Self { typing_indicators: true, sync_read_markers: true }
+        Self { typing_indicators: true, sync_read_markers: true, external_media: false }
     }
 }
 

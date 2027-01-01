@@ -105,6 +105,17 @@ ApplicationWindow {
                 else
                     helpDialog.open();
                 break;
+            case "nothing-to-attach":
+                toast.show(qsTr("There is no file or picture to attach."));
+                break;
+            case "fetched":
+                if (event.want !== "save")
+                    break;
+                if (event.problem)
+                    toast.show(Ferrix.fileProblem(event.problem));
+                else
+                    toast.show(qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
+                break;
             case "mentioned":
                 if (window.active)
                     break;
@@ -164,6 +175,7 @@ ApplicationWindow {
             onSideRequested: side => window.toggleSide(side)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
+            onPictureRequested: (link, name) => pictureDialog.begin(link, name)
             onChannelRequested: channelDialog.begin("settings")
         }
         ColumnLayout {
@@ -229,6 +241,7 @@ ApplicationWindow {
     IgnoredDialog { id: ignoredDialog }
     ModerationDialog { id: moderationDialog }
     ProfileDialog { id: profileDialog }
+    PictureDialog { id: pictureDialog }
     PersonDialog {
         id: personDialog
         onModerationRequested: (what, nick, member) => moderationDialog.begin(what, nick, member)

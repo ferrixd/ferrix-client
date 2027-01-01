@@ -13,7 +13,7 @@ use ferrix_auth::Secret;
 use ferrix_core::vault::{self, Vault, VaultError};
 use ferrix_core::{
     BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Member, MessageKind, NetworkView, Phase,
-    Profile, Update, bots, input,
+    Profile, Purpose, Update, UploadView, bots, input,
 };
 use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
@@ -22,6 +22,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use crate::files;
 use crate::request::{Id, Request};
 use crate::rows::{Row, Step, steps};
 
@@ -48,6 +49,8 @@ pub(crate) enum Part {
     Settings,
     /// The commands of the bots in the open conversation.
     Bots,
+    /// The files that are on their way.
+    Uploads,
 }
 
 /// Where the interface is.
@@ -113,6 +116,7 @@ pub(crate) struct Presenter<S> {
     mapping: CaseMapping,
     offers: Vec<bots::Offer>,
     workflows: Vec<bots::Workflow>,
+    uploads: Vec<UploadView>,
     drawn: HashMap<i64, Drawn>,
     lists: HashMap<List, Vec<Row>>,
     parts: HashMap<Part, String>,
@@ -143,6 +147,7 @@ impl<S: Screen> Presenter<S> {
             mapping: CaseMapping::default(),
             offers: Vec::new(),
             workflows: Vec::new(),
+            uploads: Vec::new(),
             drawn: HashMap::new(),
             lists: HashMap::new(),
             parts: HashMap::new(),
@@ -300,6 +305,30 @@ impl<S: Screen> Presenter<S> {
                 if let Some(network) = self.open.as_ref().map(|open| open.network) {
                     self.send(Command::TellBot { network, workflow, action, step, text });
                 }
+            }
+            Request::Attach { id, file } => {
+                let source = match file {
+                    Some(file) => files::from_address(&file),
+                    None => files::from_clipboard(),
+                };
+                match source {
+                    Some(source) => {
+                        let purpose = Purpose::Message { buffer: id.0, voice: None };
+                        self.send(Command::Upload { source, purpose });
+                    }
+                    None => self.screen.event(json!({ "what": "nothing-to-attach" }).to_string()),
+                }
+            }
+            Request::Face { network, file } => {
+                if let Some(source) = files::from_address(&file) {
+                    self.send(Command::Upload { source, purpose: Purpose::Face { network } });
+                }
+            }
+            Request::RetryUpload { id } => self.send(Command::RetryUpload(id)),
+            Request::CancelUpload { id } => self.send(Command::CancelUpload(id)),
+            Request::Fetch { network, link, want } => {
+                let want = files::want(want);
+                self.send(Command::Fetch { network, link, want });
             }
             Request::Enroll { config, step } => self.send(Command::Enroll { config, step }),
             Request::Settings { settings } => self.change_settings(*settings),
@@ -470,6 +499,17 @@ impl<S: Screen> Presenter<S> {
                     self.screen.event(event.to_string());
                 }
             }
+            Update::Uploads(uploads) => {
+                self.uploads = uploads;
+                self.show_uploads();
+            }
+            Update::Fetched { link, want, result } => {
+                self.screen.event(files::fetched(&link, &want, &result).to_string());
+            }
+            Update::FaceReady { network, link } => {
+                let event = json!({ "what": "face-ready", "network": network, "link": link });
+                self.screen.event(event.to_string());
+            }
             Update::Enrolled { host, result } => {
                 self.screen.event(render::enrolled(&host, &result).to_string());
             }
@@ -606,6 +646,21 @@ impl<S: Screen> Presenter<S> {
             Ok(value) => self.show_part(Part::Bots, &value),
             Err(error) => tracing::error!("bots: {error}"),
         }
+    }
+
+    fn show_uploads(&mut self) {
+        let value = self.uploads.iter().filter_map(|upload| {
+            let (conversation, face) = match &upload.purpose {
+                Purpose::Message { buffer, .. } => (Id::text(buffer), false),
+                Purpose::Face { network } => (network.to_string(), true),
+            };
+            let mut value = serde_json::to_value(upload).ok()?;
+            value["conversation"] = json!(conversation);
+            value["face"] = json!(face);
+            Some(value)
+        });
+        let value = value.collect();
+        self.show_part(Part::Uploads, &value);
     }
 
     fn show_everywhere(&mut self) {

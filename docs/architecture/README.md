@@ -12,6 +12,7 @@
 | `ferrix-network` | Connections, TLS, and how long to wait before the next try |
 | `ferrix-storage` | The encrypted database and the search in it |
 | `ferrix-settings` | The settings of the person |
+| `ferrix-files` | Encryption, transfer and pictures of files that are shared |
 | `ferrix-core` | `Session`: what one connection means. `Engine`: runs all of them |
 | `ferrix-cli` | A client for the command line |
 | `ferrix-app` | The app |

@@ -19,8 +19,8 @@ use std::time::{Duration, Instant};
 use ferrix_auth::{Method, Secret};
 use ferrix_core::{
     Act, Answer, BufferId, BufferView, ChatMessage, Command, Delivery, Engine, Enroll, Enrolled, EventKind,
-    Member, MessageKind, ModeChange, NetworkConfig, NetworkView, Notice, Outcome, Phase, Problem, Profile,
-    Question, Update, bots, input,
+    Fetched, FileProblem, Member, MessageKind, ModeChange, NetworkConfig, NetworkView, Notice, Outcome,
+    Phase, Problem, Profile, Purpose, Question, Source, Update, UploadView, Want, bots, input,
 };
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, Store};
@@ -182,6 +182,9 @@ struct Client {
     offers: Vec<bots::Offer>,
     workflows: Vec<bots::Workflow>,
     enrolled: Vec<Enrolled>,
+    uploads: Vec<UploadView>,
+    fetched: Vec<Result<Fetched, FileProblem>>,
+    face: Option<String>,
 }
 
 impl Client {
@@ -206,6 +209,9 @@ impl Client {
             offers: vec![],
             workflows: vec![],
             enrolled: vec![],
+            uploads: vec![],
+            fetched: vec![],
+            face: None,
         }
     }
 
@@ -243,6 +249,15 @@ impl Client {
             panic!("no fingerprint")
         };
         self.engine.send(Command::AcceptCertificate { id: self.networks[0].id, fingerprint });
+    }
+
+    /// Ends the connection and makes a new one. In two steps, because a new one
+    /// can be there before anybody has seen that the old one is gone.
+    fn reconnect(&mut self) {
+        let id = self.networks[0].id;
+        self.engine.send(Command::Disconnect(id));
+        self.until("gone", |c| c.phase() == Phase::Offline);
+        self.engine.send(Command::Connect(id));
     }
 
     fn phase(&self) -> Phase {
@@ -327,6 +342,9 @@ impl Client {
             Update::Profiles { profiles, .. } => self.profiles = profiles,
             Update::Bots { offers, workflows, .. } => (self.offers, self.workflows) = (offers, workflows),
             Update::Enrolled { result, .. } => self.enrolled.push(result),
+            Update::Uploads(uploads) => self.uploads = uploads,
+            Update::Fetched { result, .. } => self.fetched.push(result),
+            Update::FaceReady { link, .. } => self.face = Some(link),
             Update::StorageFailed(error) => panic!("{error}"),
         }
     }
@@ -685,8 +703,7 @@ fn an_operator_runs_a_channel() {
     bob.write("#test", "/join #test schluessel");
     bob.until("joined", |c| c.buffer("#test").is_some_and(|b| b.joined));
     // After a break, the key is still known.
-    bob.engine.send(Command::Connect(bob.networks[0].id));
-    bob.until("gone", |c| c.phase() != Phase::Online);
+    bob.reconnect();
     bob.until("joined again", |c| c.buffer("#test").is_some_and(|b| b.joined));
 }
 
@@ -828,8 +845,7 @@ fn accounts_are_made_changed_and_deleted() {
     let answer = dora.ask(change("ganz-geheim-1"), done);
     assert!(matches!(&answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
     // The new one is used from now on.
-    dora.engine.send(Command::Connect(dora.networks[0].id));
-    dora.until("gone", |c| c.phase() != Phase::Online);
+    dora.reconnect();
     dora.until("logged in again", |c| c.phase() == Phase::Online);
     let answer = dora.ask(Question::EndLogins, done);
     assert!(matches!(&answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
@@ -878,4 +894,92 @@ fn what_happened_is_in_the_history() {
     later.until("the change", |c| {
         c.messages.iter().any(|m| m.kind == MessageKind::Event(EventKind::Topic) && m.text == "Neues Thema")
     });
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn files_are_shared_encrypted() {
+    let port = free_port();
+    let files = format!(
+        r#"
+        [web]
+        bind = "127.0.0.1:{port}"
+        public_url = "https://localhost:{port}"
+        [filehost]
+        enabled = true
+        max_bytes = 100000
+        [filehost.storage]
+        kind = "local"
+        path = "uploads"
+        "#
+    );
+    let server = Server::start(&files);
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    let mut bob = Client::online(&server, "bob", &["#test"]);
+    alice.open("#test");
+    bob.open("#test");
+    let purpose =
+        |voice: Option<&str>| Purpose::Message { buffer: alice.id("#test"), voice: voice.map(str::to_owned) };
+    let content: Vec<u8> = (0..50_000u32).map(|n| (n % 251) as u8).collect();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("Bericht über alles.pdf");
+    std::fs::write(&path, &content).unwrap();
+    let (message, voice) = (purpose(None), purpose(Some("1500.0gv")));
+
+    alice.engine.send(Command::Upload { source: Source::Path(path), purpose: message.clone() });
+    let is_file = |m: &Arc<ChatMessage>| m.text.contains("#fxe1.f.");
+    bob.until("the link", |c| c.messages.iter().any(is_file));
+    alice.until("no upload", |c| c.uploads.is_empty() && c.messages.iter().any(is_file));
+    let link = bob.messages.iter().find(|m| is_file(m)).unwrap().text.clone();
+    let downloads = tempfile::tempdir().unwrap();
+    let network = bob.networks[0].id;
+    let want = Want::Save(downloads.path().into());
+    bob.engine.send(Command::Fetch { network, link: link.clone(), want });
+    bob.until("the file", |c| !c.fetched.is_empty());
+    let Ok(Fetched::Saved(saved)) = bob.fetched.remove(0) else { panic!("{:?}", bob.fetched) };
+    assert_eq!(saved.file_name().unwrap(), "Bericht über alles.pdf");
+    assert_eq!(std::fs::read(saved).unwrap(), content);
+
+    // What the server has does not show what is in it, and a wrong key does
+    // not open it.
+    let stored = walk(&server.dir.path().join("uploads"));
+    assert!(!stored.is_empty());
+    for file in stored {
+        assert!(!std::fs::read(file).unwrap().windows(64).any(|part| content.starts_with(part)));
+    }
+    let (start, _) = link.rsplit_once('.').unwrap();
+    let link = format!("{start}.{}", "A".repeat(43));
+    bob.engine.send(Command::Fetch { network, link, want: Want::Content });
+    bob.until("a refusal", |c| !c.fetched.is_empty());
+    assert_eq!(bob.fetched.remove(0).unwrap_err().why, "damaged");
+
+    // A voice message keeps its waveform.
+    let data = Arc::new(b"OggS not really".to_vec());
+    let source = Source::Data { name: "voice.ogg".into(), mime: "audio/ogg".into(), data };
+    alice.engine.send(Command::Upload { source, purpose: voice });
+    bob.until("the voice", |c| c.messages.iter().any(|m| m.voice.as_deref() == Some("1500.0gv")));
+
+    // Too large for the server. It stays until it is discarded.
+    let data = Arc::new(vec![7; 200_000]);
+    let source = Source::Data { name: "x".into(), mime: String::new(), data };
+    alice.engine.send(Command::Upload { source, purpose: message });
+    alice.until("a problem", |c| c.uploads.iter().any(|u| u.problem.is_some()));
+    assert_eq!(alice.uploads[0].problem.as_ref().unwrap().why, "too-large");
+    alice.engine.send(Command::CancelUpload(alice.uploads[0].id));
+    alice.until("nothing", |c| c.uploads.is_empty());
+
+    // A face.
+    let data = ferrix_files::picture::from_pixels(300, 200, vec![200; 300 * 200 * 4]).unwrap();
+    let source = Source::Data { name: "me.png".into(), mime: "image/png".into(), data: Arc::new(data) };
+    alice.engine.send(Command::Upload { source, purpose: Purpose::Face { network: alice.networks[0].id } });
+    alice.until("the face", |c| c.face.is_some());
+    bob.engine.send(Command::Fetch { network, link: alice.face.clone().unwrap(), want: Want::Face(64) });
+    bob.until("the picture", |c| !c.fetched.is_empty());
+    let Ok(Fetched::Picture { picture, .. }) = &bob.fetched[0] else { panic!("{:?}", bob.fetched) };
+    assert_eq!((picture.width, picture.height), (64, 64));
+}
+
+fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
+    let entries = std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path());
+    entries.flat_map(|path| if path.is_dir() { walk(&path) } else { vec![path] }).collect()
 }
