@@ -71,7 +71,8 @@ jobs:
             libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev \
             qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
             qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
-            qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel
+            qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel \
+            qml6-module-qt-labs-platform
       - uses: Swatinem/rust-cache@v2
       - run: cargo xtask doctor
       - name: Formatting, lints, compatibility files
@@ -79,13 +80,90 @@ jobs:
       - name: Tests
         run: cargo xtask test --suite app
       - name: The interface loads
-        run: |
-          cargo build --locked -p ferrix-app
-          # It runs until it is stopped; anything else is a failure.
-          status=0
-          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
-            timeout 10 target/debug/ferrix-app --data "$RUNNER_TEMP/ferrix" || status=$?
-          test "$status" -eq 124
+        run: cargo xtask smoke
+
+  app-windows:
+    name: app · Windows
+    runs-on: windows-latest
+    env:
+      VPX_LIB_DIR: C:\vcpkg\installed\x64-windows-static-md\lib
+      VPX_INCLUDE_DIR: C:\vcpkg\installed\x64-windows-static-md\include
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.*
+          modules: qtmultimedia
+          cache: true
+      - uses: actions/cache@v6
+        id: vpx
+        with:
+          path: C:\vcpkg\installed\x64-windows-static-md
+          key: libvpx-windows-1
+      - name: Build libvpx
+        if: steps.vpx.outputs.cache-hit != 'true'
+        run: vcpkg install libvpx:x64-windows-static-md
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask doctor
+      - name: Lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo xtask test --suite app
+      - name: The interface loads
+        run: cargo xtask smoke
+
+  app-macos:
+    name: app · macOS
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: clippy
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.*
+          modules: qtmultimedia
+          cache: true
+      - run: brew install libvpx pkgconf
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask doctor
+      - name: Lints
+        run: cargo clippy --locked --workspace --all-targets -- -D warnings
+      - name: Tests
+        run: cargo xtask test --suite app
+      - name: The interface loads
+        run: cargo xtask smoke
+
+  # GitHub has no machines with FreeBSD: this is a virtual one on Linux.
+  app-freebsd:
+    name: app · FreeBSD
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            mkdir -p /usr/local/etc/pkg/repos
+            echo 'FreeBSD: { url: "pkg+https://pkg.FreeBSD.org/${ABI}/latest" }' > /usr/local/etc/pkg/repos/FreeBSD.conf
+            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx alsa-lib pulseaudio \
+              qt6-base qt6-declarative qt6-tools qt6-multimedia
+          run: |
+            set -e
+            export CARGO_PROFILE_DEV_DEBUG=0 CARGO_TERM_COLOR=always
+            git config --global --add safe.directory "*"
+            export LIBCLANG_PATH="$(ls -d /usr/local/llvm*/lib | tail -n 1)"
+            cargo xtask doctor
+            cargo xtask test --suite core
+            cargo xtask test --suite app
+            cargo xtask smoke
 
   ferrixd:
     name: against ferrixd 1.18.0

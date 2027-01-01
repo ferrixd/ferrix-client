@@ -2,7 +2,9 @@
 
 mod compat;
 mod doctor;
+mod smoke;
 
+use std::env::consts::EXE_SUFFIX;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 
@@ -16,6 +18,8 @@ Usage: cargo xtask <command>
   test [--suite <name>]  Runs tests: core (default), app, ferrixd or all.
                          ferrixd needs the server: FERRIXD_BIN names it;
                          otherwise it is built once
+  smoke [<program>]      Starts the app without a screen, to see whether its
+                         interface loads; <program> is one that is built
   translations           Takes new texts from the interface into the
                          translations
 ";
@@ -60,6 +64,9 @@ fn main() -> ExitCode {
                 ])
             })
             .and_then(|()| ferrixd()),
+        ["smoke"] => cargo(&["build", "--locked", "-p", "ferrix-app"])
+            .and_then(|()| smoke::run(&target().join("debug").join(format!("ferrix-app{EXE_SUFFIX}")))),
+        ["smoke", program] => smoke::run(Path::new(program)),
         ["translations"] => translations(),
         _ => {
             eprint!("{USAGE}");
@@ -78,6 +85,11 @@ fn main() -> ExitCode {
 /// The directory with the workspace.
 fn root() -> PathBuf {
     Path::new(env!("CARGO_MANIFEST_DIR")).join("../..")
+}
+
+/// Where cargo puts what it builds.
+fn target() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map_or_else(|| root().join("target"), |dir| root().join(dir))
 }
 
 fn run(command: &mut Command) -> Result<(), String> {
@@ -118,7 +130,7 @@ fn ferrixd() -> Result<(), String> {
 
 fn build_ferrixd() -> Result<PathBuf, String> {
     let dir = root().join("target").join(format!("ferrixd-{}", &FERRIXD_COMMIT[..12]));
-    let binary = dir.join("bin").join(format!("ferrixd{}", std::env::consts::EXE_SUFFIX));
+    let binary = dir.join("bin").join(format!("ferrixd{}", EXE_SUFFIX));
     if !binary.exists() {
         let dir = dir.to_string_lossy();
         let url = "https://github.com/ferrixd/ferrixd";

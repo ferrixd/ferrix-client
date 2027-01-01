@@ -23,6 +23,19 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
     output.status.success().then(|| text.lines().next().unwrap_or_default().trim().to_owned())
 }
 
+/// The compiler for C. On Windows, Rust finds the one of Visual Studio by
+/// itself, though it is in no PATH.
+fn compiler() -> Option<String> {
+    if !cfg!(windows) {
+        return output("cc", &["--version"]);
+    }
+    let programs = std::env::var("ProgramFiles(x86)").ok()?;
+    let finder = format!(r"{programs}\Microsoft Visual Studio\Installer\vswhere.exe");
+    let tools = "Microsoft.VisualStudio.Component.VC.Tools.x86.x64";
+    let args = ["-latest", "-products", "*", "-requires", tools, "-property", "installationPath"];
+    output(&finder, &args).filter(|path| !path.is_empty())
+}
+
 /// The qmake to use, chosen as cxx-qt does.
 pub(crate) fn qmake() -> Option<String> {
     let named = std::env::var("QMAKE").ok();
@@ -54,16 +67,12 @@ pub(crate) fn run() -> Result<(), String> {
     println!("For everything:");
     report("Rust", output("rustc", &["--version"]), "see https://rustup.rs");
     // For aws-lc and for the OpenSSL that SQLCipher uses.
-    let compiler = if cfg!(windows) { ("cl", vec![]) } else { ("cc", vec!["--version"]) };
-    let has_compiler = Command::new(compiler.0).args(&compiler.1).output().is_ok();
-    report(
-        "C compiler",
-        has_compiler.then(|| compiler.0.to_owned()),
-        "install the C and C++ compiler of your system",
-    );
+    report("C compiler", compiler(), "install the C and C++ compiler of your system");
     report("Perl", output("perl", &["-e", "print $^V"]), "needed to build OpenSSL for the database");
     if !cfg!(windows) {
-        report("make", output("make", &["--version"]), "needed to build OpenSSL for the database");
+        // OpenSSL does not understand the make of BSD.
+        let make = if cfg!(target_os = "freebsd") { "gmake" } else { "make" };
+        report(make, output(make, &["--version"]), "needed to build OpenSSL for the database");
     }
 
     println!("For the app:");
@@ -76,10 +85,11 @@ pub(crate) fn run() -> Result<(), String> {
     let hint =
         format!("Qt {}.{} or later; QMAKE names its qmake (on Debian: qt6-declarative-dev)", QT.0, QT.1);
     report("Qt", good, &hint);
-    if !cfg!(windows) {
-        let vpx = output("pkg-config", &["--modversion", "vpx"]);
-        report("libvpx", vpx, "for the pictures of calls (on Debian: libvpx-dev)");
-    }
+    // The build looks there first.
+    let named = std::env::var("VPX_LIB_DIR").ok();
+    let vpx = named.or_else(|| output("pkg-config", &["--modversion", "vpx"]));
+    let hint = "for the pictures of calls (on Debian: libvpx-dev); or VPX_LIB_DIR and VPX_INCLUDE_DIR";
+    report("libvpx", vpx, hint);
     if cfg!(target_os = "linux") {
         let udev = output("pkg-config", &["--modversion", "libudev"]);
         report("libudev", udev, "for security keys (on Debian: libudev-dev)");

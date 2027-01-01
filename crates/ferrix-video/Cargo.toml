@@ -16,10 +16,13 @@ pattern = []
 workspace = true
 
 [dependencies]
-nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
 thiserror.workspace = true
 tracing.workspace = true
 vpx-rs = "0.2"
-xcap = { version = "0.11", default-features = false }
 yuv = "0.8"
 zune-jpeg = "0.5"
+
+# Neither knows FreeBSD.
+[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
+xcap = { version = "0.11", default-features = false }
