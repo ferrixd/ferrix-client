@@ -4,11 +4,12 @@
 
 mod keys;
 mod model;
+mod outbox;
 mod search;
 
 pub use keys::Keys;
-pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction, Seal, Sealed};
-pub use search::{Hit, Query};
+pub use model::{Bookmark, ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction, Seal, Sealed};
+pub use search::{Has, Hit, Query, Searched};
 
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
@@ -52,6 +53,18 @@ pub struct SavedBuffer {
     pub draft: String,
     /// What lets one into the channel.
     pub channel_key: Option<String>,
+    pub place: Arrangement,
+}
+
+/// How the person arranged a conversation in the list.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Arrangement {
+    pub favorite: bool,
+    /// The folder it is in; empty for none.
+    pub folder: String,
+    pub archived: bool,
+    /// Until when it is silent, in milliseconds; [`i64::MAX`] is for good.
+    pub muted: i64,
 }
 
 /// Somebody the person does not want to hear from.
@@ -149,6 +162,32 @@ CREATE TABLE keys (
     value BLOB NOT NULL,
     PRIMARY KEY (network, account, key)
 ) WITHOUT ROWID;
+",
+    "
+ALTER TABLE buffers ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE buffers ADD COLUMN folder TEXT NOT NULL DEFAULT '';
+ALTER TABLE buffers ADD COLUMN archived INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE buffers ADD COLUMN muted INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE bookmarks (
+    message INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    remind INTEGER
+);
+CREATE INDEX bookmarks_remind ON bookmarks(remind) WHERE remind IS NOT NULL;
+CREATE TABLE outbox (
+    id INTEGER PRIMARY KEY,
+    network INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    buffer TEXT NOT NULL,
+    time INTEGER NOT NULL,
+    nick TEXT NOT NULL,
+    kind INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    reply_to TEXT,
+    voice TEXT,
+    state INTEGER NOT NULL,
+    reason TEXT NOT NULL,
+    code TEXT NOT NULL
+);
+CREATE INDEX outbox_buffer ON outbox(network, buffer);
 ",
 ];
 
@@ -257,7 +296,12 @@ impl Store {
     /// SQLite fails; so for all methods below.
     pub fn next_id(&self) -> Result<i64> {
         let db = self.db();
-        let next = db.query_row("SELECT coalesce(max(id), 0) + 1 FROM messages", [], |row| row.get(0))?;
+        let next = db.query_row(
+            "SELECT 1 + max((SELECT coalesce(max(id), 0) FROM messages),
+                            (SELECT coalesce(max(id), 0) FROM outbox))",
+            [],
+            |row| row.get(0),
+        )?;
         Ok(next)
     }
 
@@ -312,7 +356,8 @@ impl Store {
     pub fn buffers(&self, network: i64) -> Result<Vec<(String, SavedBuffer)>> {
         let db = self.db();
         let mut statement = db.prepare(
-            "SELECT key, name, read, draft, channel_key FROM buffers WHERE network = ?1 ORDER BY key",
+            "SELECT key, name, read, draft, channel_key, favorite, folder, archived, muted FROM buffers
+             WHERE network = ?1 ORDER BY key",
         )?;
         let rows = statement.query_map([network], |row| {
             let buffer = SavedBuffer {
@@ -320,6 +365,12 @@ impl Store {
                 read: row.get(2)?,
                 draft: row.get(3)?,
                 channel_key: row.get(4)?,
+                place: Arrangement {
+                    favorite: row.get(5)?,
+                    folder: row.get(6)?,
+                    archived: row.get(7)?,
+                    muted: row.get(8)?,
+                },
             };
             Ok((row.get(0)?, buffer))
         })?;
@@ -349,7 +400,7 @@ impl Store {
         let mut db = self.db();
         let tx = db.transaction()?;
         if from != to {
-            for table in ["messages", "reactions"] {
+            for table in ["messages", "reactions", "outbox"] {
                 tx.execute(
                     &format!("UPDATE OR IGNORE {table} SET buffer = ?3 WHERE network = ?1 AND buffer = ?2"),
                     params![network, from, to],
@@ -361,8 +412,10 @@ impl Store {
                 )?;
             }
             tx.execute(
-                "INSERT INTO buffers SELECT network, ?3, ?4, read, draft, channel_key FROM buffers
-                 WHERE network = ?1 AND key = ?2
+                "INSERT INTO buffers
+                   (network, key, name, read, draft, channel_key, favorite, folder, archived, muted)
+                 SELECT network, ?3, ?4, read, draft, channel_key, favorite, folder, archived, muted
+                 FROM buffers WHERE network = ?1 AND key = ?2
                  ON CONFLICT DO UPDATE SET read = max(read, excluded.read)",
                 params![network, from, to, name],
             )?;
@@ -400,6 +453,72 @@ impl Store {
             "UPDATE buffers SET channel_key = ?3 WHERE network = ?1 AND key = ?2",
             params![network, key, channel_key],
         )?;
+        Ok(())
+    }
+
+    /// Remembers how the person arranged a conversation.
+    pub fn arrange(&self, network: i64, key: &str, place: &Arrangement) -> Result<()> {
+        self.db().execute(
+            "UPDATE buffers SET favorite = ?3, folder = ?4, archived = ?5, muted = ?6
+             WHERE network = ?1 AND key = ?2",
+            params![network, key, place.favorite, place.folder, place.archived, place.muted],
+        )?;
+        Ok(())
+    }
+
+    // --- bookmarks ---
+
+    /// Keeps a message, and reminds of it at a time if there is one. Says
+    /// whether there is such a message.
+    pub fn bookmark(&self, message: i64, remind: Option<i64>) -> Result<bool> {
+        let changed = self.db().execute(
+            "INSERT INTO bookmarks (message, remind) SELECT id, ?2 FROM messages WHERE id = ?1
+             ON CONFLICT DO UPDATE SET remind = excluded.remind",
+            params![message, remind],
+        )?;
+        Ok(changed > 0)
+    }
+
+    /// Does not keep a message any longer than others.
+    pub fn remove_bookmark(&self, message: i64) -> Result<()> {
+        self.db().execute("DELETE FROM bookmarks WHERE message = ?1", [message])?;
+        Ok(())
+    }
+
+    /// When the next reminder is due.
+    pub fn next_reminder(&self) -> Result<Option<i64>> {
+        Ok(self.db().query_row("SELECT min(remind) FROM bookmarks", [], |row| row.get(0))?)
+    }
+
+    /// The messages whose time has come, the earliest first. They stay
+    /// bookmarks, but there is no reminder for them any more.
+    pub fn due_reminders(&mut self, now: i64) -> Result<Vec<Hit>> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        let hits = search::due(&tx, now)?;
+        tx.execute("UPDATE bookmarks SET remind = NULL WHERE remind <= ?1", [now])?;
+        tx.commit()?;
+        Ok(hits)
+    }
+
+    // --- what the server does not have yet ---
+
+    /// Own messages of a conversation that the server never confirmed.
+    pub fn outbox(&self, network: i64, buffer: &str) -> Result<Vec<ChatMessage>> {
+        outbox::load(&self.db(), network, buffer)
+    }
+
+    /// Replaces them.
+    pub fn set_outbox<'a>(
+        &mut self,
+        network: i64,
+        buffer: &str,
+        messages: impl IntoIterator<Item = &'a ChatMessage>,
+    ) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        outbox::replace(&tx, network, buffer, messages)?;
+        tx.commit()?;
         Ok(())
     }
 
@@ -546,14 +665,24 @@ impl Store {
         Ok(statement.query_row((network, buffer, msgid), |row| row.get(0)).optional()?)
     }
 
-    /// Deletes messages older than a time and returns how many.
+    /// Deletes messages older than a time and returns how many. Bookmarks stay.
     pub fn prune(&self, before: i64) -> Result<usize> {
-        Ok(self.db().execute("DELETE FROM messages WHERE time < ?1", [before])?)
+        Ok(self.db().execute(
+            "DELETE FROM messages WHERE time < ?1 AND id NOT IN (SELECT message FROM bookmarks)",
+            [before],
+        )?)
     }
 
-    /// Searches the saved messages, newest first.
-    pub fn search(&self, query: &Query, limit: usize) -> Result<Vec<Hit>> {
-        search::run(&self.db(), query, limit)
+    /// Searches the saved messages in these networks, newest first. `fits`
+    /// has the last word on each message.
+    pub fn search(
+        &self,
+        query: &Query,
+        networks: &[Searched],
+        fits: impl Fn(&ChatMessage) -> bool,
+        limit: usize,
+    ) -> Result<Vec<Hit>> {
+        search::run(&self.db(), query, networks, fits, limit)
     }
 
     // --- strict transport security ---

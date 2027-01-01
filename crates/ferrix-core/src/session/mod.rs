@@ -24,7 +24,9 @@ use std::sync::atomic::{AtomicI64, Ordering};
 
 use ferrix_auth::{Credentials, Exchange, Secret};
 use ferrix_irc::{CapSet, Isupport, Message, format, time};
-use ferrix_storage::{ChatMessage, Delivery, EventKind, Ignored, MessageKind, SavedBuffer};
+use ferrix_storage::{
+    Arrangement, Bookmark, ChatMessage, Delivery, EventKind, Ignored, MessageKind, SavedBuffer,
+};
 
 use crate::answer::Answer;
 use crate::batch::Batches;
@@ -117,6 +119,15 @@ pub enum StoreOp {
     Ignored {
         people: Vec<Ignored>,
     },
+    Arrange {
+        key: String,
+        place: Arrangement,
+    },
+    /// All own messages of a conversation that the server never confirmed.
+    Outbox {
+        key: String,
+        messages: Vec<Arc<ChatMessage>>,
+    },
     /// An encrypted message can be read now.
     Unseal {
         key: String,
@@ -127,6 +138,18 @@ pub enum StoreOp {
         account: String,
         value: Vec<u8>,
     },
+}
+
+/// What to change in the arrangement of a conversation. The rest stays.
+#[derive(Debug, Clone, Default, PartialEq, Eq, serde::Deserialize)]
+#[serde(default)]
+pub struct Arrange {
+    pub favorite: Option<bool>,
+    /// Empty for no folder.
+    pub folder: Option<String>,
+    pub archived: Option<bool>,
+    /// For how many minutes it is silent: 0 for not at all, less for good.
+    pub mute: Option<i64>,
 }
 
 /// A short text for the person, outside of any conversation.
@@ -322,6 +345,8 @@ pub struct Session {
     pub account: Option<String>,
     pub network_name: Option<String>,
     buffers: BTreeMap<String, Buffer>,
+    /// What the database knows of the messages that were not confirmed.
+    unsent: HashMap<String, Vec<(i64, Delivery)>>,
     /// The conversation on the screen.
     open: Option<String>,
     /// A channel to show as soon as the server lets the person in.
@@ -365,6 +390,7 @@ impl Session {
             account: None,
             network_name: None,
             buffers,
+            unsent: HashMap::new(),
             open: None,
             show_joined: None,
             typing: HashMap::new(),
@@ -388,13 +414,23 @@ impl Session {
         session
     }
 
-    /// Brings back a conversation with its newest messages.
-    pub fn restore(&mut self, key: &str, saved: SavedBuffer, messages: Vec<ChatMessage>) {
+    /// Brings back a conversation with its newest messages, and those that
+    /// were never confirmed.
+    pub fn restore(
+        &mut self,
+        key: &str,
+        saved: SavedBuffer,
+        messages: Vec<ChatMessage>,
+        unsent: Vec<ChatMessage>,
+    ) {
         let mut buffer = Buffer::new(&saved.name, self.kind_of(&saved.name), saved.read);
         buffer.draft = saved.draft;
         buffer.channel_key = saved.channel_key;
         buffer.store_exhausted = messages.len() < IDLE_WINDOW;
+        buffer.place = saved.place;
         buffer.messages = messages.into_iter().map(Arc::new).collect();
+        self.unsent.insert(key.to_owned(), unsent.iter().map(|m| (m.id, m.delivery.clone())).collect());
+        unsent.into_iter().for_each(|message| buffer.insert(message));
         self.buffers.insert(key.to_owned(), buffer);
         self.recount(key);
     }
@@ -418,9 +454,52 @@ impl Session {
 
     /// Everything that has changed since the last call.
     pub fn take_changes(&mut self) -> Changes {
+        self.filter_notices();
+        self.note_unsent();
         let mut changes = std::mem::take(&mut self.changes);
         self.drain_calls(&mut changes);
         changes
+    }
+
+    /// A conversation that is silent does not call for anybody. One in the
+    /// archive comes back when it does.
+    fn filter_notices(&mut self) {
+        let now = time::now();
+        let mut back = Vec::new();
+        let buffers = &self.buffers;
+        self.changes.notices.retain(|notice| {
+            let Notice::Mentioned { key, .. } = notice else { return true };
+            let Some(buffer) = buffers.get(key) else { return true };
+            let muted = buffer.is_muted(now);
+            if buffer.place.archived && !muted {
+                back.push(key.clone());
+            }
+            !muted
+        });
+        for key in back {
+            self.arrange(&key, Arrange { archived: Some(false), ..Arrange::default() });
+        }
+    }
+
+    /// Keeps what was not confirmed for the next start.
+    fn note_unsent(&mut self) {
+        for op in &self.changes.store {
+            if let StoreOp::Rename { from, to, .. } = op
+                && let Some(moved) = self.unsent.remove(from)
+            {
+                self.unsent.entry(to.clone()).or_default().extend(moved);
+            }
+        }
+        self.unsent.retain(|key, _| self.buffers.contains_key(key));
+        for key in &self.changes.messages {
+            let Some(buffer) = self.buffers.get(key) else { continue };
+            let now: Vec<_> = buffer.unsent().map(|m| (m.id, m.delivery.clone())).collect();
+            if self.unsent.get(key).map_or(&[][..], Vec::as_slice) != now {
+                let messages = buffer.unsent().cloned().collect();
+                self.changes.store.push(StoreOp::Outbox { key: key.clone(), messages });
+                self.unsent.insert(key.clone(), now);
+            }
+        }
     }
 
     /// The lines to send.
@@ -485,6 +564,12 @@ impl Session {
             if nicks.len() < before {
                 self.changes.typing.insert(key.clone());
             }
+        }
+        let over = |b: &Buffer| b.place.muted != 0 && !b.is_muted(now);
+        let over: Vec<String> =
+            self.buffers.iter().filter(|(_, b)| over(b)).map(|(k, _)| k.clone()).collect();
+        for key in over {
+            self.arrange(&key, Arrange { mute: Some(0), ..Arrange::default() });
         }
         self.sync_due(now);
         self.bots_tick(now);
@@ -678,10 +763,43 @@ impl Session {
         }
     }
 
+    /// Puts a conversation where the person wants it.
+    pub fn arrange(&mut self, key: &str, arrange: Arrange) {
+        let Some(buffer) = self.buffers.get_mut(key).filter(|b| b.kind != BufferKind::Server) else { return };
+        let old = buffer.place.clone();
+        let place = &mut buffer.place;
+        place.favorite = arrange.favorite.unwrap_or(place.favorite);
+        place.archived = arrange.archived.unwrap_or(place.archived);
+        if let Some(folder) = arrange.folder {
+            folder.trim().clone_into(&mut place.folder);
+        }
+        place.muted = match arrange.mute {
+            None => place.muted,
+            Some(0) => 0,
+            Some(minutes) if minutes < 0 => i64::MAX,
+            Some(minutes) => time::now().saturating_add(minutes.saturating_mul(60_000)),
+        };
+        if *place != old {
+            self.changes.buffers = true;
+            let op = StoreOp::Arrange { key: key.to_owned(), place: place.clone() };
+            self.changes.store.push(op);
+        }
+    }
+
+    /// Shows that a message is a bookmark, or none any more.
+    pub fn set_bookmark(&mut self, key: &str, id: i64, bookmark: Option<Bookmark>) {
+        if let Some(message) =
+            self.buffers.get_mut(key).and_then(|b| b.messages.iter_mut().find(|m| m.id == id))
+        {
+            Arc::make_mut(message).bookmark = bookmark;
+            self.changes.messages.insert(key.to_owned());
+        }
+    }
+
     /// Where the older messages in the database start.
     #[must_use]
     pub fn oldest(&self, key: &str) -> Option<(i64, i64)> {
-        self.buffers.get(key)?.messages.first().map(|m| (m.time, m.id))
+        self.buffers.get(key)?.oldest().map(|m| (m.time, m.id))
     }
 
     /// Adds older messages from the database, and asks the server when there
@@ -693,7 +811,7 @@ impl Session {
             self.request_older(key);
             return;
         }
-        buffer.messages.splice(0..0, messages.into_iter().map(Arc::new));
+        buffer.prepend(messages);
         self.changes.messages.insert(key.to_owned());
         self.reopen(key);
     }

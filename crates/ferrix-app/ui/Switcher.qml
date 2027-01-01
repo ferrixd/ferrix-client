@@ -34,8 +34,8 @@ Popup {
             all = actions.map(a => ({ name: a.name, detail: a.keys, search: a.name.toLowerCase(), run: a.run, unread: 0, mentions: 0 }));
         } else {
             // Unread ones first, those with one's own name before all others.
-            all = Ferrix.everywhere().filter(c => c.kind !== "server").sort((a, b) => b.mentions - a.mentions || (b.unread > 0) - (a.unread > 0)).map(c => ({
-                name: c.name, detail: c.network, search: (c.name + " " + c.network).toLowerCase(), unread: c.unread, mentions: c.mentions, run: () => Ferrix.open(c.id)
+            all = Ferrix.everywhere().filter(c => c.kind !== "server").map(c => c.muted ? Object.assign(c, { mentions: 0, unread: 0 }) : c).sort((a, b) => b.mentions - a.mentions || (b.unread > 0) - (a.unread > 0) || b.favorite - a.favorite || a.archived - b.archived).map(c => ({
+                name: c.name, detail: c.network, search: (c.name + " " + c.network + " " + c.folder).toLowerCase(), unread: c.unread, mentions: c.mentions, run: () => Ferrix.open(c.id)
             }));
         }
         input.clear();

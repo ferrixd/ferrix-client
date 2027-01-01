@@ -218,6 +218,9 @@ impl Session {
         let direct = self.buffers.values().filter(|buffer| buffer.kind == BufferKind::Direct);
         let direct: Vec<String> = direct.map(|buffer| buffer.name.clone()).collect();
         self.monitor('+', &direct);
+        for name in &direct {
+            self.send_queued(&self.fold(name));
+        }
         self.start_profiles();
         self.sync_silence();
         if let Some(away) = self.away.clone().filter(|_| !self.link.caps.has("draft/pre-away")) {

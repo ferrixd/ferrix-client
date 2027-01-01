@@ -16,6 +16,10 @@ use crate::input::Input;
 /// user name and host in use, and the signs between them.
 const SOURCE_ROOM: usize = 1 + 1 + 12 + 1 + 63 + 1;
 
+/// What waited longer than this, in milliseconds, is not sent by itself any
+/// more: it may not fit any longer.
+const STALE: i64 = 24 * 60 * 60_000;
+
 /// How often others are told that somebody goes on writing.
 const TYPING_EVERY: i64 = 3_000;
 
@@ -24,7 +28,12 @@ impl Session {
     /// whether it was taken; if not, the text should stay there.
     pub fn input(&mut self, key: &str, input: Input, reply_to: Option<&str>) -> bool {
         if self.phase != Phase::Online {
-            return false;
+            let (text, kind) = match input {
+                Input::Say(text) => (text, MessageKind::Text),
+                Input::Action(text) => (text, MessageKind::Action),
+                _ => return false,
+            };
+            return self.queue(key, &text, kind, reply_to, None);
         }
         let Some(buffer) = self.buffers.get(key) else { return false };
         let (kind, name, joined) = (buffer.kind, buffer.name.clone(), buffer.joined);
@@ -128,6 +137,56 @@ impl Session {
         MAX_BODY.saturating_sub(taken).max(64)
     }
 
+    /// Keeps a message until there is a connection.
+    pub(super) fn queue(
+        &mut self,
+        key: &str,
+        text: &str,
+        kind: MessageKind,
+        reply_to: Option<&str>,
+        voice: Option<String>,
+    ) -> bool {
+        let text = text.trim_end();
+        if text.is_empty() || self.buffers.get(key).is_none_or(|b| b.kind == BufferKind::Server) {
+            return false;
+        }
+        let message = ChatMessage {
+            id: self.next_id(),
+            time: time::now(),
+            nick: self.nick.clone(),
+            kind,
+            text: text.to_owned(),
+            reply_to: reply_to.map(str::to_owned),
+            voice,
+            own: true,
+            delivery: Delivery::Queued,
+            ..ChatMessage::default()
+        };
+        if let Some(buffer) = self.buffers.get_mut(key) {
+            buffer.insert(message);
+        }
+        self.changes.messages.insert(key.to_owned());
+        true
+    }
+
+    /// Sends what waited for a connection.
+    pub(super) fn send_queued(&mut self, key: &str) {
+        let Some(buffer) = self.buffers.get(key) else { return };
+        let waiting: Vec<(i64, i64)> = buffer
+            .messages
+            .iter()
+            .filter(|m| m.delivery == Delivery::Queued)
+            .map(|m| (m.id, m.time))
+            .collect();
+        for (id, time) in waiting {
+            if time::now() - time > STALE {
+                self.set_delivery(key, id, Delivery::Unsealed { code: "late", who: String::new() });
+            } else {
+                self.retry(key, id);
+            }
+        }
+    }
+
     fn say(&mut self, key: &str, text: &str, kind: MessageKind, reply_to: Option<&str>) {
         let text = text.replace("\r\n", "\n").replace(['\r', '\0'], "");
         let text = text.trim_end();
@@ -179,8 +238,7 @@ impl Session {
             let text = link.to_owned();
             self.deliver(key, What::Say { text, kind: MessageKind::Text, reply: None, voice, file: true });
         } else {
-            let id = self.show_own(key, link, MessageKind::Text, None, voice, false);
-            self.set_delivery(key, id, Delivery::Unsealed { code: "offline", who: String::new() });
+            self.queue(key, link, MessageKind::Text, None, voice);
         }
     }
 
@@ -291,9 +349,18 @@ impl Session {
     }
 
     /// Sends a message again that was not confirmed. Only on request: it may
-    /// have arrived.
+    /// have arrived. Without a connection, it waits for one.
     pub fn retry(&mut self, key: &str, id: i64) {
         if self.phase != Phase::Online {
+            if let Some(message) = self.discard(key, id) {
+                self.queue(
+                    key,
+                    &message.text,
+                    message.kind,
+                    message.reply_to.as_deref(),
+                    message.voice.clone(),
+                );
+            }
             return;
         }
         if let Some(message) = self.discard(key, id) {

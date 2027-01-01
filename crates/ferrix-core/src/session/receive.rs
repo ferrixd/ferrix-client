@@ -369,8 +369,10 @@ impl Session {
         // A new conversation: everything before this message counts as read.
         let key = self.ensure(name, at - 1);
         if chat.own && chat.sealed.is_none() {
-            let waiting =
-                self.buffers.get(&key).and_then(|b| b.unconfirmed(&chat.text).map(|i| b.messages[i].id));
+            let waiting = self
+                .buffers
+                .get(&key)
+                .and_then(|b| b.unconfirmed(&chat.text, &[Delivery::Sending]).map(|i| b.messages[i].id));
             if let Some(id) = waiting {
                 self.confirm(&key, id, chat);
                 return;
@@ -633,7 +635,7 @@ impl Session {
             // same text from long ago is another message.
             if message.own
                 && message.sealed.is_none()
-                && let Some(at) = buffer.unconfirmed(&message.text)
+                && let Some(at) = buffer.unconfirmed(&message.text, &[Delivery::Sending, Delivery::Unknown])
                 && message.time >= buffer.messages[at].time - 120_000
             {
                 let id = buffer.messages[at].id;
@@ -647,8 +649,7 @@ impl Session {
             }
             // What is older than the window belongs to the database only, if
             // that has more messages in between.
-            let fits =
-                buffer.store_exhausted || buffer.messages.first().is_none_or(|m| message.time >= m.time);
+            let fits = buffer.store_exhausted || buffer.oldest().is_none_or(|m| message.time >= m.time);
             if fits {
                 if older {
                     next = buffer.insert_older(message, next) + 1;
@@ -706,6 +707,7 @@ impl Session {
                 self.changes.show = self.show_joined.take();
             }
             self.start_catch_up(&key);
+            self.send_queued(&key);
             return;
         }
         let key = self.fold(name);

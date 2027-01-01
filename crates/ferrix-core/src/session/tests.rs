@@ -91,7 +91,7 @@ fn say(session: &mut Session, text: &str) {
 fn a_guest_gets_online_and_joins_again() {
     let mut session = session(None);
     let saved = SavedBuffer { name: "#Old".into(), ..SavedBuffer::default() };
-    session.restore("#old", saved, Vec::new());
+    session.restore("#old", saved, Vec::new(), Vec::new());
     session.connected(true);
     assert_eq!(sent(&mut session)[..2], ["CAP LS 302", "NICK me"]);
     receive(&mut session, &[":s CAP * LS * :batch", ":s CAP * LS :server-time sasl"]);
@@ -196,7 +196,11 @@ fn an_echo_confirms_the_message() {
     assert_eq!(sent(&mut session), ["@label=f1 PRIVMSG #c hello"]);
     say(&mut session, "second");
     assert_eq!(session.buffer("#c").unwrap().messages.last().unwrap().delivery, Delivery::Sending);
-    assert!(session.take_changes().store.is_empty(), "nothing is saved before the server has it");
+    let saved = session.take_changes().store;
+    assert!(
+        saved.iter().all(|op| matches!(op, StoreOp::Outbox { messages, .. } if messages.len() == 2)),
+        "it is not among the messages before the server has it"
+    );
     receive(
         &mut session,
         &[
@@ -896,4 +900,136 @@ fn a_server_without_encryption_changes_nothing() {
     assert!(sent(&mut session).iter().any(|l| l.ends_with("PRIVMSG #c open")));
     assert!(session.take_changes().secrets.is_empty());
     assert_eq!(session.secrecy("#c"), Secrecy::default());
+}
+
+/// What is saved of the messages that were not confirmed.
+fn unsent(session: &mut Session) -> Vec<(String, Vec<(String, Delivery)>)> {
+    let ops = session.take_changes().store.into_iter();
+    ops.filter_map(|op| match op {
+        StoreOp::Outbox { key, messages } => {
+            Some((key, messages.iter().map(|m| (m.text.clone(), m.delivery.clone())).collect()))
+        }
+        _ => None,
+    })
+    .collect()
+}
+
+#[test]
+fn what_is_written_offline_is_sent_later() {
+    let mut session = online();
+    session.disconnected(Phase::Waiting);
+    say(&mut session, "one");
+    say(&mut session, "/me two");
+    assert!(!session.input("#c", input::parse("/topic x").unwrap(), None), "commands do not wait");
+    assert!(!session.input("", input::parse("x").unwrap(), None));
+    assert!(sent(&mut session).is_empty());
+    let queued = |text: &str| (text.to_owned(), Delivery::Queued);
+    assert_eq!(unsent(&mut session), [("#c".to_owned(), vec![queued("one"), queued("two")])]);
+
+    register(&mut session);
+    let before = sent(&mut session);
+    assert!(!before.iter().any(|l| l.contains("one")), "not before the channel is joined: {before:?}");
+    receive(&mut session, &[":me!u@h JOIN #c * :me"]);
+    receive(&mut session, &[":s 324 me #c +nt", ":s 353 me = #c :me!u@h", ":s 366 me #c :End"]);
+    let lines: Vec<_> = sent(&mut session).into_iter().filter(|l| l.contains("PRIVMSG")).collect();
+    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert!(lines[0].ends_with("PRIVMSG #c one") && lines[1].contains("ACTION two"));
+    for line in &lines {
+        let (label, rest) = line.strip_prefix('@').unwrap().split_once(' ').unwrap();
+        receive(&mut session, &[&format!("@{label};msgid={label} :me!u@h {rest}")]);
+    }
+    assert_eq!(unsent(&mut session).last().unwrap().1, [], "nothing waits any more");
+}
+
+#[test]
+fn what_waited_too_long_is_not_sent_by_itself() {
+    let mut session = session(None);
+    let own = |id, time, delivery| ChatMessage {
+        id,
+        time,
+        text: format!("t{id}"),
+        own: true,
+        delivery,
+        ..ChatMessage::default()
+    };
+    let now = time::now();
+    let saved = SavedBuffer { name: "bob".into(), ..SavedBuffer::default() };
+    let waiting = vec![
+        own(1, now - 2 * 86_400_000, Delivery::Queued),
+        own(2, now - 1000, Delivery::Queued),
+        own(3, now - 1000, Delivery::Unknown),
+    ];
+    session.restore("bob", saved, Vec::new(), waiting);
+    register(&mut session);
+    let lines: Vec<_> = sent(&mut session).into_iter().filter(|l| l.contains("PRIVMSG")).collect();
+    assert!(matches!(&lines[..], [line] if line.ends_with("PRIVMSG bob t2")), "{lines:?}");
+    let state = |id| {
+        let messages = &session.buffer("bob").unwrap().messages;
+        messages.iter().find(|m| m.id == id).unwrap().delivery.clone()
+    };
+    assert!(matches!(state(1), Delivery::Unsealed { code: "late", .. }));
+    assert_eq!(state(3), Delivery::Unknown);
+}
+
+#[test]
+fn what_waits_here_does_not_hide_what_was_missed() {
+    let mut session = online();
+    receive(&mut session, &["@msgid=1;time=2030-01-01T00:00:00.000Z :anna!a@h PRIVMSG #c :before"]);
+    session.disconnected(Phase::Waiting);
+    say(&mut session, "waits");
+    session.mark_read("#c");
+    register(&mut session);
+    receive(
+        &mut session,
+        &[
+            ":me!u@h JOIN #c * :me",
+            "BATCH +h chathistory #c",
+            "@batch=h;msgid=2;time=2030-01-01T00:00:01.000Z :anna!a@h PRIVMSG #c :missed",
+            "BATCH -h",
+        ],
+    );
+    assert_eq!(session.buffer("#c").unwrap().unread, 1);
+}
+
+#[test]
+fn older_messages_go_before_all_but_what_was_never_sent() {
+    let message = |id: i64, delivery| ChatMessage {
+        id,
+        time: id * 10,
+        own: true,
+        msgid: Some(id.to_string()),
+        delivery,
+        ..ChatMessage::default()
+    };
+    let mut session = session(None);
+    let saved = SavedBuffer { name: "#c".into(), ..SavedBuffer::default() };
+    let known = vec![message(5, Delivery::Confirmed), message(6, Delivery::Confirmed)];
+    session.restore("#c", saved, known, vec![message(3, Delivery::Unknown)]);
+    assert_eq!(session.oldest("#c"), Some((50, 5)), "the lost one says nothing about the database");
+    session.add_older("#c", vec![message(2, Delivery::Confirmed), message(4, Delivery::Confirmed)]);
+    let ids: Vec<i64> = session.buffer("#c").unwrap().messages.iter().map(|m| m.id).collect();
+    assert_eq!(ids, [2, 3, 4, 5, 6]);
+}
+
+#[test]
+fn silence_and_the_archive() {
+    let mut session = online();
+    let place = |session: &Session| session.buffer("#c").unwrap().place.clone();
+    let mentions = |session: &mut Session| session.take_changes().notices.len();
+    session
+        .arrange("#c", Arrange { folder: Some(" Work ".into()), archived: Some(true), ..Default::default() });
+    session.arrange("#c", Arrange { mute: Some(60), ..Default::default() });
+    let saved = session.take_changes().store;
+    assert!(matches!(saved.last(), Some(StoreOp::Arrange { place, .. }) if place.folder == "Work"));
+    receive(&mut session, &["@msgid=1 :anna!a@h PRIVMSG #c :hi me"]);
+    assert_eq!(mentions(&mut session), 0);
+    assert!(place(&session).archived, "what is silent stays where it is");
+    // After an hour.
+    session.tick(time::now() + 61 * 60_000);
+    assert_eq!(place(&session).muted, 0);
+    receive(&mut session, &["@msgid=2 :anna!a@h PRIVMSG #c :hi me"]);
+    assert_eq!(mentions(&mut session), 1);
+    assert!(!place(&session).archived);
+    session.arrange("", Arrange { favorite: Some(true), ..Default::default() });
+    assert!(!session.buffer("").unwrap().place.favorite);
 }

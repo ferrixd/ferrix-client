@@ -135,6 +135,7 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
     let (state, reason) = match &message.delivery {
         Delivery::Confirmed => ("confirmed", ""),
         Delivery::Sending => ("sending", ""),
+        Delivery::Queued => ("queued", ""),
         Delivery::Sent => ("sent", ""),
         Delivery::Unknown => ("unknown", ""),
         Delivery::Failed(reason) => ("failed", reason.as_str()),
@@ -205,6 +206,10 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "profile": around.profile,
         "work": around.work,
         "preview": preview,
+        "bookmark": message.bookmark.map(|bookmark| json!({ "remind": bookmark.remind })),
+        "canBookmark": !message.aside
+            && message.delivery.is_done()
+            && !matches!(message.kind, MessageKind::Event(_)),
         "files": files::links(&message.text, message.voice.as_deref()),
     });
     Row::new(message.id.to_string(), &value)
@@ -235,8 +240,8 @@ pub(super) fn members(members: &[Member], profile: impl Fn(&str) -> Option<Arc<P
     rows.collect()
 }
 
-pub(super) fn hit(hit: &Hit, name: &str) -> Row {
-    let value = json!({
+pub(super) fn hit(hit: &Hit, name: &str, network: &str) -> Value {
+    json!({
         "id": hit.message.id,
         "conversation": format!("{}/{}", hit.network, hit.buffer),
         "name": name,
@@ -244,8 +249,9 @@ pub(super) fn hit(hit: &Hit, name: &str) -> Row {
         "color": name_color(hit.message.account.as_deref().unwrap_or(&hit.message.nick)),
         "time": hit.message.time,
         "text": preview(&hit.message.text),
-    });
-    Row::new(hit.message.id.to_string(), &value)
+        "network": network,
+        "bookmark": hit.message.bookmark.map(|bookmark| json!({ "remind": bookmark.remind })),
+    })
 }
 
 pub(super) const fn kind(kind: BufferKind) -> &'static str {
@@ -268,6 +274,12 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
         "away": buffer.away,
         "color": name_color(&buffer.name),
         "secret": buffer.secrecy.on,
+        "favorite": buffer.place.favorite,
+        "folder": buffer.place.folder,
+        "archived": buffer.place.archived,
+        "muted": buffer.muted,
+        // For good if there is no time.
+        "mutedUntil": (buffer.place.muted != i64::MAX).then_some(buffer.place.muted),
     })
 }
 

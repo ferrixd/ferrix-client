@@ -24,7 +24,11 @@ Ferrix talks only to the servers you enter.
 - Calls with sound, camera and shared screens, between two people and in channels
 - Profiles, moderation, ignoring people, and the commands of bots
 - Notifications of the system
-- An encrypted database on the device, and search in it without a connection
+- An encrypted database on the device, and search in it without a connection,
+  with operators such as `from:`, `server:`, `has:image`, `is:mention`, `before:`
+- Writing without a connection: messages wait, also over a new start of Ferrix
+- Favorites, folders, an archive, and silent conversations
+- An inbox for all networks, with mentions, bookmarks and reminders
 - `irc://` and `ircs://` links, an icon in the tray, staying in the background,
   and starting with the computer
 - Dark, light, black and high-contrast themes; a modern, a compact and a

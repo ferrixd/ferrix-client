@@ -18,10 +18,11 @@ use std::thread;
 use std::time::Duration;
 
 use ferrix_auth::{Credentials, Method, Secret};
+use ferrix_files::{Kind, Link};
 use ferrix_irc::{Message, format, time};
 use ferrix_network::{Backoff, Endpoint, Fingerprint, TlsInfo, TlsPolicy};
 use ferrix_settings::Settings;
-use ferrix_storage::{ChatMessage, Hit, Query, StorageError, Store};
+use ferrix_storage::{Arrangement, Bookmark, ChatMessage, Has, Hit, Query, Searched, StorageError, Store};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
 
@@ -33,7 +34,7 @@ use crate::input::Input;
 use crate::passkey::{KeyHolder, KeyProblem, Made, Make};
 use crate::people::Profile;
 use crate::secrets::{Reply, Request, Secrecy, Standing};
-use crate::session::{CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
+use crate::session::{Arrange, CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
 
 /// Changes are collected for this long, so that a burst of messages is drawn
 /// once.
@@ -119,6 +120,19 @@ pub enum Command {
         text: String,
     },
     Search(String),
+    /// Looks for what belongs into the inbox.
+    Browse(Browse),
+    /// Puts a conversation where the person wants it.
+    Arrange {
+        buffer: BufferId,
+        arrange: Arrange,
+    },
+    /// Makes a message a bookmark, or none any more.
+    Bookmark {
+        buffer: BufferId,
+        id: i64,
+        bookmark: Option<Bookmark>,
+    },
     /// Does something in a channel.
     Channel {
         buffer: BufferId,
@@ -170,6 +184,14 @@ pub enum Command {
     Settings(Box<Settings>),
 }
 
+/// Messages of all networks that the person may want to see together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Browse {
+    /// Those that name them.
+    Mentions,
+    Bookmarks,
+}
+
 /// A network to show.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NetworkView {
@@ -208,6 +230,9 @@ pub struct BufferView {
     pub online: Option<bool>,
     pub away: bool,
     pub secrecy: Secrecy,
+    pub place: Arrangement,
+    /// Whether it is silent now.
+    pub muted: bool,
 }
 
 /// What has changed.
@@ -240,6 +265,12 @@ pub enum Update {
         query: String,
         hits: Vec<Hit>,
     },
+    Browsed {
+        what: Browse,
+        hits: Vec<Hit>,
+    },
+    /// The person wanted to be reminded of this message now.
+    Reminder(Hit),
     Notice {
         network: i64,
         notice: Notice,
@@ -409,6 +440,8 @@ struct State {
     from_io: Option<mpsc::Receiver<io::Event>>,
     /// The last search, and what was found for it so far.
     search: (String, Vec<Hit>),
+    /// When the next reminder is due.
+    remind_at: Option<i64>,
     generation: u64,
     files: files::Files,
     from_files: Option<mpsc::UnboundedReceiver<files::Event>>,
@@ -467,6 +500,24 @@ fn identity(config: &NetworkConfig, password: &Secret) -> Identity {
     Identity { nick: config.nick.clone(), realname: config.realname.clone(), credentials }
 }
 
+/// Whether a text has the files that are looked for.
+fn has_all(query: &Query, text: &str) -> bool {
+    let wanted = |has: &&Has| !matches!(has, Has::Link | Has::Reaction);
+    if !query.has.iter().any(|has| wanted(&has)) {
+        return true;
+    }
+    let kinds: Vec<Kind> = format::links(text)
+        .iter()
+        .filter_map(|link| Link::parse(link).map(|link| link.kind).or_else(|| Kind::of_address(link)))
+        .collect();
+    query.has.iter().filter(wanted).all(|has| match has {
+        Has::Image => kinds.contains(&Kind::Image),
+        Has::Video => kinds.contains(&Kind::Video),
+        Has::Audio => kinds.contains(&Kind::Audio),
+        _ => !kinds.is_empty(),
+    })
+}
+
 impl State {
     fn new(
         store: Store,
@@ -484,6 +535,7 @@ impl State {
         let (files, from_files) = files::Files::new();
         let (workers, from_workers) = mpsc::unbounded_channel();
         let (key_events, from_key) = mpsc::unbounded_channel();
+        let remind_at = store.next_reminder()?;
         let mut state = Self {
             store,
             settings,
@@ -494,6 +546,7 @@ impl State {
             events,
             from_io: Some(from_io),
             search: Default::default(),
+            remind_at,
             generation: 0,
             files,
             from_files: Some(from_files),
@@ -529,7 +582,8 @@ impl State {
         );
         for (key, saved) in self.store.buffers(id)? {
             let messages = self.store.messages(id, &key, None, IDLE_WINDOW)?;
-            session.restore(&key, saved, messages);
+            let unsent = self.store.outbox(id, &key)?;
+            session.restore(&key, saved, messages, unsent);
         }
         session.restore_ignored(self.store.ignored(id)?);
         for (account, memory) in self.store.key_of_all(id, MEMORY)? {
@@ -765,10 +819,14 @@ impl State {
             }
             Command::Search(query) => {
                 let parsed = Query::parse(&query);
-                let hits = self.store.search(&parsed, MAX_HITS)?;
+                let hits = self.look_for(&parsed)?;
                 let ids: Vec<i64> = self.networks.keys().copied().collect();
-                for network in self.networks.values_mut() {
-                    network.session.search(&query, &parsed);
+                if !self.settings.privacy.local_search {
+                    for network in self.networks.values_mut() {
+                        if parsed.wants_server(&network.name()) {
+                            network.session.search(&query, &parsed);
+                        }
+                    }
                 }
                 self.search = (query.clone(), hits.clone());
                 let _ = self.updates.send(Update::Found { query, hits });
@@ -776,6 +834,34 @@ impl State {
                     self.collect(id);
                 }
                 return Ok(());
+            }
+            Command::Browse(what) => {
+                let query = match what {
+                    Browse::Mentions => Query { mention: true, ..Query::default() },
+                    Browse::Bookmarks => Query { bookmarked: true, ..Query::default() },
+                };
+                let hits = self.look_for(&query)?;
+                let _ = self.updates.send(Update::Browsed { what, hits });
+                return Ok(());
+            }
+            Command::Arrange { buffer, arrange } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.arrange(&buffer.key, arrange);
+                }
+                buffer.network
+            }
+            Command::Bookmark { buffer, id, bookmark } => {
+                let bookmark = if let Some(wanted) = bookmark {
+                    self.store.bookmark(id, wanted.remind)?.then_some(wanted)
+                } else {
+                    self.store.remove_bookmark(id)?;
+                    None
+                };
+                self.remind_at = self.store.next_reminder()?;
+                if let Some(session) = self.session(&buffer) {
+                    session.set_bookmark(&buffer.key, id, bookmark);
+                }
+                buffer.network
             }
             Command::Channel { buffer, act } => {
                 if let Some(session) = self.session(&buffer) {
@@ -986,7 +1072,39 @@ impl State {
         }
     }
 
+    /// Searches on this device.
+    fn look_for(&self, query: &Query) -> Result<Vec<Hit>, StorageError> {
+        let searched = |(id, network): (&i64, &Network)| Searched {
+            id: *id,
+            name: network.name(),
+            nick: network.session.nick.clone(),
+        };
+        let networks: Vec<Searched> = self.networks.iter().map(searched).collect();
+        self.store.search(query, &networks, |message| has_all(query, &message.text), MAX_HITS)
+    }
+
+    /// Tells the person what they wanted to be reminded of.
+    fn remind(&mut self) -> Result<(), StorageError> {
+        let now = time::now();
+        if self.remind_at.is_none_or(|at| at > now) {
+            return Ok(());
+        }
+        for hit in self.store.due_reminders(now)? {
+            if let Some(network) = self.networks.get_mut(&hit.network) {
+                let bookmark = Some(Bookmark { remind: None });
+                network.session.set_bookmark(&hit.buffer, hit.message.id, bookmark);
+                self.collect(hit.network);
+            }
+            let _ = self.updates.send(Update::Reminder(hit));
+        }
+        self.remind_at = self.store.next_reminder()?;
+        Ok(())
+    }
+
     fn tick(&mut self) {
+        if let Err(error) = self.remind() {
+            self.storage_failed(&error);
+        }
         let now = Instant::now();
         let ids: Vec<i64> = self.networks.keys().copied().collect();
         for id in ids {
@@ -1262,7 +1380,14 @@ impl State {
                         network.session.adopt(&key, earlier);
                     }
                 }
-                StoreOp::Forget { key } => self.store.forget_buffer(id, &key)?,
+                StoreOp::Forget { key } => {
+                    self.store.forget_buffer(id, &key)?;
+                    self.store.set_outbox(id, &key, [])?;
+                }
+                StoreOp::Arrange { key, place } => self.store.arrange(id, &key, &place)?,
+                StoreOp::Outbox { key, messages } => {
+                    self.store.set_outbox(id, &key, messages.iter().map(|message| &**message))?;
+                }
                 StoreOp::Rename { from, to, name } => self.store.rename_buffer(id, &from, &to, &name)?,
                 StoreOp::Redact { key, msgid } => self.store.redact(id, &key, &msgid)?,
                 StoreOp::React { key, msgid, emoji, nick, on } => {
@@ -1351,6 +1476,7 @@ impl State {
     }
 
     fn buffer_views(&self) -> Vec<BufferView> {
+        let now = time::now();
         let mut views = Vec::new();
         for (&network, state) in &self.networks {
             let from = views.len();
@@ -1365,6 +1491,8 @@ impl State {
                 online: buffer.online,
                 away: buffer.away,
                 secrecy: state.session.secrecy(key),
+                place: buffer.place.clone(),
+                muted: buffer.is_muted(now),
             }));
             views[from..].sort_by_key(|view: &BufferView| view.kind);
         }
@@ -1381,14 +1509,18 @@ impl Network {
         }
     }
 
-    fn view(&self, id: i64) -> NetworkView {
-        let name = Some(self.config.name.clone())
+    /// What the network is called here.
+    fn name(&self) -> String {
+        Some(self.config.name.clone())
             .filter(|name| !name.is_empty())
             .or_else(|| self.session.network_name.clone())
-            .unwrap_or_else(|| self.config.host.clone());
+            .unwrap_or_else(|| self.config.host.clone())
+    }
+
+    fn view(&self, id: i64) -> NetworkView {
         NetworkView {
             id,
-            name,
+            name: self.name(),
             config: self.config.clone(),
             phase: self.session.phase,
             nick: self.session.nick.clone(),

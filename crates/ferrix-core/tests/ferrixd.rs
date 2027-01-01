@@ -23,10 +23,10 @@ use std::time::{Duration, Instant};
 
 use ferrix_auth::{Method, Secret};
 use ferrix_core::{
-    Act, Answer, BufferId, BufferView, ChatMessage, Command, Delivery, DeviceState, Engine, Enroll, Enrolled,
-    EventKind, Fetched, FileProblem, KeyQuestion, KeyStatus, Member, MessageKind, ModeChange, NetworkConfig,
-    NetworkView, Notice, Outcome, OwnDevice, Phase, Problem, Profile, Purpose, Question, Seal, Source,
-    Update, UploadView, Want, bots, input,
+    Act, Answer, Arrange, Bookmark, Browse, BufferId, BufferView, ChatMessage, Command, Delivery,
+    DeviceState, Engine, Enroll, Enrolled, EventKind, Fetched, FileProblem, KeyQuestion, KeyStatus, Member,
+    MessageKind, ModeChange, NetworkConfig, NetworkView, Notice, Outcome, OwnDevice, Phase, Problem, Profile,
+    Purpose, Question, Seal, Source, Update, UploadView, Want, bots, input,
 };
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, Store};
@@ -183,6 +183,7 @@ struct Client {
     members: Vec<Member>,
     typing: Vec<String>,
     hits: Vec<Hit>,
+    reminders: Vec<Hit>,
     notices: Vec<Notice>,
     answers: Vec<Answer>,
     profiles: BTreeMap<String, Arc<Profile>>,
@@ -211,6 +212,7 @@ impl Client {
             members: vec![],
             typing: vec![],
             hits: vec![],
+            reminders: vec![],
             notices: vec![],
             answers: vec![],
             profiles: BTreeMap::new(),
@@ -346,7 +348,8 @@ impl Client {
             Update::Messages { messages, .. } => self.messages = messages,
             Update::Members { members, .. } => self.members = members,
             Update::Typing { nicks, .. } => self.typing = nicks,
-            Update::Found { hits, .. } => self.hits = hits,
+            Update::Found { hits, .. } | Update::Browsed { hits, .. } => self.hits = hits,
+            Update::Reminder(hit) => self.reminders.push(hit),
             Update::Notice { notice, .. } => self.notices.push(notice),
             Update::Answer { answer, .. } => self.answers.push(answer),
             Update::Profiles { profiles, .. } => self.profiles = profiles,
@@ -599,6 +602,71 @@ fn everything_is_there_after_a_start_without_a_network() {
     second.open("#test");
     second.until("the message", |c| c.texts() == ["bleibt"]);
     second.until("waiting", |c| c.phase() == Phase::Waiting);
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn what_is_written_offline_outlasts_a_start_and_is_sent() {
+    let server = Server::start("");
+    let dir = tempfile::tempdir().unwrap();
+    let store = || {
+        let key = ferrix_storage::Key::Raw(zeroize::Zeroizing::new([1; 32]));
+        Store::open(&dir.path().join("db"), &key).unwrap()
+    };
+    let mut bob = Client::online(&server, "bob", &["#test"]);
+    bob.open("#test");
+    let mut first = Client::with(store(), Settings::default());
+    first.add(&server, "alice", &["#test"]);
+    first.confirm_certificate();
+    first.until("joined", |c| c.buffer("#test").is_some_and(|b| b.joined));
+    first.open("#test");
+    first.write("#test", "vorher https://x.example/bild.png");
+    first.until("the echo", |c| c.messages.iter().any(|m| m.own && m.delivery == Delivery::Confirmed));
+    bob.write("#test", "alice, schau mal");
+    first.until("the answer", |c| c.find("alice, schau mal").is_some());
+
+    // Bookmarks, with a reminder that is due at once.
+    let id = first.find("alice, schau mal").unwrap().id;
+    let bookmark = Some(Bookmark { remind: Some(1) });
+    first.engine.send(Command::Bookmark { buffer: first.id("#test"), id, bookmark });
+    first.until("the reminder", |c| c.reminders.len() == 1);
+    first.until("the bookmark", |c| {
+        c.find("alice, schau mal").is_some_and(|m| m.bookmark == Some(Bookmark { remind: None }))
+    });
+    for (query, hits) in [
+        ("is:bookmarked", 1),
+        ("is:mention from:bob", 1),
+        ("has:image", 1),
+        ("has:video", 0),
+        ("has:link server:ferrixtest", 1),
+        ("vorher server:other", 0),
+        ("is:mention vorher", 0),
+    ] {
+        first.hits = vec![Hit { network: 0, buffer: String::new(), message: ChatMessage::default() }; 9];
+        first.engine.send(Command::Search(query.into()));
+        first.until(query, |c| c.hits.len() == hits);
+    }
+
+    first.engine.send(Command::Disconnect(first.networks[0].id));
+    first.until("offline", |c| c.phase() == Phase::Offline);
+    first.write("#test", "aus dem Zug");
+    first.until("waiting", |c| c.find("aus dem Zug").is_some_and(|m| m.delivery == Delivery::Queued));
+    let arrange = Arrange { folder: Some("Work".into()), mute: Some(-1), ..Arrange::default() };
+    first.engine.send(Command::Arrange { buffer: first.id("#test"), arrange });
+    first.until("the folder", |c| c.buffer("#test").is_some_and(|b| b.place.folder == "Work"));
+    drop(first);
+
+    let mut second = Client::with(store(), Settings::default());
+    second.until("the list", |c| c.buffer("#test").is_some_and(|b| b.muted && b.place.folder == "Work"));
+    second.open("#test");
+    bob.until("the message", |c| c.find("aus dem Zug").is_some());
+    second.until("the echo", |c| c.find("aus dem Zug").is_some_and(|m| m.delivery == Delivery::Confirmed));
+    second.engine.send(Command::Browse(Browse::Bookmarks));
+    second.until("the bookmark", |c| c.hits.len() == 1);
+    drop(second);
+    let left = store();
+    let network = left.networks::<NetworkConfig>().unwrap()[0].0;
+    assert!(left.outbox(network, "#test").unwrap().is_empty(), "it is sent only once");
 }
 
 /// The file says what this release offers; here is the release.
@@ -1158,7 +1226,11 @@ fn a_channel_can_ask_for_encryption() {
     server.stop();
     alice.until("offline", |c| c.phase() != Phase::Online);
     bob.until("offline", |c| c.phase() != Phase::Online);
+    // What waits for the connection is encrypted like everything else.
+    alice.write("#test", "Aus dem Tunnel");
     server.start_again();
+    bob.until("what waited", |c| c.find("Aus dem Tunnel").is_some());
+    assert!(matches!(bob.seal_of("Aus dem Tunnel"), Some(Seal::Known | Seal::Verified)));
     for client in [&mut alice, &mut bob] {
         client.until("the keys", |c| c.status() == KeyStatus::Ready);
         client.until("joined", |c| c.buffer("#test").is_some_and(|b| b.joined));

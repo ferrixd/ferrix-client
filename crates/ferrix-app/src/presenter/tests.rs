@@ -1,5 +1,5 @@
 use ferrix_core::calls::View;
-use ferrix_core::{BufferKind, Delivery, EventKind, Phase, Seal};
+use ferrix_core::{Arrangement, BufferKind, Delivery, EventKind, Phase, Seal};
 
 use super::*;
 use crate::rows::apply;
@@ -72,6 +72,8 @@ fn view(key: &str, unread: usize) -> BufferView {
         online: None,
         away: false,
         secrecy: ferrix_core::Secrecy::default(),
+        place: Arrangement::default(),
+        muted: false,
     }
 }
 
@@ -196,9 +198,7 @@ fn what_can_be_done_depends_on_the_server() {
     assert_eq!(current["canRedact"], false);
     assert_eq!(current["network"]["security"], "none");
     assert!(p.screen.events[0].contains("half a"));
-    let heads: Vec<bool> =
-        p.rows(List::Conversations).iter().map(|row| row["heads"].as_bool().unwrap()).collect();
-    assert_eq!(heads, [true, true, false, true]);
+    assert_eq!(list(&p), ["", "+channels", "#a", "#b", "+direct", "bob"]);
 }
 
 #[test]
@@ -286,4 +286,45 @@ fn a_shared_screen_is_forgotten_with_its_call() {
     view.active = None;
     p.update(Update::Calls(vec![(1, view)]));
     assert!(!p.calls.shares());
+}
+
+/// The names in the list of conversations, and the parts of it: those with a
+/// `+` are open.
+fn list(p: &Presenter<Fake>) -> Vec<String> {
+    let rows = p.rows(List::Conversations).into_iter();
+    rows.map(|row| match row["key"].as_str() {
+        Some(key) => format!("{}{key}", if row["closed"] == true { '-' } else { '+' }),
+        None => row["name"].as_str().unwrap().to_owned(),
+    })
+    .collect()
+}
+
+#[test]
+fn the_list_is_as_the_person_wants_it() {
+    let mut p = presenter(3);
+    let place = |key: &str, unread, place: Arrangement| BufferView { place, ..view(key, unread) };
+    let folder = |name: &str| Arrangement { folder: name.into(), ..Arrangement::default() };
+    let muted = BufferView { muted: true, mentions: 4, ..view("bob", 7) };
+    p.update(Update::Buffers(vec![
+        view("", 0),
+        view("#a", 3),
+        place("#b", 0, folder("Work")),
+        place("#c", 1, folder("games")),
+        place("#d", 2, Arrangement { archived: true, favorite: true, ..Arrangement::default() }),
+        muted,
+        place("eve", 0, Arrangement { favorite: true, ..folder("Work") }),
+    ]));
+    let all = ["", "+favorites", "eve", "+folder:games", "#c", "+folder:Work", "#b"];
+    assert_eq!(list(&p)[..7], all);
+    assert_eq!(list(&p)[7..], ["+channels", "#a", "+direct", "bob", "-archive"]);
+    // What is silent does not count.
+    assert_eq!(
+        (&p.part(Part::Overview)["unread"], &p.part(Part::Overview)["mentions"]),
+        (&json!(6), &json!(0))
+    );
+    p.request(Request::Turn { group: "folder:Work".into() });
+    p.request(Request::Turn { group: "archive".into() });
+    // The open conversation stays in sight.
+    p.request(Request::Turn { group: "channels".into() });
+    assert_eq!(list(&p)[5..], ["-folder:Work", "-channels", "#a", "+direct", "bob", "+archive", "#d"]);
 }

@@ -25,14 +25,15 @@ pub use answer::{
 pub use buffer::{Buffer, BufferKind, Member};
 pub use config::{NetworkConfig, Problem};
 pub use engine::{
-    BufferId, BufferView, Command, Engine, Enroll, Enrolled, Fetched, FileProblem, NetworkView, Purpose,
-    Source, Terms, Update, UploadView, Want,
+    Browse, BufferId, BufferView, Command, Engine, Enroll, Enrolled, Fetched, FileProblem, NetworkView,
+    Purpose, Source, Terms, Update, UploadView, Want,
 };
 pub use ferrix_e2ee::{DeviceState, OwnDevice, Reader, Safety};
 pub use ferrix_storage::{
-    ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction, Seal, Sealed,
+    Arrangement, Bookmark, ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction,
+    Seal, Sealed,
 };
 pub use people::{PROFILE_KEYS, Profile, check_field};
 pub use secrets::{KeyQuestion, KeyStatus, Secrecy, Standing};
-pub use session::{CallAct, Notice, Phase};
+pub use session::{Arrange, CallAct, Notice, Phase};
 pub use {ferrix_calls as calls, ferrix_settings as settings};

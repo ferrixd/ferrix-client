@@ -15,7 +15,7 @@ ApplicationWindow {
     property bool quits: false
     /// A link that came before the networks were there.
     property var place: null
-    /// The pane on the right: `members`, `search` or nothing.
+    /// The pane on the right: `members`, `search`, `inbox` or nothing.
     property string side: roomy ? "members" : ""
 
     width: 1200
@@ -121,6 +121,20 @@ ApplicationWindow {
             search.begin(true);
     }
 
+    /// Opens a conversation at a message.
+    function showMessage(id, message) {
+        if (narrow) {
+            side = "";
+            showsList = false;
+        }
+        if (id === Ferrix.current.id) {
+            conversation.jump(message);
+        } else {
+            conversation.next = message;
+            Ferrix.open(id);
+        }
+    }
+
     function begin(what) {
         side = "search";
         search.begin(what === "here");
@@ -139,6 +153,12 @@ ApplicationWindow {
                 break;
             case "invited":
                 toast.show(qsTr("%1 invites you to %2").arg(event.by).arg(event.channel), qsTr("Join"), () => Ferrix.ask("send", { id: event.network + "/", text: "/join " + event.channel }));
+                break;
+            case "reminder":
+                if (!window.active)
+                    Ferrix.notify(event.conversation, qsTr("Reminder: %1 in %2").arg(event.nick).arg(event.name), Ferrix.settings.general.notifications === "text" ? event.text : "");
+                window.alert(0);
+                toast.show(qsTr("Reminder: %1: %2").arg(event.nick).arg(event.text), qsTr("Show"), () => window.showMessage(event.conversation, event.id));
                 break;
             case "wallops":
                 toast.show(qsTr("%1 to everybody: %2").arg(event.by).arg(event.text));
@@ -245,6 +265,11 @@ ApplicationWindow {
             Layout.fillHeight: true
             onAddRequested: networkDialog.begin(null)
             onSettingsRequested: settingsDialog.open()
+            inbox: window.side === "inbox"
+            onInboxRequested: {
+                window.toggleSide("inbox");
+                window.showsList = false;
+            }
         }
         Navigation {
             visible: !window.narrow || window.showsList
@@ -260,6 +285,7 @@ ApplicationWindow {
             onAccountRequested: accountDialog.begin()
             onIgnoredRequested: ignoredDialog.begin()
             onChannelsRequested: channelsDialog.begin("")
+            onFolderRequested: conversation => folderDialog.begin(conversation)
         }
         Conversation {
             id: conversation
@@ -282,10 +308,10 @@ ApplicationWindow {
             onCallInviteRequested: callInvite.begin()
         }
         ColumnLayout {
-            visible: window.side === "search" || (window.side === "members" && Ferrix.current.kind === "channel")
+            visible: window.side === "search" || window.side === "inbox" || (window.side === "members" && Ferrix.current.kind === "channel")
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
-            Layout.preferredWidth: window.side === "search" ? 320 : 220
+            Layout.preferredWidth: window.side === "members" ? 220 : 320
             spacing: 0
             IconButton {
                 visible: window.narrow
@@ -303,16 +329,14 @@ ApplicationWindow {
                 visible: window.side === "search"
                 Layout.fillWidth: true
                 Layout.fillHeight: true
-                onHitChosen: (id, message) => {
-                    if (window.narrow)
-                        window.side = "";
-                    if (id === Ferrix.current.id) {
-                        conversation.jump(message);
-                    } else {
-                        conversation.next = message;
-                        Ferrix.open(id);
-                    }
-                }
+                onHitChosen: (id, message) => window.showMessage(id, message)
+            }
+            InboxPane {
+                visible: window.side === "inbox"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                onHitChosen: (id, message) => window.showMessage(id, message)
+                onConversationChosen: if (window.narrow) window.side = ""
             }
         }
     }
@@ -426,6 +450,7 @@ ApplicationWindow {
     ChannelsDialog { id: channelsDialog }
     EncryptionDialog { id: encryptionDialog; onDevicesRequested: accountDialog.begin() }
     HelpDialog { id: helpDialog }
+    FolderDialog { id: folderDialog }
     IgnoredDialog { id: ignoredDialog }
     ModerationDialog { id: moderationDialog }
     ProfileDialog { id: profileDialog }
@@ -461,6 +486,10 @@ ApplicationWindow {
             { name: qsTr("Disconnect"), keys: "", run: () => Ferrix.ask("disconnect", { id: Ferrix.network.id }) },
             { name: qsTr("Search everywhere"), keys: "Ctrl+Shift+F", run: () => window.begin("everywhere") },
             { name: qsTr("Search here"), keys: "Ctrl+F", run: () => window.begin("here") },
+            { name: qsTr("Inbox"), keys: "Ctrl+J", run: () => { window.side = "inbox"; } },
+            { name: qsTr("Favorite or not"), keys: "", run: () => window.arrangeCurrent(now => ({ favorite: !now.favorite })) },
+            { name: qsTr("Silence or not"), keys: "", run: () => window.arrangeCurrent(now => ({ mute: now.muted ? 0 : -1 })) },
+            { name: qsTr("Into the archive, or back"), keys: "", run: () => window.arrangeCurrent(now => ({ archived: !now.archived })) },
             { name: qsTr("Next unread conversation"), keys: "Alt+Shift+↓", run: () => Ferrix.ask("step", { by: 1, unread: true }) },
             { name: qsTr("Close conversation"), keys: "Ctrl+W", run: () => window.closeCurrent() },
             { name: qsTr("Members"), keys: "", run: () => window.toggleSide("members") },
@@ -476,6 +505,12 @@ ApplicationWindow {
             Ferrix.ask("close", { id: Ferrix.current.id });
     }
 
+    function arrangeCurrent(what) {
+        const now = Ferrix.everywhere().find(c => c.id === Ferrix.current.id);
+        if (now && now.kind !== "server")
+            Ferrix.arrange(now.id, what(now));
+    }
+
     component Key: Shortcut {
         enabled: window.ready && Ferrix.dialogs === 0
         context: Qt.ApplicationShortcut
@@ -484,6 +519,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+P"; onActivated: switcher.begin(true) }
     Key { sequence: "Ctrl+F"; onActivated: window.begin("here") }
     Key { sequence: "Ctrl+Shift+F"; onActivated: window.begin("everywhere") }
+    Key { sequence: "Ctrl+J"; onActivated: window.toggleSide("inbox") }
     Key { sequence: "Ctrl+T"; onActivated: joinDialog.begin() }
     Key { sequence: "Ctrl+W"; onActivated: window.closeCurrent() }
     Key { sequences: ["Ctrl+/", "Ctrl+Shift+7"]; onActivated: helpDialog.open() }
@@ -500,7 +536,7 @@ ApplicationWindow {
     Key { sequence: "PgDown"; onActivated: conversation.scroll(1) }
     Key {
         sequence: "Esc"
-        enabled: window.ready && Ferrix.dialogs === 0 && window.side === "search"
+        enabled: window.ready && Ferrix.dialogs === 0 && (window.side === "search" || window.side === "inbox")
         onActivated: {
             window.side = window.roomy ? "members" : "";
             conversation.focusInput();

@@ -13,6 +13,10 @@
 - **Messages and passwords on the device** are in a database encrypted with
   SQLCipher. Its key is in the key store of the system, or comes from a
   passphrase.
+- **Search** happens in that database. Servers that can search are asked as well,
+  so they learn the words, unless it is turned off in the settings. They are
+  never asked about bookmarks, mentions or kinds of files. Bookmarks, folders and
+  silent conversations are known to this device only.
 - **Nothing else goes out.** There is no telemetry, no search for updates, and
   previews of links come from the server of the network alone.
 - **Encrypted messages** use the format of the web client of ferrixd: MLS with

@@ -4,9 +4,10 @@
 //! of messages does not hold up the interface.
 
 mod calls;
+mod order;
 mod render;
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -16,8 +17,8 @@ use ferrix_auth::Secret;
 use ferrix_core::passkey::KeyHolder;
 use ferrix_core::vault::{self, Vault, VaultError};
 use ferrix_core::{
-    BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Fetched, Member, MessageKind,
-    NetworkView, Phase, Profile, Purpose, Update, UploadView, Want, bots, input,
+    Bookmark, Browse, BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Fetched, Member,
+    MessageKind, NetworkView, Phase, Profile, Purpose, Update, UploadView, Want, bots, input,
 };
 use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
@@ -26,6 +27,7 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use self::order::Group;
 use crate::files;
 use crate::request::{Id, Request};
 use crate::rows::{Row, Step, steps};
@@ -40,6 +42,8 @@ pub(crate) enum List {
     Messages,
     Members,
     Hits,
+    /// What is in the inbox: mentions or bookmarks.
+    Marks,
 }
 
 /// Everything else on the screen, each as one JSON value.
@@ -111,6 +115,8 @@ pub(crate) struct Presenter<S> {
     open: Option<BufferId>,
     /// What was open last in each network.
     last: BTreeMap<i64, String>,
+    /// The parts of the list that the person opened or closed.
+    turned: HashSet<(i64, String)>,
     messages: Vec<Arc<ChatMessage>>,
     complete: bool,
     members: Vec<Member>,
@@ -168,6 +174,7 @@ impl<S: Screen> Presenter<S> {
             adding: None,
             open: None,
             last: BTreeMap::new(),
+            turned: HashSet::new(),
             messages: Vec::new(),
             complete: false,
             members: Vec::new(),
@@ -352,6 +359,21 @@ impl<S: Screen> Presenter<S> {
             Request::Read => self.with_open(Command::MarkRead),
             Request::Draft { id, text } => self.send(Command::Draft { buffer: id.0, text }),
             Request::Search { text } => self.send(Command::Search(text)),
+            Request::Browse { what } => self.send(Command::Browse(what.into())),
+            Request::Arrange { id, arrange } => self.send(Command::Arrange { buffer: id.0, arrange }),
+            Request::Turn { group } => {
+                if let Some(network) = self.network {
+                    let group = (network, group);
+                    if !self.turned.remove(&group) {
+                        self.turned.insert(group);
+                    }
+                    self.show_conversations();
+                }
+            }
+            Request::Bookmark { id, message, on, remind } => {
+                let bookmark = on.then_some(Bookmark { remind });
+                self.send(Command::Bookmark { buffer: id.0, id: message, bookmark });
+            }
             Request::Channel { id, act } => self.send(Command::Channel { buffer: id.0, act }),
             Request::Ask { network, question } => self.send(Command::Ask { network, question }),
             Request::WantCommands => self.with_open(Command::WantCommands),
@@ -446,7 +468,12 @@ impl<S: Screen> Presenter<S> {
         let of = || self.buffers.iter().filter(move |b| b.id.network == network);
         let last = self.last.get(&network);
         of().find(|b| Some(&b.id.key) == last)
-            .or_else(|| of().find(|b| b.kind != BufferKind::Server))
+            .or_else(|| {
+                let groups = order::grouped(&self.buffers, Some(network));
+                let shown =
+                    groups.iter().filter(|(group, _)| !matches!(group, Group::Server | Group::Archive));
+                shown.flat_map(|(_, members)| members).next().copied()
+            })
             .or_else(|| of().next())
             .map(|b| b.id.clone())
     }
@@ -461,12 +488,19 @@ impl<S: Screen> Presenter<S> {
     }
 
     fn step(&self, by: isize, unread: bool) {
-        let places: Vec<&BufferView> = self
-            .buffers
-            .iter()
-            .filter(|b| if unread { b.unread > 0 } else { b.kind != BufferKind::Server })
-            .filter(|b| unread || Some(b.id.network) == self.network)
-            .collect();
+        // In the order of the list.
+        let of = |network: i64| {
+            let groups = order::grouped(&self.buffers, Some(network));
+            let shown =
+                groups.into_iter().filter(|(group, _)| !matches!(group, Group::Server | Group::Archive));
+            shown.flat_map(|(_, members)| members).collect::<Vec<_>>()
+        };
+        let places: Vec<&BufferView> = if unread {
+            let all = self.networks.iter().flat_map(|network| of(network.id));
+            all.filter(|b| b.unread > 0 && !b.muted || Some(&b.id) == self.open.as_ref()).collect()
+        } else {
+            self.network.map(of).unwrap_or_default()
+        };
         let Ok(count) = isize::try_from(places.len()) else { return };
         if count == 0 {
             return;
@@ -549,18 +583,25 @@ impl<S: Screen> Presenter<S> {
             }
             Update::Found { query, hits } => {
                 self.hits = hits;
-                let rows = self.hits.iter().map(|hit| {
-                    let name = self
-                        .buffers
-                        .iter()
-                        .find(|b| b.id.network == hit.network && b.id.key == hit.buffer)
-                        .map_or(hit.buffer.as_str(), |b| &b.name);
-                    render::hit(hit, name)
-                });
-                let rows = rows.collect();
+                let rows = self.hit_rows(&self.hits);
                 self.show(List::Hits, rows);
                 self.screen
                     .event(json!({ "what": "found", "query": query, "count": self.hits.len() }).to_string());
+            }
+            Update::Browsed { what, hits } => {
+                let rows = self.hit_rows(&hits);
+                self.show(List::Marks, rows);
+                let what = match what {
+                    Browse::Mentions => "mentions",
+                    Browse::Bookmarks => "bookmarks",
+                };
+                self.screen
+                    .event(json!({ "what": "browsed", "pane": what, "count": hits.len() }).to_string());
+            }
+            Update::Reminder(hit) => {
+                let mut value = render::hit(&hit, self.name_of(&hit), "");
+                value["what"] = json!("reminder");
+                self.screen.event(value.to_string());
             }
             Update::Profiles { network, mapping, profiles } => {
                 if self.open.as_ref().is_some_and(|open| open.network == network) {
@@ -641,6 +682,20 @@ impl<S: Screen> Presenter<S> {
         }
     }
 
+    fn name_of<'a>(&'a self, hit: &'a Hit) -> &'a str {
+        let of = |b: &&BufferView| b.id.network == hit.network && b.id.key == hit.buffer;
+        self.buffers.iter().find(of).map_or(hit.buffer.as_str(), |b| &b.name)
+    }
+
+    fn hit_rows(&self, hits: &[Hit]) -> Vec<Row> {
+        let rows = hits.iter().map(|hit| {
+            let network = self.networks.iter().find(|n| n.id == hit.network);
+            let value = render::hit(hit, self.name_of(hit), network.map_or("", |n| &n.name));
+            Row::new(hit.message.id.to_string(), &value)
+        });
+        rows.collect()
+    }
+
     /// Networks that are added later have higher ids.
     fn latest_network(&self) -> i64 {
         self.buffers.iter().map(|b| b.id.network).max().unwrap_or(0)
@@ -710,8 +765,8 @@ impl<S: Screen> Presenter<S> {
             "stage": stage,
             "detail": detail,
             "networks": self.networks.len(),
-            "mentions": self.buffers.iter().map(|b| b.mentions).sum::<usize>(),
-            "unread": self.buffers.iter().map(|b| b.unread).sum::<usize>(),
+            "mentions": self.buffers.iter().filter(|b| !b.muted).map(|b| b.mentions).sum::<usize>(),
+            "unread": self.buffers.iter().filter(|b| !b.muted).map(|b| b.unread).sum::<usize>(),
             "minPassphrase": vault::MIN_PASSPHRASE,
         });
         self.show_part(Part::Overview, &value);
@@ -719,7 +774,7 @@ impl<S: Screen> Presenter<S> {
 
     fn show_networks(&mut self) {
         let rows = self.networks.iter().map(|network| {
-            let of = || self.buffers.iter().filter(|b| b.id.network == network.id);
+            let of = || self.buffers.iter().filter(|b| b.id.network == network.id && !b.muted);
             let mut value = render::network(network);
             value["current"] = json!(self.network == Some(network.id));
             value["unread"] = json!(of().map(|b| b.unread).sum::<usize>());
@@ -731,20 +786,28 @@ impl<S: Screen> Presenter<S> {
     }
 
     fn show_conversations(&mut self) {
-        let mut before = None;
         let mut rows = Vec::new();
-        for buffer in self.buffers.iter().filter(|b| Some(b.id.network) == self.network) {
-            let mut value = render::conversation(buffer);
-            value["current"] = json!(self.open.as_ref() == Some(&buffer.id));
-            // The profiles are those of the open conversation.
-            if self.open.as_ref().is_some_and(|open| open.network == buffer.id.network)
-                && let Some(profile) = self.profiles.get(&buffer.id.key)
-            {
-                value["profile"] = json!(profile);
+        for (group, members) in order::grouped(&self.buffers, self.network) {
+            let turned = self.network.is_some_and(|n| self.turned.contains(&(n, group.key())));
+            let closed = (group == Group::Archive) != turned;
+            if group != Group::Server {
+                rows.push(group.head(&members, closed));
             }
-            value["heads"] = json!(before != Some(buffer.kind));
-            before = Some(buffer.kind);
-            rows.push(Row::new(Id::text(&buffer.id), &value));
+            for buffer in members {
+                let current = self.open.as_ref() == Some(&buffer.id);
+                if closed && !current {
+                    continue;
+                }
+                let mut value = render::conversation(buffer);
+                value["current"] = json!(current);
+                // The profiles are those of the open conversation.
+                if self.open.as_ref().is_some_and(|open| open.network == buffer.id.network)
+                    && let Some(profile) = self.profiles.get(&buffer.id.key)
+                {
+                    value["profile"] = json!(profile);
+                }
+                rows.push(Row::new(Id::text(&buffer.id), &value));
+            }
         }
         self.show(List::Conversations, rows);
     }
@@ -812,6 +875,8 @@ impl<S: Screen> Presenter<S> {
             value["members"] = json!(self.members.len());
             value["typing"] = json!(self.typing);
             value["canWrite"] = json!(can_write);
+            // What is written now is sent once there is a connection.
+            value["canQueue"] = json!(!online && buffer.kind != BufferKind::Server);
             value["secrecy"] = json!(buffer.secrecy);
             value["canReact"] = json!(can_write && has("message-tags"));
             if let Some(profile) = self.profiles.get(&buffer.id.key) {

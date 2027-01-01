@@ -21,6 +21,17 @@ Rectangle {
         input.input.cursorPosition = input.text.length;
     }
 
+    function tokens() {
+        return input.text.split(/\s+/).filter(token => token);
+    }
+    /// Adds an operator, or takes it away.
+    function turn(token) {
+        const now = tokens();
+        input.text = (now.includes(token) ? now.filter(t => t !== token) : [...now, token]).join(" ") + " ";
+        input.input.forceActiveFocus();
+        input.input.cursorPosition = input.text.length;
+    }
+
     Connections {
         target: Ferrix
         function onHappened(event) {
@@ -43,8 +54,23 @@ Rectangle {
             Layout.leftMargin: 12
             Layout.rightMargin: 12
             label: qsTr("Search")
-            hint: qsTr("Also: from:nick  in:channel  has:link  before:2026-12-31  after:2026-01-01")
+            hint: qsTr("Also: from:nick  in:channel  server:name  before:2026-12-31  after:2026-01-01")
             onTextChanged: delay.restart()
+        }
+        Flow {
+            Layout.fillWidth: true
+            Layout.leftMargin: 12
+            Layout.rightMargin: 12
+            spacing: 6
+            Repeater {
+                model: [{ token: "has:file", name: qsTr("Files") }, { token: "has:image", name: qsTr("Pictures") }, { token: "has:video", name: qsTr("Videos") }, { token: "has:link", name: qsTr("Links") }, { token: "has:reaction", name: qsTr("Reactions") }, { token: "is:mention", name: qsTr("Mentions") }, { token: "is:bookmarked", name: qsTr("Bookmarks") }]
+                Chip {
+                    required property var modelData
+                    text: modelData.name
+                    checked: pane.tokens().includes(modelData.token)
+                    onClicked: pane.turn(modelData.token)
+                }
+            }
         }
         Label {
             Layout.leftMargin: 14
@@ -61,37 +87,7 @@ Rectangle {
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Found messages")
             ScrollBar.vertical: ScrollBar {}
-            delegate: AbstractButton {
-                id: item
-                required property string json
-                readonly property var hit: JSON.parse(json)
-
-                width: ListView.view.width
-                implicitHeight: texts.implicitHeight + 16
-                Accessible.name: hit.nick + ": " + hit.text
-                onClicked: pane.hitChosen(hit.conversation, hit.id)
-                background: Rectangle {
-                    color: item.hovered || item.visualFocus ? Theme.raised : "transparent"
-                }
-                padding: 8
-                leftPadding: 14
-                contentItem: ColumnLayout {
-                    id: texts
-                    spacing: 2
-                    RowLayout {
-                        Label { text: item.hit.nick; color: Theme.nameColor(item.hit.color); font.weight: Font.DemiBold }
-                        Label {
-                            Layout.fillWidth: true
-                            text: item.hit.name + " · " + Ferrix.day(item.hit.time) + ", " + Ferrix.time(item.hit.time)
-                            color: Theme.muted
-                            font.pixelSize: Theme.small
-                            elide: Text.ElideRight
-                            wrapMode: Text.NoWrap
-                        }
-                    }
-                    Label { Layout.fillWidth: true; text: item.hit.text; maximumLineCount: 3; elide: Text.ElideRight }
-                }
-            }
+            delegate: HitRow { onClicked: pane.hitChosen(hit.conversation, hit.id) }
         }
     }
 }

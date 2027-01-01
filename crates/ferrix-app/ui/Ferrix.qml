@@ -35,6 +35,8 @@ Item {
     readonly property RowModel messages: RowModel {}
     readonly property RowModel members: RowModel {}
     readonly property RowModel hits: RowModel {}
+    /// The mentions or bookmarks in the inbox.
+    readonly property RowModel marks: RowModel {}
 
     /// How many dialogs are open. The shortcuts of the window wait for them.
     property int dialogs: 0
@@ -70,6 +72,7 @@ Item {
         messages.attach("messages");
         members.attach("members");
         hits.attach("hits");
+        marks.attach("marks");
         core.useLanguage(language);
         core.start();
     }
@@ -221,6 +224,18 @@ Item {
         ask("open", { id: id });
     }
 
+    /// Puts a conversation somewhere else in the list, or silences it.
+    function arrange(id, what) {
+        ask("arrange", { id: id, arrange: what });
+    }
+
+    signal bookmarksChanged
+    /// Keeps a message or not; `remind` is a time or null.
+    function bookmark(conversation, message, on, remind) {
+        ask("bookmark", { id: conversation, message: message, on: on, remind: remind });
+        bookmarksChanged();
+    }
+
     /// Where an `irc://` link leads, or null.
     function readLink(link) {
         return JSON.parse(core.readLink(link));
@@ -361,6 +376,7 @@ Item {
         case "raw": return qsTr("The messages there are encrypted; this one would not be.");
         case "undecided": return qsTr("The server did not say whether this conversation is encrypted. Try again.");
         case "offline": return qsTr("There is no connection to the server now.");
+        case "late": return qsTr("This waited for a connection for more than a day. It was not sent by itself any more.");
         default: return qsTr("The message could not be encrypted, so it was not sent.");
         }
     }
