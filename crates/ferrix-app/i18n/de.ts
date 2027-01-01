@@ -1209,6 +1209,38 @@
         <source>Make the account</source>
         <translation>Konto anlegen</translation>
     </message>
+    <message>
+        <source>Log in to %1 with a passkey</source>
+        <translation>Mit Passkey bei %1 anmelden</translation>
+    </message>
+    <message>
+        <source>This server has no passkeys.</source>
+        <translation>Dieser Server hat keine Passkeys.</translation>
+    </message>
+    <message>
+        <source>Plug in the key and touch it when it blinks.</source>
+        <translation>Steck den Schlüssel ein und berühre ihn, wenn er blinkt.</translation>
+    </message>
+    <message>
+        <source>For a passkey on a security key with USB. Ferrix gets a login from the server for the next times, and renews it by itself.</source>
+        <translation>Für einen Passkey auf einem Sicherheitsschlüssel mit USB. Ferrix bekommt vom Server eine Anmeldung für die nächsten Male und erneuert sie selbst.</translation>
+    </message>
+    <message>
+        <source>Account (optional)</source>
+        <translation>Konto (freiwillig)</translation>
+    </message>
+    <message>
+        <source>PIN of the key</source>
+        <translation>PIN des Schlüssels</translation>
+    </message>
+    <message>
+        <source>Empty if it has a fingerprint reader.</source>
+        <translation>Leer, wenn er einen Fingerabdruckleser hat.</translation>
+    </message>
+    <message>
+        <source>Log in</source>
+        <translation>Anmelden</translation>
+    </message>
 </context>
 <context>
     <name>Ferrix</name>
@@ -1751,6 +1783,74 @@
     <message>
         <source>Nobody on the way can read along. Somebody who records everything today could do so later with a quantum computer. The operator of the server can read your messages, except in conversations with message encryption.</source>
         <translation>Niemand unterwegs kann mitlesen. Wer heute alles aufzeichnet, könnte es später mit einem Quantencomputer. Der Betreiber des Servers kann deine Nachrichten lesen, außer in Unterhaltungen mit Nachrichten-Verschlüsselung.</translation>
+    </message>
+    <message>
+        <source>No security key was found. Plug it in and try again.</source>
+        <translation>Kein Sicherheitsschlüssel gefunden. Steck ihn ein und versuch es noch einmal.</translation>
+    </message>
+    <message>
+        <source>There are several security keys. Leave only one plugged in.</source>
+        <translation>Es stecken mehrere Sicherheitsschlüssel. Lass nur einen stecken.</translation>
+    </message>
+    <message>
+        <source>The security key cannot be opened. Perhaps another program uses it, or the system does not allow it.</source>
+        <translation>Der Sicherheitsschlüssel lässt sich nicht öffnen. Vielleicht benutzt ihn ein anderes Programm, oder das System erlaubt es nicht.</translation>
+    </message>
+    <message>
+        <source>The security key reports a problem.</source>
+        <translation>Der Sicherheitsschlüssel meldet ein Problem.</translation>
+    </message>
+    <message>
+        <source>There is no room for another passkey on this key.</source>
+        <translation>Auf diesem Schlüssel ist kein Platz für einen weiteren Passkey.</translation>
+    </message>
+    <message>
+        <source>This key wants its PIN.</source>
+        <translation>Dieser Schlüssel verlangt seine PIN.</translation>
+    </message>
+    <message>
+        <source>The PIN is wrong. After a few wrong ones, the key locks itself.</source>
+        <translation>Die PIN ist falsch. Nach einigen falschen Eingaben sperrt sich der Schlüssel.</translation>
+    </message>
+    <message>
+        <source>There were too many wrong PINs. Pull out the key and plug it in again.</source>
+        <translation>Es waren zu viele falsche PINs. Zieh den Schlüssel heraus und steck ihn wieder ein.</translation>
+    </message>
+    <message>
+        <source>The key is locked after too many wrong PINs.</source>
+        <translation>Der Schlüssel ist nach zu vielen falschen PINs gesperrt.</translation>
+    </message>
+    <message>
+        <source>This key has no PIN yet. Set one first, with the program of its maker or in a browser.</source>
+        <translation>Dieser Schlüssel hat noch keine PIN. Lege zuerst eine fest, mit dem Programm des Herstellers oder in einem Browser.</translation>
+    </message>
+    <message>
+        <source>The key was not touched in time, or did not know the finger.</source>
+        <translation>Der Schlüssel wurde nicht rechtzeitig berührt oder hat den Finger nicht erkannt.</translation>
+    </message>
+    <message>
+        <source>This key has no passkey for this server.</source>
+        <translation>Dieser Schlüssel hat keinen Passkey für diesen Server.</translation>
+    </message>
+    <message>
+        <source>This key already has a passkey for your account.</source>
+        <translation>Dieser Schlüssel hat schon einen Passkey für dein Konto.</translation>
+    </message>
+    <message>
+        <source>This server has no passkeys.</source>
+        <translation>Dieser Server hat keine Passkeys.</translation>
+    </message>
+    <message>
+        <source>This needs an encrypted connection.</source>
+        <translation>Dafür braucht es eine verschlüsselte Verbindung.</translation>
+    </message>
+    <message>
+        <source>The server refused the login.</source>
+        <translation>Der Server hat die Anmeldung abgelehnt.</translation>
+    </message>
+    <message>
+        <source>The account has as many passkeys as the server allows.</source>
+        <translation>Das Konto hat so viele Passkeys, wie der Server erlaubt.</translation>
     </message>
 </context>
 <context>
@@ -2731,6 +2831,85 @@
     <message>
         <source>Forgot the password?</source>
         <translation>Passwort vergessen?</translation>
+    </message>
+    <message>
+        <source>Log in with a passkey…</source>
+        <translation>Mit Passkey anmelden …</translation>
+    </message>
+</context>
+<context>
+    <name>Passkeys</name>
+    <message>
+        <source>The passkey is there. You can log in with it now.</source>
+        <translation>Der Passkey ist eingerichtet. Du kannst dich jetzt damit anmelden.</translation>
+    </message>
+    <message>
+        <source>Passkeys</source>
+        <translation>Passkeys</translation>
+    </message>
+    <message>
+        <source>With a passkey you log in without the password. Ferrix uses those on security keys with USB.</source>
+        <translation>Mit einem Passkey meldest du dich ohne Passwort an. Ferrix nutzt Passkeys auf Sicherheitsschlüsseln mit USB.</translation>
+    </message>
+    <message>
+        <source>Passkey</source>
+        <translation>Passkey</translation>
+    </message>
+    <message>
+        <source>made %1, last used %2</source>
+        <translation>erstellt %1, zuletzt benutzt %2</translation>
+    </message>
+    <message>
+        <source>made %1, never used</source>
+        <translation>erstellt %1, nie benutzt</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Umbenennen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Name of the passkey</source>
+        <translation>Name des Passkeys</translation>
+    </message>
+    <message>
+        <source>It does not log in any more then. Saved logins on other devices end as well.</source>
+        <translation>Dann kann man sich damit nicht mehr anmelden. Auch gespeicherte Anmeldungen auf anderen Geräten enden.</translation>
+    </message>
+    <message>
+        <source>Add a security key…</source>
+        <translation>Sicherheitsschlüssel hinzufügen …</translation>
+    </message>
+    <message>
+        <source>Security key</source>
+        <translation>Sicherheitsschlüssel</translation>
+    </message>
+    <message>
+        <source>PIN of the key</source>
+        <translation>PIN des Schlüssels</translation>
+    </message>
+    <message>
+        <source>Empty if it has a fingerprint reader.</source>
+        <translation>Leer, wenn er einen Fingerabdruckleser hat.</translation>
+    </message>
+    <message>
+        <source>Plug in the key and touch it when it blinks.</source>
+        <translation>Steck den Schlüssel ein und berühre ihn, wenn er blinkt.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten …</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
     </message>
 </context>
 <context>

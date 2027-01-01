@@ -13,6 +13,7 @@ use std::time::Duration;
 
 use ferrix_audio::Audio;
 use ferrix_auth::Secret;
+use ferrix_core::passkey::KeyHolder;
 use ferrix_core::vault::{self, Vault, VaultError};
 use ferrix_core::{
     BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Fetched, Member, MessageKind,
@@ -272,6 +273,7 @@ impl<S: Screen> Presenter<S> {
                     let tell = self.tell_studio.clone();
                     self.studio = Some(Studio::start(media, self.screen.pictures(), tell));
                 }
+                engine.send(Command::UseKey(KeyHolder(Arc::new(ferrix_passkey::UsbKey))));
                 self.engine = Some(engine);
                 Some(updates)
             }

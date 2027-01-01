@@ -1,0 +1,17 @@
+[package]
+name = "ferrix-passkey"
+description = "Security keys for Ferrix: passkeys over USB"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ctap-hid-fido2 = { version = "3.6.1", default-features = false, features = ["aws-lc-rs"] }
+ferrix-core.workspace = true
+tracing.workspace = true

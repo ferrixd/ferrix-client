@@ -12,6 +12,7 @@ mod buffer;
 mod config;
 pub mod engine;
 pub mod input;
+pub mod passkey;
 mod people;
 mod secrets;
 pub mod session;

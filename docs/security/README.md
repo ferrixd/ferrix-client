@@ -21,6 +21,11 @@
   here and says why. A changed key stops everything until the person accepts it.
   Each message has a key of its own that is deleted after its use. What was
   decrypted is in the database of the device, like all other messages.
+- **Passkeys** stay on the security key. Ferrix signs as
+  `https://<domain of the server>`, always asks the key to check the person, and
+  only does so over TLS. What it keeps afterwards is a login token of the
+  server, stored like a password; it is replaced at every start, and the old one
+  is revoked.
 - **Calls** use DTLS and SRTP like a browser. Calls between two people are also
   encrypted end to end if both programs can do it, and those in channels if they
   are started so; the code in the call shows whether somebody is in between.

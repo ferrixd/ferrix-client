@@ -15,6 +15,11 @@ state = "implemented"
 note = "Only in the core: neither the app nor the command line has an option for it yet."
 
 [[feature]]
+name = "Login with a passkey"
+state = "implemented"
+note = "On security keys with USB. The protocol is tested against ferrixd with a key made of software; no real security key was tried yet. Not the passkeys of Windows, macOS or a phone. The server has to allow https://<its domain> as the origin, without a port. Windows may want administrator rights for it. Not in the command line."
+
+[[feature]]
 name = "Login with OAUTHBEARER"
 state = "planned"
 

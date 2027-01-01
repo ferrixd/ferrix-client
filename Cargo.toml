@@ -46,6 +46,7 @@ ferrix-protocol = { git = "https://github.com/ferrixd/ferrixd", rev = "08a2c41a2
 ferrix-irc = { path = "crates/ferrix-irc" }
 ferrix-auth = { path = "crates/ferrix-auth" }
 ferrix-network = { path = "crates/ferrix-network" }
+ferrix-passkey = { path = "crates/ferrix-passkey" }
 ferrix-storage = { path = "crates/ferrix-storage" }
 ferrix-settings = { path = "crates/ferrix-settings" }
 ferrix-files = { path = "crates/ferrix-files" }

@@ -33,6 +33,7 @@ Dialog {
         if (account) {
             Ferrix.question({ ask: "devices" });
             Ferrix.question({ ask: "email" });
+            passkeys.begin();
         }
     }
     function change(what, question) {
@@ -127,6 +128,7 @@ Dialog {
         Label { Layout.fillWidth: true; color: Theme.muted; font.pixelSize: Theme.small; text: qsTr("Web browsers that stay logged in will need the password again. If somebody else may know your password, change it as well.") }
 
         KeyDevices { id: keyDevices; Layout.topMargin: 6 }
+        Passkeys { id: passkeys; Layout.topMargin: 6 }
 
         Heading { text: qsTr("E-mail") }
         Label { Layout.fillWidth: true; color: Theme.muted; text: dialog.email === undefined ? qsTr("Asking the server…") : dialog.email ? qsTr("%1. Only needed if you forget the password.").arg(dialog.email) : qsTr("None. Without one, a forgotten password cannot be replaced.") }

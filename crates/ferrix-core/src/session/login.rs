@@ -226,6 +226,7 @@ impl Session {
         // Announcements of the operators reach only those who want them.
         self.send(&Message::new("MODE", [self.nick.clone(), "+w".into()]));
         self.catch_up_direct();
+        self.renew_login_once();
     }
 
     /// Makes the keys anew, when the server compares names in another way than

@@ -81,6 +81,8 @@ pub(crate) fn run() -> Result<(), String> {
         report("libvpx", vpx, "for the pictures of calls (on Debian: libvpx-dev)");
     }
     if cfg!(target_os = "linux") {
+        let udev = output("pkg-config", &["--modversion", "libudev"]);
+        report("libudev", udev, "for security keys (on Debian: libudev-dev)");
         let pipewire = output("pkg-config", &["--modversion", "libpipewire-0.3"]);
         report(
             "PipeWire",

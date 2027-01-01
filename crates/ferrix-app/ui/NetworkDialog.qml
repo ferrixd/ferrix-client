@@ -88,6 +88,7 @@ Dialog {
         Layout.fillWidth: true
         spacing: 8
         TextButton { text: qsTr("Make an account…"); visible: !dialog.network || dialog.network.config.account === ""; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "register", account.text.trim() || nick.text.trim()) }
+        TextButton { text: qsTr("Log in with a passkey…"); enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "passkey", login.checked ? account.text.trim() : "") }
         TextButton { text: qsTr("Forgot the password?"); visible: login.checked; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "forgot", account.text.trim()) }
     }
     EnrollDialog {

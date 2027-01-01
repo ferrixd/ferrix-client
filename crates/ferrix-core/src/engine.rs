@@ -30,6 +30,7 @@ use crate::bots::{Call, Offer, Workflow};
 use crate::buffer::{BufferKind, IDLE_WINDOW, Member};
 use crate::config::{NetworkConfig, Problem};
 use crate::input::Input;
+use crate::passkey::{KeyHolder, KeyProblem, Made, Make};
 use crate::people::Profile;
 use crate::secrets::{Reply, Request, Secrecy, Standing};
 use crate::session::{CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
@@ -159,6 +160,8 @@ pub enum Command {
         config: NetworkConfig,
         step: Enroll,
     },
+    /// The device that makes and uses passkeys.
+    UseKey(KeyHolder),
     /// Does something with a call.
     Call {
         network: i64,
@@ -414,6 +417,10 @@ struct State {
     /// What workers asked the server.
     questions: HashMap<u64, oneshot::Sender<Vec<Message>>>,
     asked: u64,
+    /// What the device with passkeys did, for which network.
+    from_key: Option<mpsc::UnboundedReceiver<(i64, Result<Made, KeyProblem>)>>,
+    key_events: mpsc::UnboundedSender<(i64, Result<Made, KeyProblem>)>,
+    key: Option<KeyHolder>,
     /// Whether to take part in encrypted messages.
     keys: bool,
     /// Moves sound and pictures, for the network of the call.
@@ -476,6 +483,7 @@ impl State {
         let (events, from_io) = mpsc::channel(64);
         let (files, from_files) = files::Files::new();
         let (workers, from_workers) = mpsc::unbounded_channel();
+        let (key_events, from_key) = mpsc::unbounded_channel();
         let mut state = Self {
             store,
             settings,
@@ -493,6 +501,9 @@ impl State {
             workers,
             questions: HashMap::new(),
             asked: 0,
+            from_key: Some(from_key),
+            key_events,
+            key: None,
             keys,
             transport: Some(transport),
             calling: None,
@@ -546,6 +557,7 @@ impl State {
     }
 
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>) {
+        let Some(mut from_key) = self.from_key.take() else { return };
         let (Some(mut from_io), Some(mut from_files), Some(mut from_workers)) =
             (self.from_io.take(), self.from_files.take(), self.from_workers.take())
         else {
@@ -567,6 +579,12 @@ impl State {
                 Some(event) = from_io.recv() => self.event(event),
                 Some(event) = from_files.recv() => self.file_event(event),
                 Some(event) = from_workers.recv() => self.worker_event(event),
+                Some((id, made)) = from_key.recv() => {
+                    if let Some(network) = self.networks.get_mut(&id) {
+                        network.session.passkey_made(made);
+                        self.collect(id);
+                    }
+                }
                 Some(event) = heard(&mut self.transport) => self.call_event(event),
                 () = sleep_until(flush_at.unwrap_or_else(Instant::now)), if flush_at.is_some() => self.flush(),
                 _ = tick.tick() => self.tick(),
@@ -809,10 +827,11 @@ impl State {
                 let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
                 let updates = self.updates.clone();
                 let host = config.host.clone();
+                let key = self.key.clone();
                 match self.endpoint(&config, None) {
                     Ok(endpoint) => {
                         tokio::spawn(async move {
-                            let result = enroll::run(endpoint, limit, step).await;
+                            let result = enroll::run(endpoint, limit, step, key).await;
                             let _ = updates.send(Update::Enrolled { host, result });
                         });
                     }
@@ -820,6 +839,10 @@ impl State {
                         let _ = updates.send(Update::Enrolled { host, result: Enrolled::Failed(problem) });
                     }
                 }
+                return Ok(());
+            }
+            Command::UseKey(key) => {
+                self.key = Some(key);
                 return Ok(());
             }
             Command::Call { network: id, act } => {
@@ -1046,6 +1069,9 @@ impl State {
         if changes.password.is_some() || changes.account_deleted {
             self.account_changed(id, changes.password);
         }
+        if let Some(make) = changes.passkey {
+            self.make_passkey(id, make);
+        }
         if let Some(key) = changes.show {
             self.show(BufferId { network: id, key });
         }
@@ -1172,6 +1198,15 @@ impl State {
         self.search.1.truncate(MAX_HITS);
         let _ = self.updates.send(Update::Found { query: query.to_owned(), hits: self.search.1.clone() });
         Ok(())
+    }
+
+    /// Lets the device make a passkey, which waits for the person.
+    fn make_passkey(&self, id: i64, make: Make) {
+        let (events, key) = (self.key_events.clone(), self.key.clone());
+        tokio::task::spawn_blocking(move || {
+            let made = key.map_or_else(|| Err(KeyProblem::new("NO_KEY")), |key| key.0.make(&make));
+            let _ = events.send((id, made));
+        });
     }
 
     /// The account has a new password, or is gone.

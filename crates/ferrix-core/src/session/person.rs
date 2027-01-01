@@ -64,6 +64,23 @@ impl Session {
                 self.ask_account("logins", account(&["LOGINTOKEN", "REVOKE", "*"]), None);
                 self.ask(Asked::Nothing, account(&["TOKEN", "REVOKE"]));
             }
+            Question::Passkeys => {
+                if !self.has_passkeys() || !self.ask(Asked::Passkeys, account(&["PASSKEY", "LIST"])) {
+                    self.answer(Answer::Passkeys { passkeys: None });
+                }
+            }
+            Question::AddPasskey { name, pin } => {
+                let asked = Asked::PasskeyChallenge { name, pin };
+                if !self.ask(asked, account(&["PASSKEY", "CHALLENGE"])) {
+                    self.passkey_refused("NO_ANSWER", String::new());
+                }
+            }
+            Question::RenamePasskey { id, name } => {
+                self.ask_account("passkey-renamed", account(&["PASSKEY", "RENAME", &id, name.trim()]), None);
+            }
+            Question::RemovePasskey { id } => {
+                self.ask_account("passkey-removed", account(&["PASSKEY", "DEL", &id]), None);
+            }
             Question::DeleteAccount { password } => {
                 self.ask_account("delete", account(&["DROP", password.expose()]), None);
             }

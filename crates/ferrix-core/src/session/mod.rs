@@ -8,6 +8,7 @@ mod bots;
 mod calls;
 mod channel;
 mod login;
+mod passkey;
 mod person;
 mod receive;
 mod search;
@@ -29,6 +30,7 @@ use crate::answer::Answer;
 use crate::batch::Batches;
 use crate::buffer::{Buffer, BufferKind, IDLE_WINDOW, Member};
 use crate::config::Problem;
+use crate::passkey::Make;
 use crate::people::{IgnoreList, Profile};
 use crate::secrets::Request;
 
@@ -226,6 +228,8 @@ pub struct Changes {
     pub found: Option<(String, Vec<(String, ChatMessage)>)>,
     /// The account has this password now.
     pub password: Option<Secret>,
+    /// A passkey to make, for [`Session::passkey_made`].
+    pub passkey: Option<Make>,
     /// The account is gone.
     pub account_deleted: bool,
     /// A conversation the person asked for and wants to see.
@@ -275,6 +279,10 @@ struct Link {
     mode_names: BTreeMap<String, channel::NamedMode>,
     /// Whether the network has too many channels to list them all.
     many_channels: Option<bool>,
+    /// The ids of the passkeys of the account, as far as they were listed.
+    passkeys: Vec<String>,
+    /// The name for the passkey that is being made, and what it signs.
+    new_passkey: Option<(String, Vec<u8>)>,
     /// Channels whose members were asked about.
     looked: BTreeSet<String>,
     facts: secret::Facts,
@@ -323,6 +331,8 @@ pub struct Session {
     profiles: BTreeMap<String, Arc<Profile>>,
     /// Fields that are being saved, and what went wrong so far.
     profile_saving: Option<(usize, Option<(String, String)>)>,
+    /// The login token was replaced since the start.
+    renewed: bool,
     ignored: IgnoreList,
     /// Why the person is away, if they are.
     pub away: Option<String>,
@@ -361,6 +371,7 @@ impl Session {
             typing_sent: HashMap::new(),
             profiles: BTreeMap::new(),
             profile_saving: None,
+            renewed: false,
             ignored: IgnoreList::default(),
             away: None,
             bots: bots::Bots::default(),

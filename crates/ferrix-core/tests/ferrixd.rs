@@ -10,6 +10,8 @@
 
 #[path = "ferrixd/calls.rs"]
 mod calls;
+#[path = "ferrixd/passkeys.rs"]
+mod passkeys;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, Read as _, Write as _};

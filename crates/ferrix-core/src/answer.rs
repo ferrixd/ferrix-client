@@ -7,6 +7,7 @@ use ferrix_e2ee::{OwnDevice, Reader, Safety};
 use ferrix_storage::Ignored;
 use serde::{Deserialize, Serialize};
 
+use crate::passkey::Passkey;
 use crate::people::Profile;
 use crate::secrets::KeyQuestion;
 
@@ -122,6 +123,21 @@ pub enum Question {
         new: Secret,
     },
     EndLogins,
+    /// The passkeys of the account.
+    Passkeys,
+    AddPasskey {
+        name: String,
+        /// Of the device, if it has one.
+        #[serde(default)]
+        pin: Secret,
+    },
+    RenamePasskey {
+        id: String,
+        name: String,
+    },
+    RemovePasskey {
+        id: String,
+    },
     DeleteAccount {
         password: Secret,
     },
@@ -170,6 +186,10 @@ pub enum Answer {
     },
     Email {
         address: Option<String>,
+    },
+    /// None if the server has no passkeys, or the account cannot have any.
+    Passkeys {
+        passkeys: Option<Vec<Passkey>>,
     },
     /// Who can read a conversation, and the members who cannot, because they
     /// have no account.

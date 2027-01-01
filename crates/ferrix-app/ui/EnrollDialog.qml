@@ -2,13 +2,14 @@ import QtQuick
 import QtQuick.Layouts
 import "."
 
-// Makes an account on a server, or a new password for one.
+// Makes an account on a server, or a new password for one, or logs in with a
+// passkey.
 Dialog {
     id: dialog
 
     /// The network as it is set up so far.
     property var config: ({})
-    /// `ask`, `register`, `verify`, `forgot` or `reset`.
+    /// `ask`, `register`, `verify`, `forgot`, `reset` or `passkey`.
     property string step: "ask"
     /// What comes after the server has said what it wants.
     property string goal: "register"
@@ -20,7 +21,7 @@ Dialog {
     readonly property bool sets: step === "register" || step === "reset"
     readonly property int shortest: terms ? terms.minPassword : 0
     readonly property bool valid: {
-        if (waiting || !account.text.trim() || /\s/.test(account.text.trim()))
+        if (waiting || (step !== "passkey" && !account.text.trim()) || /\s/.test(account.text.trim()))
             return false;
         if (sets && (!password.text || password.problem || again.text !== password.text))
             return false;
@@ -33,7 +34,7 @@ Dialog {
     /// that was confirmed on the way.
     signal finished(string account, string password, var pin)
 
-    title: goal === "register" ? qsTr("Make an account on %1").arg(config.host || "") : qsTr("New password for %1").arg(config.host || "")
+    title: goal === "passkey" ? qsTr("Log in to %1 with a passkey").arg(config.host || "") : goal === "register" ? qsTr("Make an account on %1").arg(config.host || "") : qsTr("New password for %1").arg(config.host || "")
     preferredWidth: 460
 
     function begin(what, how, name) {
@@ -44,7 +45,7 @@ Dialog {
         problem = "";
         certificate = null;
         account.text = name;
-        for (const field of [email, code, password, again])
+        for (const field of [email, code, password, again, pin])
             field.text = "";
         open();
         send({ step: "ask" });
@@ -60,6 +61,7 @@ Dialog {
         const name = account.text.trim();
         switch (step) {
         case "register": return send({ step: "register", account: name, email: email.text.trim(), password: password.text });
+        case "passkey": return send({ step: "passkey", account: name, pin: pin.text });
         case "verify": return send({ step: "verify", account: name, code: code.text.trim() });
         case "forgot": return send({ step: "forgot", account: name });
         case "reset": return send({ step: "reset", account: name, code: code.text.trim(), password: password.text });
@@ -67,7 +69,7 @@ Dialog {
     }
     onClosed: {
         waiting = false;
-        password.text = again.text = "";
+        password.text = again.text = pin.text = "";
     }
 
     Connections {
@@ -86,11 +88,20 @@ Dialog {
                 }
                 return;
             }
+            if (event.login) {
+                dialog.finished(event.login.account, event.login.token, dialog.config.pin || null);
+                dialog.close();
+                return;
+            }
             if (event.terms) {
                 dialog.terms = event.terms;
                 dialog.step = dialog.goal;
                 if (dialog.goal === "register" && !event.terms.open)
                     dialog.problem = qsTr("This server does not let anybody make an account here. Ask its operator.");
+                else if (dialog.goal === "passkey" && !event.terms.passkeys)
+                    dialog.problem = qsTr("This server has no passkeys.");
+                else if (dialog.goal === "passkey")
+                    pin.input.forceActiveFocus();
                 else
                     (account.text ? (dialog.goal === "register" ? password : account) : account).input.forceActiveFocus();
                 return;
@@ -142,9 +153,10 @@ Dialog {
             Layout.fillWidth: true
             color: Theme.muted
             visible: text !== ""
-            text: dialog.step === "verify" ? qsTr("The server has sent a code to your e-mail address.") : dialog.step === "forgot" ? qsTr("The server sends a code to the e-mail address of the account, if it has one.") : dialog.step === "reset" ? qsTr("If the account has an e-mail address, a code is on its way.") : ""
+            text: dialog.step === "passkey" ? dialog.waiting ? qsTr("Plug in the key and touch it when it blinks.") : qsTr("For a passkey on a security key with USB. Ferrix gets a login from the server for the next times, and renews it by itself.") : dialog.step === "verify" ? qsTr("The server has sent a code to your e-mail address.") : dialog.step === "forgot" ? qsTr("The server sends a code to the e-mail address of the account, if it has one.") : dialog.step === "reset" ? qsTr("If the account has an e-mail address, a code is on its way.") : ""
         }
-        Field { id: account; label: qsTr("Account"); enabled: dialog.step === "register" || dialog.step === "forgot"; onAccepted: dialog.go() }
+        Field { id: account; label: dialog.step === "passkey" ? qsTr("Account (optional)") : qsTr("Account"); enabled: ["register", "forgot", "passkey"].includes(dialog.step) && !dialog.waiting; onAccepted: dialog.go() }
+        Field { id: pin; visible: dialog.step === "passkey"; label: qsTr("PIN of the key"); hint: qsTr("Empty if it has a fingerprint reader."); secret: true; onAccepted: dialog.go() }
         Field { id: code; visible: dialog.step === "verify" || dialog.step === "reset"; label: qsTr("Code from the mail"); onAccepted: dialog.go() }
         Field {
             id: email
@@ -178,7 +190,7 @@ Dialog {
         },
         TextButton {
             visible: dialog.step !== "ask" && !(dialog.goal === "register" && dialog.terms && !dialog.terms.open)
-            text: dialog.waiting ? qsTr("Please wait…") : dialog.step === "forgot" ? qsTr("Send the code") : dialog.step === "reset" ? qsTr("Set the password") : dialog.step === "verify" ? qsTr("Confirm") : qsTr("Make the account")
+            text: dialog.waiting ? qsTr("Please wait…") : dialog.step === "passkey" ? qsTr("Log in") : dialog.step === "forgot" ? qsTr("Send the code") : dialog.step === "reset" ? qsTr("Set the password") : dialog.step === "verify" ? qsTr("Confirm") : qsTr("Make the account")
             kind: "primary"
             enabled: dialog.valid
             onClicked: dialog.go()

@@ -36,6 +36,7 @@
     <file>ModerationDialog.qml</file>
     <file>Navigation.qml</file>
     <file>NetworkDialog.qml</file>
+    <file>Passkeys.qml</file>
     <file>PersonDialog.qml</file>
     <file>Phone.qml</file>
     <file>PictureDialog.qml</file>

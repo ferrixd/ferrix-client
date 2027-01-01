@@ -346,6 +346,10 @@ pub(super) fn enrolled(host: &str, result: &Enrolled) -> Value {
     let mut value = match result {
         Enrolled::Terms(terms) => json!({ "terms": terms }),
         Enrolled::Answer(outcome) => json!({ "result": outcome }),
+        // It goes the same way as a password that is typed in.
+        Enrolled::Login { account, token } => {
+            json!({ "login": { "account": account, "token": token.expose() } })
+        }
         Enrolled::Failed(why) => json!({ "problem": problem(why) }),
     };
     value["what"] = json!("enrolled");

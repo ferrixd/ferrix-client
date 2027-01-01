@@ -32,6 +32,14 @@ pub(super) enum Asked {
     /// The request with this number is from the worker for encryption.
     Keys(u64),
     Person(String),
+    Passkeys,
+    /// What to sign for a new passkey with this name.
+    PasskeyChallenge {
+        name: String,
+        pin: ferrix_auth::Secret,
+    },
+    /// A login token in place of this one.
+    LoginToken(ferrix_auth::Secret),
     Devices,
     Email,
     Search(String),
@@ -137,6 +145,9 @@ impl Session {
             Asked::Account(key) => self.on_account_of(&key, answer),
             Asked::Keys(id) => self.on_keys_answer(id, answer),
             Asked::Person(nick) => self.on_person(&nick, answer),
+            Asked::Passkeys => self.on_passkeys(answer),
+            Asked::PasskeyChallenge { name, pin } => self.on_passkey_challenge(name, pin, answer),
+            Asked::LoginToken(old) => self.on_login_token(&old, answer),
             Asked::Devices => {
                 self.answer(Answer::Devices { devices: super::person::devices(answer, time::now()) })
             }
@@ -161,6 +172,8 @@ impl Session {
                     match what {
                         "password" => self.changes.password = password,
                         "delete" => self.changes.account_deleted = true,
+                        // These also end the login token of this device.
+                        "logins" | "passkey-removed" => self.renew_login(),
                         _ => {}
                     }
                 }
@@ -179,6 +192,7 @@ impl Session {
                     continue;
                 }
                 Asked::Profile { .. } => "profile",
+                Asked::PasskeyChallenge { .. } => "passkey-added",
                 _ => continue,
             };
             let outcome = Outcome::Refused { code: "NO_ANSWER".into(), text: String::new() };

@@ -17,6 +17,10 @@ const CHUNK: usize = 400;
 /// The most base64 a server may send as one challenge.
 const MAX_CHALLENGE: usize = 16_384;
 
+/// What a login token of ferrixd starts with. It stands for the password, but
+/// only PLAIN can carry it.
+pub const TOKEN: &str = "fxlt1.";
+
 /// A way to log in.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
@@ -95,6 +99,7 @@ impl Exchange {
             Method::External => return Err(AuthError::NoMechanism),
             Method::Scram => scram().ok_or(AuthError::NoMechanism)??,
             Method::Plain => plain()?,
+            Method::Auto if credentials.password.expose().starts_with(TOKEN) => plain()?,
             Method::Auto => match scram() {
                 Some(step) => step?,
                 None => plain()?,
@@ -159,7 +164,8 @@ impl Exchange {
 
 /// Splits a response as SASL 3.1 asks for: a last part of exactly 400 bytes is
 /// followed by an empty one.
-fn chunks(encoded: &str) -> Vec<String> {
+#[must_use]
+pub fn chunks(encoded: &str) -> Vec<String> {
     let mut parts: Vec<String> =
         encoded.as_bytes().chunks(CHUNK).map(|part| String::from_utf8_lossy(part).into_owned()).collect();
     if parts.last().is_none_or(|part| part.len() == CHUNK) {
