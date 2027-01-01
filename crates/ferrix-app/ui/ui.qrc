@@ -1,0 +1,34 @@
+<RCC>
+  <qresource prefix="/ferrix/ui">
+    <file>qmldir</file>
+    <file>Avatar.qml</file>
+    <file>Badge.qml</file>
+    <file>CertificateDialog.qml</file>
+    <file>Choice.qml</file>
+    <file>Composer.qml</file>
+    <file>Conversation.qml</file>
+    <file>Dialog.qml</file>
+    <file>EmojiMenu.qml</file>
+    <file>Ferrix.qml</file>
+    <file>Field.qml</file>
+    <file>Icon.qml</file>
+    <file>IconButton.qml</file>
+    <file>JoinDialog.qml</file>
+    <file>Label.qml</file>
+    <file>Main.qml</file>
+    <file>Members.qml</file>
+    <file>MessageRow.qml</file>
+    <file>Navigation.qml</file>
+    <file>NetworkDialog.qml</file>
+    <file>SearchPane.qml</file>
+    <file>SecurityDialog.qml</file>
+    <file>ServerBar.qml</file>
+    <file>SettingsDialog.qml</file>
+    <file>StartPage.qml</file>
+    <file>Switcher.qml</file>
+    <file>TextButton.qml</file>
+    <file>Theme.qml</file>
+    <file>Toast.qml</file>
+    <file>Toggle.qml</file>
+  </qresource>
+</RCC>

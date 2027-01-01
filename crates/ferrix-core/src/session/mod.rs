@@ -1,0 +1,491 @@
+//! One network, without any I/O.
+//!
+//! The conversations outlive a connection; what was negotiated does not and is
+//! in [`Link`].
+
+mod login;
+mod receive;
+mod send;
+
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
+
+use ferrix_auth::{Credentials, Exchange};
+use ferrix_irc::{CapSet, Isupport, Message, format, time};
+use ferrix_storage::{ChatMessage, Delivery, EventKind, MessageKind, SavedBuffer};
+
+use crate::batch::Batches;
+use crate::buffer::{Buffer, BufferKind, IDLE_WINDOW, Member};
+use crate::config::Problem;
+
+/// The key of the conversation with the server itself.
+pub const SERVER: &str = "";
+
+/// How far a connection is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Phase {
+    #[default]
+    Offline,
+    /// The address is looked up, and TLS is set up.
+    Connecting,
+    Negotiating,
+    Authenticating,
+    Registering,
+    /// Registered: messages can be sent.
+    Online,
+    /// The connection was lost, and is tried again soon.
+    Waiting,
+}
+
+/// Who the person is on this network.
+#[derive(Debug, Clone, Default)]
+pub struct Identity {
+    pub nick: String,
+    pub realname: String,
+    /// The login; `None` for a guest.
+    pub credentials: Option<Credentials>,
+}
+
+/// Settings that change what a session sends.
+#[derive(Debug, Clone, Copy)]
+pub struct Options {
+    pub typing: bool,
+    pub sync_read: bool,
+}
+
+/// Something for the database.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StoreOp {
+    Buffer { key: String, name: String },
+    Forget { key: String },
+    Rename { from: String, to: String, name: String },
+    Save { key: String, message: Arc<ChatMessage> },
+    Redact { key: String, msgid: String },
+    React { key: String, msgid: String, emoji: String, nick: String, on: bool },
+    Read { key: String, time: i64 },
+}
+
+/// A short text for the person, outside of any conversation.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Notice {
+    /// The server refused something, in its own words.
+    Refused(String),
+    /// Somebody wants the person to come to a channel.
+    Invited { by: String, channel: String },
+}
+
+/// What has changed since the last look.
+#[derive(Debug, Default)]
+pub struct Changes {
+    pub network: bool,
+    pub buffers: bool,
+    pub messages: BTreeSet<String>,
+    pub members: BTreeSet<String>,
+    pub typing: BTreeSet<String>,
+    pub store: Vec<StoreOp>,
+    pub notices: Vec<Notice>,
+    /// A conversation the person asked for and wants to see.
+    pub show: Option<String>,
+    /// The connection must be closed, for this reason.
+    pub fatal: Option<Problem>,
+    /// The host promises TLS on this port, and the connection has none.
+    pub upgrade: Option<u16>,
+    /// The host promises TLS for so many seconds.
+    pub sts_duration: Option<u64>,
+}
+
+/// A line to send, and how much of the flood limit it takes.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Outgoing {
+    pub line: String,
+    pub cost: f32,
+}
+
+/// What belongs to one connection.
+#[derive(Debug, Default)]
+struct Link {
+    protected: bool,
+    caps: CapSet,
+    /// `CAP REQ` lines without an answer.
+    requests: usize,
+    negotiated: bool,
+    isupport: Isupport,
+    batches: Batches,
+    exchange: Option<Exchange>,
+    logged_in: bool,
+    /// Messages waiting for their echo: conversation and local id.
+    pending: HashMap<String, (String, i64)>,
+    labels: u64,
+    nick_tries: u32,
+    catch_up: HashMap<String, CatchUp>,
+    /// Conversations an older page was asked for.
+    older: BTreeSet<String>,
+    motd: Vec<String>,
+    error: Option<String>,
+}
+
+/// Loading what was missed while away, newest first.
+#[derive(Debug, Clone, Copy)]
+struct CatchUp {
+    /// The newest message from before.
+    known: i64,
+    pages: u32,
+}
+
+/// One network.
+#[derive(Debug)]
+pub struct Session {
+    identity: Identity,
+    options: Options,
+    ids: Arc<AtomicI64>,
+    pub phase: Phase,
+    pub nick: String,
+    pub account: Option<String>,
+    pub network_name: Option<String>,
+    buffers: BTreeMap<String, Buffer>,
+    /// The conversation on the screen.
+    open: Option<String>,
+    /// A channel to show as soon as the server lets the person in.
+    show_joined: Option<String>,
+    typing: HashMap<String, HashMap<String, i64>>,
+    typing_sent: HashMap<String, i64>,
+    link: Link,
+    out: VecDeque<Outgoing>,
+    changes: Changes,
+}
+
+impl Session {
+    /// A network that is offline. `ids` gives each message its local id.
+    #[must_use]
+    pub fn new(identity: Identity, options: Options, ids: Arc<AtomicI64>) -> Self {
+        let mut buffers = BTreeMap::new();
+        buffers.insert(SERVER.to_owned(), Buffer::new("", BufferKind::Server, i64::MAX));
+        Self {
+            nick: identity.nick.clone(),
+            identity,
+            options,
+            ids,
+            phase: Phase::Offline,
+            account: None,
+            network_name: None,
+            buffers,
+            open: None,
+            show_joined: None,
+            typing: HashMap::new(),
+            typing_sent: HashMap::new(),
+            link: Link::default(),
+            out: VecDeque::new(),
+            changes: Changes::default(),
+        }
+    }
+
+    /// Brings back a conversation with its newest messages.
+    pub fn restore(&mut self, key: &str, saved: SavedBuffer, messages: Vec<ChatMessage>) {
+        let mut buffer = Buffer::new(&saved.name, self.kind_of(&saved.name), saved.read);
+        buffer.draft = saved.draft;
+        buffer.store_exhausted = messages.len() < IDLE_WINDOW;
+        buffer.messages = messages.into_iter().map(Arc::new).collect();
+        self.buffers.insert(key.to_owned(), buffer);
+        self.recount(key);
+    }
+
+    pub const fn set_options(&mut self, options: Options) {
+        self.options = options;
+    }
+
+    pub fn set_identity(&mut self, identity: Identity) {
+        if self.phase != Phase::Online {
+            self.nick.clone_from(&identity.nick);
+        }
+        self.identity = identity;
+    }
+
+    /// Everything that has changed since the last call.
+    pub fn take_changes(&mut self) -> Changes {
+        std::mem::take(&mut self.changes)
+    }
+
+    /// The lines to send.
+    pub fn take_output(&mut self) -> VecDeque<Outgoing> {
+        std::mem::take(&mut self.out)
+    }
+
+    /// The conversations with their keys; the one with the server first.
+    pub fn buffers(&self) -> impl Iterator<Item = (&str, &Buffer)> {
+        self.buffers.iter().map(|(key, buffer)| (key.as_str(), buffer))
+    }
+
+    #[must_use]
+    pub fn buffer(&self, key: &str) -> Option<&Buffer> {
+        self.buffers.get(key)
+    }
+
+    #[must_use]
+    pub const fn caps(&self) -> &CapSet {
+        &self.link.caps
+    }
+
+    #[must_use]
+    pub const fn isupport(&self) -> &Isupport {
+        &self.link.isupport
+    }
+
+    /// What the server said when it closed the connection.
+    #[must_use]
+    pub fn last_error(&self) -> Option<&str> {
+        self.link.error.as_deref()
+    }
+
+    /// Who is writing in a conversation.
+    #[must_use]
+    pub fn typing(&self, key: &str) -> Vec<String> {
+        let mut nicks: Vec<_> = self.typing.get(key).map_or(Vec::new(), |t| t.keys().cloned().collect());
+        nicks.sort();
+        nicks
+    }
+
+    /// The members of a channel, highest rank first.
+    #[must_use]
+    pub fn members(&self, key: &str) -> Vec<Member> {
+        let Some(buffer) = self.buffers.get(key) else { return Vec::new() };
+        let ranks = self.link.isupport.ranks();
+        let rank = |member: &Member| {
+            let highest = member.prefixes.chars().next();
+            ranks.iter().position(|&(_, prefix)| Some(prefix) == highest).unwrap_or(ranks.len())
+        };
+        // The map is sorted by name, and the sort keeps that order.
+        let mut members: Vec<Member> = buffer.members.values().cloned().collect();
+        members.sort_by_key(rank);
+        members
+    }
+
+    /// Forgets who was writing and stopped without saying so.
+    pub fn tick(&mut self, now: i64) {
+        for (key, nicks) in &mut self.typing {
+            let before = nicks.len();
+            nicks.retain(|_, until| *until > now);
+            if nicks.len() < before {
+                self.changes.typing.insert(key.clone());
+            }
+        }
+    }
+
+    /// The connection is gone, or there is none yet.
+    pub fn disconnected(&mut self, phase: Phase) {
+        self.set_phase(phase);
+        self.link = Link { isupport: std::mem::take(&mut self.link.isupport), ..Link::default() };
+        self.out.clear();
+        self.account = None;
+        for (key, buffer) in &mut self.buffers {
+            buffer.joined = false;
+            buffer.names = None;
+            if !buffer.members.is_empty() {
+                buffer.members.clear();
+                self.changes.members.insert(key.clone());
+            }
+            for message in &mut buffer.messages {
+                if message.delivery == Delivery::Sending {
+                    Arc::make_mut(message).delivery = Delivery::Unknown;
+                    self.changes.messages.insert(key.clone());
+                }
+            }
+            if self.typing.remove(key).is_some() {
+                self.changes.typing.insert(key.clone());
+            }
+        }
+        self.changes.buffers = true;
+    }
+
+    fn set_phase(&mut self, phase: Phase) {
+        self.phase = phase;
+        self.changes.network = true;
+    }
+
+    fn fail(&mut self, problem: Problem) {
+        self.changes.fatal.get_or_insert(problem);
+    }
+
+    fn fold(&self, name: &str) -> String {
+        self.link.isupport.casemapping().fold(name)
+    }
+
+    fn is_me(&self, nick: &str) -> bool {
+        self.link.isupport.casemapping().eq(nick, &self.nick)
+    }
+
+    fn kind_of(&self, name: &str) -> BufferKind {
+        if name.is_empty() {
+            BufferKind::Server
+        } else if self.link.isupport.is_channel(name) {
+            BufferKind::Channel
+        } else {
+            BufferKind::Direct
+        }
+    }
+
+    fn next_id(&self) -> i64 {
+        self.ids.fetch_add(1, Ordering::Relaxed)
+    }
+
+    /// The key of a conversation, which is created when there is none.
+    fn ensure(&mut self, name: &str, read: i64) -> String {
+        let key = self.fold(name);
+        if !self.buffers.contains_key(&key) {
+            self.buffers.insert(key.clone(), Buffer::new(name, self.kind_of(name), read));
+            self.changes.buffers = true;
+            self.changes.store.push(StoreOp::Buffer { key: key.clone(), name: name.to_owned() });
+        }
+        key
+    }
+
+    fn recount(&mut self, key: &str) {
+        let nick = self.nick.clone();
+        if let Some(buffer) = self.buffers.get_mut(key) {
+            let before = (buffer.unread, buffer.mentions);
+            let direct = buffer.kind == BufferKind::Direct;
+            buffer.recount(|m| direct || format::mentions(&m.text, &nick));
+            self.changes.buffers |= before != (buffer.unread, buffer.mentions);
+        }
+    }
+
+    /// Adds a line about something that happened now or at `time`.
+    fn event(&mut self, key: &str, kind: EventKind, nick: &str, text: &str, time: i64) {
+        let id = self.next_id();
+        let open = self.open.as_deref() == Some(key);
+        if let Some(buffer) = self.buffers.get_mut(key) {
+            buffer.insert(ChatMessage {
+                id,
+                time,
+                nick: nick.to_owned(),
+                text: text.to_owned(),
+                kind: MessageKind::Event(kind),
+                ..ChatMessage::default()
+            });
+            buffer.trim(open);
+            self.changes.messages.insert(key.to_owned());
+        }
+    }
+
+    fn send(&mut self, message: &Message) {
+        self.send_with_cost(message, 1.0);
+    }
+
+    fn send_with_cost(&mut self, message: &Message, cost: f32) {
+        // A message that cannot be written is a mistake of the caller or an
+        // odd name; not sending it is always right.
+        if let Ok(line) = message.to_line() {
+            self.out.push_back(Outgoing { line, cost });
+        }
+    }
+
+    // --- what the person does ---
+
+    /// Shows a conversation, or none.
+    pub fn open(&mut self, key: Option<&str>) {
+        if let Some(previous) = self.open.take()
+            && let Some(buffer) = self.buffers.get_mut(&previous)
+        {
+            buffer.trim(false);
+        }
+        self.open = key.map(str::to_owned);
+    }
+
+    /// Shows a channel once it was joined.
+    pub fn show_when_joined(&mut self, key: &str) {
+        self.show_joined = Some(key.to_owned());
+    }
+
+    /// The person has seen everything in a conversation.
+    pub fn mark_read(&mut self, key: &str) {
+        let Some(buffer) = self.buffers.get_mut(key) else { return };
+        let newest = buffer.newest();
+        if newest <= buffer.read || buffer.kind == BufferKind::Server {
+            return;
+        }
+        buffer.read = newest;
+        let name = buffer.name.clone();
+        self.changes.store.push(StoreOp::Read { key: key.to_owned(), time: newest });
+        self.recount(key);
+        if self.options.sync_read && self.phase == Phase::Online && self.link.caps.has("draft/read-marker") {
+            self.send(&Message::new("MARKREAD", [name, format!("timestamp={}", time::render(newest))]));
+        }
+    }
+
+    pub fn set_draft(&mut self, key: &str, text: &str) {
+        if let Some(buffer) = self.buffers.get_mut(key) {
+            text.clone_into(&mut buffer.draft);
+        }
+    }
+
+    /// Where the older messages in the database start.
+    #[must_use]
+    pub fn oldest(&self, key: &str) -> Option<(i64, i64)> {
+        self.buffers.get(key)?.messages.first().map(|m| (m.time, m.id))
+    }
+
+    /// Adds older messages from the database, and asks the server when there
+    /// are none.
+    pub fn add_older(&mut self, key: &str, messages: Vec<ChatMessage>) {
+        let Some(buffer) = self.buffers.get_mut(key) else { return };
+        if messages.is_empty() {
+            buffer.store_exhausted = true;
+            self.request_older(key);
+            return;
+        }
+        buffer.messages.splice(0..0, messages.into_iter().map(Arc::new));
+        self.changes.messages.insert(key.to_owned());
+    }
+
+    /// Adds what the database still has from an earlier conversation of the
+    /// same name, after a new one was started.
+    pub fn adopt(&mut self, key: &str, messages: Vec<ChatMessage>) {
+        let Some(buffer) = self.buffers.get_mut(key) else { return };
+        buffer.store_exhausted = messages.len() < IDLE_WINDOW;
+        for message in messages {
+            if message.msgid.as_deref().is_none_or(|id| buffer.position(id).is_none()) {
+                buffer.insert(message);
+                self.changes.messages.insert(key.to_owned());
+            }
+        }
+        self.recount(key);
+    }
+
+    fn request_older(&mut self, key: &str) {
+        let Some(buffer) = self.buffers.get(key) else { return };
+        let can = self.phase == Phase::Online
+            && self.link.caps.has("draft/chathistory")
+            && buffer.kind != BufferKind::Server
+            && !buffer.complete;
+        if !can || !self.link.older.insert(key.to_owned()) {
+            return;
+        }
+        let selector = buffer
+            .messages
+            .iter()
+            .find(|m| !matches!(m.kind, MessageKind::Event(_)) && m.delivery == Delivery::Confirmed)
+            .map(|m| selector(m));
+        let name = buffer.name.clone();
+        let limit = self.page_size();
+        self.send(&match selector {
+            Some(selector) => Message::new("CHATHISTORY", ["BEFORE".into(), name, selector, limit]),
+            None => Message::new("CHATHISTORY", ["LATEST".into(), name, "*".into(), limit]),
+        });
+    }
+
+    fn page_size(&self) -> String {
+        self.link.isupport.history_limit().unwrap_or(100).min(100).to_string()
+    }
+}
+
+/// Names a message in a `CHATHISTORY` request. The id is better than the time,
+/// which several messages can share.
+fn selector(message: &ChatMessage) -> String {
+    match &message.msgid {
+        Some(msgid) => format!("msgid={msgid}"),
+        None => format!("timestamp={}", time::render(message.time)),
+    }
+}
+
+#[cfg(test)]
+mod tests;

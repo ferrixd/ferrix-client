@@ -1,0 +1,636 @@
+//! Turns what the engine reports into what the interface shows.
+//!
+//! This knows nothing of Qt. It runs in a thread of its own, so that a flood
+//! of messages does not hold up the interface.
+
+mod render;
+
+use std::collections::{BTreeMap, HashMap};
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use ferrix_auth::Secret;
+use ferrix_core::vault::{self, Vault, VaultError};
+use ferrix_core::{
+    BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Member, MessageKind, NetworkView, Phase,
+    Update, input,
+};
+use ferrix_settings::Settings;
+use ferrix_storage::{Hit, StorageError, Store};
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use zeroize::Zeroizing;
+
+use crate::request::{Id, Request};
+use crate::rows::{Row, Step, steps};
+
+/// The lists on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum List {
+    Networks,
+    /// The conversations of the network that is shown.
+    Conversations,
+    Messages,
+    Members,
+    Hits,
+}
+
+/// Everything else on the screen, each as one JSON value.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub(crate) enum Part {
+    /// Whether the database is open, and what is going on overall.
+    Overview,
+    /// The conversation that is open, and its network.
+    Current,
+    /// All conversations, for switching quickly.
+    Everywhere,
+    Settings,
+}
+
+/// Where the interface is.
+pub(crate) trait Screen {
+    fn list(&mut self, list: List, steps: Vec<Step>);
+    fn part(&mut self, part: Part, json: String);
+    /// Something that happened once.
+    fn event(&mut self, json: String);
+}
+
+/// Where the files are.
+#[derive(Debug, Clone)]
+pub(crate) struct Paths {
+    pub(crate) settings: PathBuf,
+    pub(crate) data: PathBuf,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Stage {
+    Starting,
+    Locked {
+        new: bool,
+    },
+    Ready,
+    /// Ferrix cannot work; the text says why.
+    Failed(String),
+}
+
+/// What makes a row of a message, to draw only changed ones again.
+struct Drawn {
+    message: Arc<ChatMessage>,
+    around: render::Around,
+    row: Row,
+}
+
+pub(crate) struct Presenter<S> {
+    screen: S,
+    paths: Paths,
+    settings: Settings,
+    stage: Stage,
+    engine: Option<Engine>,
+    networks: Vec<NetworkView>,
+    buffers: Vec<BufferView>,
+    /// The network in the navigation.
+    network: Option<i64>,
+    /// The newest network before one was added, which is shown once it exists.
+    adding: Option<i64>,
+    /// The conversation on the screen.
+    open: Option<BufferId>,
+    /// What was open last in each network.
+    last: BTreeMap<i64, String>,
+    messages: Vec<Arc<ChatMessage>>,
+    complete: bool,
+    members: Vec<Member>,
+    typing: Vec<String>,
+    /// How many messages were unread when the conversation was opened, until
+    /// it is known which one is the first.
+    unread: usize,
+    first_unread: Option<i64>,
+    hits: Vec<Hit>,
+    drawn: HashMap<i64, Drawn>,
+    lists: HashMap<List, Vec<Row>>,
+    parts: HashMap<Part, String>,
+}
+
+impl<S: Screen> Presenter<S> {
+    pub(crate) fn new(screen: S, paths: Paths) -> Self {
+        Self {
+            screen,
+            paths,
+            settings: Settings::default(),
+            stage: Stage::Starting,
+            engine: None,
+            networks: Vec::new(),
+            buffers: Vec::new(),
+            network: None,
+            adding: None,
+            open: None,
+            last: BTreeMap::new(),
+            messages: Vec::new(),
+            complete: false,
+            members: Vec::new(),
+            typing: Vec::new(),
+            unread: 0,
+            first_unread: None,
+            hits: Vec::new(),
+            drawn: HashMap::new(),
+            lists: HashMap::new(),
+            parts: HashMap::new(),
+        }
+    }
+
+    /// Runs until the interface is gone.
+    pub(crate) async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>) {
+        let mut updates = self.start();
+        loop {
+            tokio::select! {
+                request = requests.recv() => match request {
+                    Some(Request::Unlock { passphrase }) => {
+                        if let Some(new) = self.unlock(passphrase.0) {
+                            updates = Some(new);
+                        }
+                    }
+                    Some(request) => self.request(request),
+                    None => return,
+                },
+                update = next(&mut updates) => match update {
+                    Some(update) => self.update(update),
+                    None => updates = None,
+                },
+            }
+        }
+    }
+
+    // --- start ---
+
+    fn start(&mut self) -> Option<mpsc::UnboundedReceiver<Update>> {
+        let result = Settings::load(&self.paths.settings);
+        match result {
+            Ok(settings) => self.settings = settings,
+            Err(error) => {
+                return self.fail(&format!("{}\n\n{error}", self.paths.settings.display()));
+            }
+        }
+        self.show_settings();
+        match vault::open(&self.paths.data) {
+            Ok(Vault::Open(store)) => self.begin(*store),
+            Ok(Vault::Locked { new }) => {
+                self.stage = Stage::Locked { new };
+                self.show_overview();
+                None
+            }
+            Err(error) => self.fail(&error.to_string()),
+        }
+    }
+
+    fn fail(&mut self, text: &str) -> Option<mpsc::UnboundedReceiver<Update>> {
+        self.stage = Stage::Failed(text.to_owned());
+        self.show_settings();
+        self.show_overview();
+        None
+    }
+
+    fn unlock(&mut self, passphrase: String) -> Option<mpsc::UnboundedReceiver<Update>> {
+        if !matches!(self.stage, Stage::Locked { .. }) {
+            return None;
+        }
+        let why = match vault::open_with_passphrase(&self.paths.data, Zeroizing::new(passphrase)) {
+            Ok(store) => return self.begin(store),
+            Err(VaultError::TooShort) => json!({ "what": "unlock-failed", "why": "short" }),
+            Err(VaultError::Storage(StorageError::WrongKey)) => {
+                json!({ "what": "unlock-failed", "why": "wrong" })
+            }
+            Err(error) => json!({ "what": "unlock-failed", "why": "other", "detail": error.to_string() }),
+        };
+        self.screen.event(why.to_string());
+        None
+    }
+
+    fn begin(&mut self, store: Store) -> Option<mpsc::UnboundedReceiver<Update>> {
+        match Engine::start(store, self.settings.clone()) {
+            Ok((engine, updates)) => {
+                self.engine = Some(engine);
+                Some(updates)
+            }
+            Err(error) => self.fail(&error.to_string()),
+        }
+    }
+
+    // --- what the person wants ---
+
+    fn send(&self, command: Command) {
+        if let Some(engine) = &self.engine {
+            engine.send(command);
+        }
+    }
+
+    fn with_open(&self, command: impl FnOnce(BufferId) -> Command) {
+        if let Some(open) = &self.open {
+            self.send(command(open.clone()));
+        }
+    }
+
+    fn request(&mut self, request: Request) {
+        match request {
+            // Handled by `run`, which gets the new receiver.
+            Request::Unlock { .. } => {}
+            Request::AddNetwork { config, password, channels } => {
+                self.adding = Some(self.latest_network());
+                self.send(Command::AddNetwork { config, password: Secret::new(password.0), channels });
+            }
+            Request::EditNetwork { id, mut config, password } => {
+                // What was confirmed for one server says nothing about another.
+                let moved = self.networks.iter().find(|n| n.id == id).is_none_or(|network| {
+                    (&network.config.host, network.config.port) != (&config.host, config.port)
+                });
+                if moved {
+                    config.pin = None;
+                }
+                let password = password.map(|password| Secret::new(password.0));
+                self.send(Command::UpdateNetwork { id, config, password });
+            }
+            Request::RemoveNetwork { id } => self.send(Command::RemoveNetwork(id)),
+            Request::Connect { id } => self.send(Command::Connect(id)),
+            Request::Disconnect { id } => self.send(Command::Disconnect(id)),
+            Request::Trust { id, fingerprint } => {
+                if let Ok(fingerprint) = fingerprint.parse() {
+                    self.send(Command::AcceptCertificate { id, fingerprint });
+                }
+            }
+            Request::ShowNetwork { id } => self.show_network(id),
+            Request::Open { id } => self.send(Command::Open(Some(id.0))),
+            Request::Step { by, unread } => self.step(by, unread),
+            Request::Close { id } => self.send(Command::Close(id.0)),
+            Request::LoadOlder => self.with_open(Command::LoadOlder),
+            Request::Send { id, text, reply } => {
+                // The interface has checked it already.
+                if let Ok(input) = input::parse(&text) {
+                    self.first_unread = None;
+                    self.send(Command::Input { buffer: id.0, input, reply_to: reply });
+                }
+            }
+            Request::Retry { message } => self.with_open(|buffer| Command::Retry { buffer, id: message }),
+            Request::Discard { message } => self.with_open(|buffer| Command::Discard { buffer, id: message }),
+            Request::React { msgid, emoji, on } => {
+                self.with_open(|buffer| Command::React { buffer, msgid, emoji, on });
+            }
+            Request::Redact { msgid } => self.with_open(|buffer| Command::Redact { buffer, msgid }),
+            Request::Typing { active } => self.with_open(|buffer| Command::Typing { buffer, active }),
+            Request::Read => self.with_open(Command::MarkRead),
+            Request::Draft { id, text } => self.send(Command::Draft { buffer: id.0, text }),
+            Request::Search { text } => self.send(Command::Search(text)),
+            Request::Settings { settings } => self.change_settings(*settings),
+        }
+    }
+
+    fn change_settings(&mut self, settings: Settings) {
+        // What the file would not accept when it is read must not get there.
+        let checked = settings.to_toml().and_then(|text| Settings::parse(&text));
+        match checked.and_then(|settings| settings.save(&self.paths.settings).map(|()| settings)) {
+            Ok(settings) => {
+                let redraw = self.settings.interface.show_join_part != settings.interface.show_join_part;
+                self.settings = settings;
+                self.send(Command::Settings(Box::new(self.settings.clone())));
+                if redraw {
+                    self.show_messages();
+                }
+            }
+            Err(error) => {
+                let event = json!({ "what": "settings-failed", "detail": error.to_string() });
+                self.screen.event(event.to_string());
+                // The interface shows the change already.
+                self.parts.remove(&Part::Settings);
+            }
+        }
+        self.show_settings();
+    }
+
+    /// The conversation to show in a network: the last one, or a channel.
+    fn preferred(&self, network: i64) -> Option<BufferId> {
+        let of = || self.buffers.iter().filter(move |b| b.id.network == network);
+        let last = self.last.get(&network);
+        of().find(|b| Some(&b.id.key) == last)
+            .or_else(|| of().find(|b| b.kind != BufferKind::Server))
+            .or_else(|| of().next())
+            .map(|b| b.id.clone())
+    }
+
+    fn show_network(&mut self, network: i64) {
+        self.network = Some(network);
+        if let Some(id) = self.preferred(network) {
+            self.send(Command::Open(Some(id)));
+        }
+        self.show_conversations();
+        self.show_networks();
+    }
+
+    fn step(&self, by: isize, unread: bool) {
+        let places: Vec<&BufferView> = self
+            .buffers
+            .iter()
+            .filter(|b| if unread { b.unread > 0 } else { b.kind != BufferKind::Server })
+            .filter(|b| unread || Some(b.id.network) == self.network)
+            .collect();
+        let Ok(count) = isize::try_from(places.len()) else { return };
+        if count == 0 {
+            return;
+        }
+        let now = places.iter().position(|b| Some(&b.id) == self.open.as_ref());
+        let now = now.and_then(|at| isize::try_from(at).ok());
+        let next = now.map_or(if by > 0 { 0 } else { count - 1 }, |now| (now + by).rem_euclid(count));
+        if let Some(buffer) = usize::try_from(next).ok().and_then(|next| places.get(next)) {
+            self.send(Command::Open(Some(buffer.id.clone())));
+        }
+    }
+
+    // --- what has changed ---
+
+    fn update(&mut self, update: Update) {
+        match update {
+            Update::Networks(networks) => {
+                self.networks = networks;
+                self.stage = Stage::Ready;
+                self.show_networks();
+                self.show_everywhere();
+                self.show_current();
+                self.show_overview();
+            }
+            Update::Buffers(buffers) => {
+                let before: usize = self.buffers.iter().map(|b| b.mentions).sum();
+                self.buffers = buffers;
+                self.choose();
+                self.show_networks();
+                self.show_conversations();
+                self.show_everywhere();
+                self.show_current();
+                self.show_overview();
+                if self.buffers.iter().map(|b| b.mentions).sum::<usize>() > before {
+                    self.screen.event(json!({ "what": "mentioned" }).to_string());
+                }
+            }
+            Update::Opened { buffer, draft } => {
+                self.unread = self.buffers.iter().find(|b| b.id == buffer).map_or(0, |b| b.unread);
+                self.first_unread = None;
+                self.last.insert(buffer.network, buffer.key.clone());
+                self.network = Some(buffer.network);
+                let event = json!({ "what": "opened", "id": Id::text(&buffer), "draft": draft });
+                self.open = Some(buffer);
+                self.messages.clear();
+                self.members.clear();
+                self.typing.clear();
+                self.drawn.clear();
+                self.show_networks();
+                self.show_conversations();
+                self.show_current();
+                // Before its messages, so that the interface can get ready.
+                self.screen.event(event.to_string());
+            }
+            Update::Messages { buffer, messages, complete } => {
+                if self.open.as_ref() == Some(&buffer) {
+                    self.messages = messages;
+                    self.complete = complete;
+                    self.show_messages();
+                    self.show_current();
+                }
+            }
+            Update::Members { buffer, members } => {
+                if self.open.as_ref() == Some(&buffer) {
+                    self.members = members;
+                    let rows = render::members(&self.members);
+                    self.show(List::Members, rows);
+                    self.show_current();
+                }
+            }
+            Update::Typing { buffer, nicks } => {
+                if self.open.as_ref() == Some(&buffer) {
+                    self.typing = nicks;
+                    self.show_current();
+                }
+            }
+            Update::Found { query, hits } => {
+                self.hits = hits;
+                let rows = self.hits.iter().map(|hit| {
+                    let name = self
+                        .buffers
+                        .iter()
+                        .find(|b| b.id.network == hit.network && b.id.key == hit.buffer)
+                        .map_or(hit.buffer.as_str(), |b| &b.name);
+                    render::hit(hit, name)
+                });
+                let rows = rows.collect();
+                self.show(List::Hits, rows);
+                self.screen
+                    .event(json!({ "what": "found", "query": query, "count": self.hits.len() }).to_string());
+            }
+            Update::Notice { network, notice } => {
+                self.screen.event(render::notice(network, &notice).to_string());
+            }
+            Update::StorageFailed(error) => {
+                if self.stage == Stage::Ready {
+                    let event = json!({ "what": "storage-failed", "detail": error });
+                    self.screen.event(event.to_string());
+                } else {
+                    self.fail(&error);
+                }
+            }
+        }
+    }
+
+    /// Networks that are added later have higher ids.
+    fn latest_network(&self) -> i64 {
+        self.buffers.iter().map(|b| b.id.network).max().unwrap_or(0)
+    }
+
+    /// Opens something else when there is nothing open any more, or something
+    /// new.
+    fn choose(&mut self) {
+        let latest = self.latest_network();
+        if self.adding.is_some_and(|before| latest > before) {
+            self.adding = None;
+            self.show_network(latest);
+            return;
+        }
+        if self.open.as_ref().is_some_and(|id| self.buffers.iter().any(|b| b.id == *id)) {
+            return;
+        }
+        let has_network = |id: &i64| self.buffers.iter().any(|b| b.id.network == *id);
+        match self.network.filter(has_network).or_else(|| self.buffers.first().map(|b| b.id.network)) {
+            Some(id) => self.show_network(id),
+            None => {
+                self.network = None;
+                self.open = None;
+                self.messages.clear();
+                self.drawn.clear();
+                self.show(List::Messages, Vec::new());
+                self.show(List::Members, Vec::new());
+            }
+        }
+    }
+
+    // --- what is shown ---
+
+    fn show(&mut self, list: List, rows: Vec<Row>) {
+        let old = self.lists.entry(list).or_default();
+        let steps = steps(old, &rows);
+        if !steps.is_empty() {
+            *old = rows;
+            self.screen.list(list, steps);
+        }
+    }
+
+    fn show_part(&mut self, part: Part, value: &Value) {
+        let json = value.to_string();
+        if self.parts.get(&part) != Some(&json) {
+            self.parts.insert(part, json.clone());
+            self.screen.part(part, json);
+        }
+    }
+
+    fn show_settings(&mut self) {
+        match serde_json::to_value(&self.settings) {
+            Ok(value) => self.show_part(Part::Settings, &value),
+            Err(error) => tracing::error!("settings: {error}"),
+        }
+    }
+
+    fn show_overview(&mut self) {
+        let (stage, detail) = match &self.stage {
+            Stage::Starting => ("starting", ""),
+            Stage::Locked { new: true } => ("new", ""),
+            Stage::Locked { new: false } => ("locked", ""),
+            Stage::Ready => ("ready", ""),
+            Stage::Failed(text) => ("failed", text.as_str()),
+        };
+        let value = json!({
+            "stage": stage,
+            "detail": detail,
+            "networks": self.networks.len(),
+            "mentions": self.buffers.iter().map(|b| b.mentions).sum::<usize>(),
+            "unread": self.buffers.iter().map(|b| b.unread).sum::<usize>(),
+            "minPassphrase": vault::MIN_PASSPHRASE,
+        });
+        self.show_part(Part::Overview, &value);
+    }
+
+    fn show_networks(&mut self) {
+        let rows = self.networks.iter().map(|network| {
+            let of = || self.buffers.iter().filter(|b| b.id.network == network.id);
+            let mut value = render::network(network);
+            value["current"] = json!(self.network == Some(network.id));
+            value["unread"] = json!(of().map(|b| b.unread).sum::<usize>());
+            value["mentions"] = json!(of().map(|b| b.mentions).sum::<usize>());
+            Row::new(network.id.to_string(), &value)
+        });
+        let rows = rows.collect();
+        self.show(List::Networks, rows);
+    }
+
+    fn show_conversations(&mut self) {
+        let mut before = None;
+        let mut rows = Vec::new();
+        for buffer in self.buffers.iter().filter(|b| Some(b.id.network) == self.network) {
+            let mut value = render::conversation(buffer);
+            value["current"] = json!(self.open.as_ref() == Some(&buffer.id));
+            value["heads"] = json!(before != Some(buffer.kind));
+            before = Some(buffer.kind);
+            rows.push(Row::new(Id::text(&buffer.id), &value));
+        }
+        self.show(List::Conversations, rows);
+    }
+
+    fn show_everywhere(&mut self) {
+        let all = self.buffers.iter().map(|buffer| {
+            let mut value = render::conversation(buffer);
+            let network = self.networks.iter().find(|n| n.id == buffer.id.network);
+            value["network"] = json!(network.map_or("", |n| n.name.as_str()));
+            value
+        });
+        let value = Value::Array(all.collect());
+        self.show_part(Part::Everywhere, &value);
+    }
+
+    fn show_current(&mut self) {
+        let network = self.networks.iter().find(|n| Some(n.id) == self.network);
+        let buffer = self.buffers.iter().find(|b| Some(&b.id) == self.open.as_ref());
+        let mut value = json!({
+            "id": "", "name": "", "topic": "", "kind": "server", "joined": false,
+            "network": network.map(render::network),
+        });
+        if let Some(buffer) = buffer {
+            let has = |cap: &str| network.is_some_and(|n| n.caps.iter().any(|c| c == cap));
+            let online = network.is_some_and(|n| n.phase == Phase::Online);
+            let can_write = match buffer.kind {
+                BufferKind::Channel => online && buffer.joined,
+                BufferKind::Direct => online,
+                BufferKind::Server => false,
+            };
+            value["id"] = json!(Id::text(&buffer.id));
+            value["name"] = json!(buffer.name);
+            value["topic"] = json!(ferrix_irc::format::to_rich(&buffer.topic));
+            value["kind"] = json!(render::kind(buffer.kind));
+            value["joined"] = json!(buffer.joined);
+            value["complete"] = json!(self.complete);
+            value["members"] = json!(self.members.len());
+            value["typing"] = json!(self.typing);
+            value["canWrite"] = json!(can_write);
+            value["canReact"] = json!(can_write && has("message-tags"));
+            value["canRedact"] = json!(can_write && has("draft/message-redaction"));
+        }
+        self.show_part(Part::Current, &value);
+    }
+
+    fn show_messages(&mut self) {
+        if self.unread > 0 && !self.messages.is_empty() {
+            let others = |m: &&Arc<ChatMessage>| !m.own && !matches!(m.kind, MessageKind::Event(_));
+            let first = self.messages.iter().rev().filter(others).take(self.unread).last();
+            self.first_unread = first.map(|m| m.id);
+            self.unread = 0;
+        }
+        let nick = self
+            .networks
+            .iter()
+            .find(|n| self.open.as_ref().is_some_and(|open| open.network == n.id))
+            .map_or("", |n| n.nick.as_str());
+        let shown = self.messages.iter().filter(|m| {
+            self.settings.interface.show_join_part
+                || !matches!(m.kind, MessageKind::Event(e) if render::is_minor(e))
+        });
+        let by_msgid: HashMap<&str, &Arc<ChatMessage>> =
+            self.messages.iter().filter_map(|m| Some((m.msgid.as_deref()?, m))).collect();
+        let mut rows = Vec::with_capacity(self.messages.len());
+        let mut drawn = HashMap::with_capacity(self.messages.len());
+        let mut previous: Option<&Arc<ChatMessage>> = None;
+        for message in shown {
+            let around = render::Around {
+                previous: previous.map_or(0, |p| p.time),
+                starts: previous.is_none_or(|p| render::starts_group(p, message)),
+                reply: message.reply_to.as_deref().and_then(|id| by_msgid.get(id)).map(|m| Arc::clone(m)),
+                first_unread: self.first_unread == Some(message.id),
+                nick: nick.to_owned(),
+            };
+            previous = Some(message);
+            let old = self
+                .drawn
+                .remove(&message.id)
+                .filter(|old| Arc::ptr_eq(&old.message, message) && old.around.same(&around));
+            let now = old.unwrap_or_else(|| Drawn {
+                message: Arc::clone(message),
+                row: render::message(message, &around),
+                around,
+            });
+            rows.push(now.row.clone());
+            drawn.insert(message.id, now);
+        }
+        self.drawn = drawn;
+        self.show(List::Messages, rows);
+    }
+}
+
+/// The next update; never, while there is no engine.
+async fn next(updates: &mut Option<mpsc::UnboundedReceiver<Update>>) -> Option<Update> {
+    match updates {
+        Some(updates) => updates.recv().await,
+        None => std::future::pending().await,
+    }
+}
+
+#[cfg(test)]
+mod tests;

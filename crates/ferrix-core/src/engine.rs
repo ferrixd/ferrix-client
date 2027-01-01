@@ -1,0 +1,864 @@
+//! Runs the networks: connections, sessions and the database.
+//!
+//! Everything happens in one task, so that there are no locks. Only reading
+//! from and writing to the connections is done by others.
+
+mod io;
+
+use std::collections::{BTreeMap, HashSet};
+use std::sync::Arc;
+use std::sync::atomic::AtomicI64;
+use std::thread;
+use std::time::Duration;
+
+use ferrix_auth::{Credentials, Method, Secret};
+use ferrix_irc::{format, time};
+use ferrix_network::{Backoff, Endpoint, Fingerprint, TlsInfo, TlsPolicy};
+use ferrix_settings::Settings;
+use ferrix_storage::{ChatMessage, Hit, Query, StorageError, Store};
+use tokio::sync::mpsc;
+use tokio::time::{Instant, sleep_until};
+
+use crate::buffer::{BufferKind, IDLE_WINDOW, Member};
+use crate::config::{NetworkConfig, Problem};
+use crate::input::Input;
+use crate::session::{Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
+
+/// Changes are collected for this long, so that a burst of messages is drawn
+/// once.
+const FLUSH_DELAY: Duration = Duration::from_millis(12);
+
+/// The longest time from the connection to the end of the registration.
+const REGISTRATION: Duration = Duration::from_secs(60);
+
+/// A connection that lasted this long was a good one.
+const STABLE: Duration = Duration::from_secs(60);
+
+/// How long the end of the program waits for the connections.
+const GOODBYE: Duration = Duration::from_secs(2);
+
+const PAGE: usize = 100;
+const MAX_HITS: usize = 200;
+
+/// Names a conversation among all networks.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct BufferId {
+    pub network: i64,
+    pub key: String,
+}
+
+/// What an interface can ask for.
+#[derive(Debug)]
+pub enum Command {
+    AddNetwork {
+        config: NetworkConfig,
+        password: Secret,
+        channels: Vec<String>,
+    },
+    /// Without a password, the old one stays.
+    UpdateNetwork {
+        id: i64,
+        config: NetworkConfig,
+        password: Option<Secret>,
+    },
+    RemoveNetwork(i64),
+    Connect(i64),
+    Disconnect(i64),
+    /// The person compared the fingerprint and wants this certificate.
+    AcceptCertificate {
+        id: i64,
+        fingerprint: Fingerprint,
+    },
+    Open(Option<BufferId>),
+    LoadOlder(BufferId),
+    Input {
+        buffer: BufferId,
+        input: Input,
+        reply_to: Option<String>,
+    },
+    Close(BufferId),
+    Retry {
+        buffer: BufferId,
+        id: i64,
+    },
+    Discard {
+        buffer: BufferId,
+        id: i64,
+    },
+    React {
+        buffer: BufferId,
+        msgid: String,
+        emoji: String,
+        on: bool,
+    },
+    Redact {
+        buffer: BufferId,
+        msgid: String,
+    },
+    Typing {
+        buffer: BufferId,
+        active: bool,
+    },
+    MarkRead(BufferId),
+    Draft {
+        buffer: BufferId,
+        text: String,
+    },
+    Search(String),
+    Settings(Box<Settings>),
+}
+
+/// A network to show.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NetworkView {
+    pub id: i64,
+    pub name: String,
+    pub config: NetworkConfig,
+    pub phase: Phase,
+    pub nick: String,
+    pub account: Option<String>,
+    /// `None` while there is no connection, or one without TLS.
+    pub tls: Option<TlsInfo>,
+    pub problem: Option<Problem>,
+    /// The capabilities in use.
+    pub caps: Vec<String>,
+}
+
+/// A conversation to show in a list.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct BufferView {
+    pub id: BufferId,
+    pub name: String,
+    pub kind: BufferKind,
+    pub topic: String,
+    pub joined: bool,
+    pub unread: usize,
+    pub mentions: usize,
+}
+
+/// What has changed.
+#[derive(Debug, Clone)]
+pub enum Update {
+    Networks(Vec<NetworkView>),
+    /// The conversations of all networks, ordered by network, kind and name.
+    Buffers(Vec<BufferView>),
+    /// A conversation is on the screen now; the draft belongs to it.
+    Opened {
+        buffer: BufferId,
+        draft: String,
+    },
+    /// The messages of the open conversation. Those that have not changed are
+    /// the same [`Arc`] as before.
+    Messages {
+        buffer: BufferId,
+        messages: Vec<Arc<ChatMessage>>,
+        complete: bool,
+    },
+    Members {
+        buffer: BufferId,
+        members: Vec<Member>,
+    },
+    Typing {
+        buffer: BufferId,
+        nicks: Vec<String>,
+    },
+    Found {
+        query: String,
+        hits: Vec<Hit>,
+    },
+    Notice {
+        network: i64,
+        notice: Notice,
+    },
+    /// The database does not work; new messages may not be saved.
+    StorageFailed(String),
+}
+
+/// The running engine. It ends when this is dropped.
+#[derive(Debug)]
+pub struct Engine {
+    commands: Option<mpsc::UnboundedSender<Command>>,
+    thread: Option<thread::JoinHandle<()>>,
+}
+
+impl Engine {
+    /// Starts the engine and connects the networks.
+    ///
+    /// # Errors
+    ///
+    /// The system gives no thread.
+    pub fn start(
+        store: Store,
+        settings: Settings,
+    ) -> std::io::Result<(Self, mpsc::UnboundedReceiver<Update>)> {
+        let runtime = tokio::runtime::Builder::new_multi_thread()
+            .worker_threads(2)
+            .thread_name("ferrix-io")
+            .enable_all()
+            .build()?;
+        let (commands, from_ui) = mpsc::unbounded_channel();
+        let (to_ui, updates) = mpsc::unbounded_channel();
+        let thread = thread::Builder::new().name("ferrix-engine".into()).spawn(move || {
+            runtime.block_on(async move {
+                match State::new(store, settings, to_ui.clone()) {
+                    Ok(state) => state.run(from_ui).await,
+                    Err(error) => {
+                        let _ = to_ui.send(Update::StorageFailed(error.to_string()));
+                    }
+                }
+            });
+            runtime.shutdown_background();
+        })?;
+        Ok((Self { commands: Some(commands), thread: Some(thread) }, updates))
+    }
+
+    /// Asks for something. Nothing happens when the engine has failed.
+    pub fn send(&self, command: Command) {
+        if let Some(commands) = &self.commands {
+            let _ = commands.send(command);
+        }
+    }
+}
+
+impl Drop for Engine {
+    fn drop(&mut self) {
+        self.commands = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+struct Network {
+    config: NetworkConfig,
+    password: Secret,
+    session: Session,
+    /// Whether the person wants to be connected.
+    wanted: bool,
+    /// Tells the events of this connection from those of earlier ones.
+    generation: u64,
+    lines: Option<mpsc::UnboundedSender<Outgoing>>,
+    /// Where the connection goes, after STS.
+    endpoint: Option<(String, u16)>,
+    tls: Option<TlsInfo>,
+    problem: Option<Problem>,
+    /// The TLS port that the server named, until the policy is saved.
+    upgrade: Option<u16>,
+    backoff: Backoff,
+    since: Instant,
+    retry_at: Option<Instant>,
+}
+
+struct State {
+    store: Store,
+    settings: Settings,
+    ids: Arc<AtomicI64>,
+    networks: BTreeMap<i64, Network>,
+    open: Option<BufferId>,
+    updates: mpsc::UnboundedSender<Update>,
+    events: mpsc::Sender<io::Event>,
+    from_io: Option<mpsc::Receiver<io::Event>>,
+    generation: u64,
+    // What to tell the interface with the next flush.
+    dirty: HashSet<Dirty>,
+    flush_at: Option<Instant>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+enum Dirty {
+    Networks,
+    Buffers,
+    Messages,
+    Members,
+    Typing,
+}
+
+const fn options(settings: &Settings) -> Options {
+    Options { typing: settings.privacy.typing_indicators, sync_read: settings.privacy.sync_read_markers }
+}
+
+fn identity(config: &NetworkConfig, password: &Secret) -> Identity {
+    let external = config.method == Method::External;
+    let credentials = (external || !config.account.is_empty()).then(|| Credentials {
+        account: config.account.clone(),
+        password: password.clone(),
+        method: config.method,
+    });
+    Identity { nick: config.nick.clone(), realname: config.realname.clone(), credentials }
+}
+
+impl State {
+    fn new(
+        store: Store,
+        settings: Settings,
+        updates: mpsc::UnboundedSender<Update>,
+    ) -> Result<Self, StorageError> {
+        let days = i64::from(settings.storage.history_retention_days);
+        if days > 0 {
+            store.prune(time::now() - days * 86_400_000)?;
+        }
+        let ids = Arc::new(AtomicI64::new(store.next_id()?));
+        let (events, from_io) = mpsc::channel(64);
+        let mut state = Self {
+            store,
+            settings,
+            ids,
+            networks: BTreeMap::new(),
+            open: None,
+            updates,
+            events,
+            from_io: Some(from_io),
+            generation: 0,
+            dirty: HashSet::from([Dirty::Networks, Dirty::Buffers]),
+            flush_at: Some(Instant::now()),
+        };
+        for (id, config, password) in state.store.networks::<NetworkConfig>()? {
+            let connect = config.autoconnect;
+            state.load(id, config, Secret::new(password.as_str()))?;
+            if connect {
+                state.connect(id);
+            }
+        }
+        Ok(state)
+    }
+
+    fn load(&mut self, id: i64, config: NetworkConfig, password: Secret) -> Result<(), StorageError> {
+        let mut session =
+            Session::new(identity(&config, &password), options(&self.settings), Arc::clone(&self.ids));
+        for (key, saved) in self.store.buffers(id)? {
+            let messages = self.store.messages(id, &key, None, IDLE_WINDOW)?;
+            session.restore(&key, saved, messages);
+        }
+        let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
+        let network = Network {
+            config,
+            password,
+            session,
+            wanted: false,
+            generation: 0,
+            lines: None,
+            endpoint: None,
+            tls: None,
+            problem: None,
+            upgrade: None,
+            backoff: Backoff::new(Duration::from_secs(2), max),
+            since: Instant::now(),
+            retry_at: None,
+        };
+        self.networks.insert(id, network);
+        Ok(())
+    }
+
+    async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>) {
+        let Some(mut from_io) = self.from_io.take() else { return };
+        let mut tick = tokio::time::interval(Duration::from_secs(1));
+        tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
+        loop {
+            let flush_at = self.flush_at;
+            tokio::select! {
+                command = commands.recv() => match command {
+                    Some(command) => {
+                        if let Err(error) = self.command(command) {
+                            self.storage_failed(&error);
+                        }
+                    }
+                    None => break,
+                },
+                Some(event) = from_io.recv() => self.event(event),
+                () = sleep_until(flush_at.unwrap_or_else(Instant::now)), if flush_at.is_some() => self.flush(),
+                _ = tick.tick() => self.tick(),
+            }
+        }
+        let ids: Vec<i64> = self.networks.keys().copied().collect();
+        for id in ids {
+            self.hang_up(id);
+        }
+        // The connections end once they have said goodbye, and with them the
+        // last sender.
+        drop(self);
+        let goodbyes = async { while from_io.recv().await.is_some() {} };
+        let _ = tokio::time::timeout(GOODBYE, goodbyes).await;
+    }
+
+    fn storage_failed(&self, error: &StorageError) {
+        tracing::error!("database: {error}");
+        let _ = self.updates.send(Update::StorageFailed(error.to_string()));
+    }
+
+    fn touch(&mut self, dirty: Dirty) {
+        self.dirty.insert(dirty);
+        self.flush_at.get_or_insert_with(|| Instant::now() + FLUSH_DELAY);
+    }
+
+    fn session(&mut self, id: &BufferId) -> Option<&mut Session> {
+        self.networks.get_mut(&id.network).map(|network| &mut network.session)
+    }
+
+    // --- commands ---
+
+    fn command(&mut self, command: Command) -> Result<(), StorageError> {
+        let network = match command {
+            Command::AddNetwork { config, password, channels } => {
+                let id = self.store.add_network(&config, password.expose())?;
+                for name in channels {
+                    let key = ferrix_irc::CaseMapping::default().fold(&name);
+                    self.store.save_buffer(id, &key, &name)?;
+                }
+                self.load(id, config, password)?;
+                self.touch(Dirty::Buffers);
+                self.connect(id);
+                id
+            }
+            Command::UpdateNetwork { id, config, password } => {
+                let Some(network) = self.networks.get_mut(&id) else { return Ok(()) };
+                if let Some(password) = password {
+                    network.password = password;
+                }
+                self.store.update_network(id, &config, network.password.expose())?;
+                network.session.set_identity(identity(&config, &network.password));
+                network.config = config;
+                network.upgrade = None;
+                self.hang_up(id);
+                self.connect(id);
+                id
+            }
+            Command::RemoveNetwork(id) => {
+                self.hang_up(id);
+                self.networks.remove(&id);
+                self.store.remove_network(id)?;
+                self.open = self.open.take().filter(|open| open.network != id);
+                self.touch(Dirty::Networks);
+                self.touch(Dirty::Buffers);
+                return Ok(());
+            }
+            Command::Connect(id) => {
+                self.hang_up(id);
+                self.connect(id);
+                id
+            }
+            Command::Disconnect(id) => {
+                self.hang_up(id);
+                id
+            }
+            Command::AcceptCertificate { id, fingerprint } => {
+                let Some(network) = self.networks.get(&id) else { return Ok(()) };
+                let config = NetworkConfig { pin: Some(fingerprint), ..network.config.clone() };
+                return self.command(Command::UpdateNetwork { id, config, password: None });
+            }
+            Command::Open(buffer) => {
+                if let Some(previous) = self.open.take()
+                    && let Some(session) = self.session(&previous)
+                {
+                    session.open(None);
+                }
+                let Some(id) = buffer else { return Ok(()) };
+                let Some(session) = self.session(&id) else { return Ok(()) };
+                let Some(draft) = session.buffer(&id.key).map(|b| b.draft.clone()) else { return Ok(()) };
+                session.open(Some(&id.key));
+                let _ = self.updates.send(Update::Opened { buffer: id.clone(), draft });
+                self.open = Some(id);
+                // Switching should not wait for anything.
+                self.dirty.extend([Dirty::Messages, Dirty::Members, Dirty::Typing]);
+                self.flush();
+                return Ok(());
+            }
+            Command::LoadOlder(id) => {
+                let Some(before) = self.session(&id).map(|s| s.oldest(&id.key)) else { return Ok(()) };
+                let messages = self.store.messages(id.network, &id.key, before, PAGE)?;
+                if let Some(session) = self.session(&id) {
+                    session.add_older(&id.key, messages);
+                }
+                id.network
+            }
+            Command::Input { buffer, input, reply_to } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.input(&buffer.key, input, reply_to.as_deref());
+                }
+                buffer.network
+            }
+            Command::Close(id) => {
+                if let Some(session) = self.session(&id) {
+                    session.close(&id.key, "");
+                }
+                id.network
+            }
+            Command::Retry { buffer, id } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.retry(&buffer.key, id);
+                }
+                buffer.network
+            }
+            Command::Discard { buffer, id } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.discard(&buffer.key, id);
+                }
+                buffer.network
+            }
+            Command::React { buffer, msgid, emoji, on } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.react(&buffer.key, &msgid, &emoji, on);
+                }
+                buffer.network
+            }
+            Command::Redact { buffer, msgid } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.redact(&buffer.key, &msgid);
+                }
+                buffer.network
+            }
+            Command::Typing { buffer, active } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.set_typing(&buffer.key, active);
+                }
+                buffer.network
+            }
+            Command::MarkRead(id) => {
+                if let Some(session) = self.session(&id) {
+                    session.mark_read(&id.key);
+                }
+                id.network
+            }
+            Command::Draft { buffer, text } => {
+                self.store.set_draft(buffer.network, &buffer.key, &text)?;
+                if let Some(session) = self.session(&buffer) {
+                    session.set_draft(&buffer.key, &text);
+                }
+                return Ok(());
+            }
+            Command::Search(query) => {
+                let hits = self.store.search(&Query::parse(&query), MAX_HITS)?;
+                let _ = self.updates.send(Update::Found { query, hits });
+                return Ok(());
+            }
+            Command::Settings(settings) => {
+                self.settings = *settings;
+                let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
+                for network in self.networks.values_mut() {
+                    network.session.set_options(options(&self.settings));
+                    network.backoff = Backoff::new(Duration::from_secs(2), max);
+                }
+                return Ok(());
+            }
+        };
+        self.collect(network);
+        Ok(())
+    }
+
+    // --- connections ---
+
+    /// Where to connect to. A host that promised TLS is never contacted
+    /// without it.
+    fn endpoint(&self, network: &Network) -> Result<Endpoint, Problem> {
+        let config = &network.config;
+        let (mut tls, mut port) = (config.tls, config.port);
+        if !tls {
+            let promised = self.store.sts(&config.host, time::now()).unwrap_or_else(|error| {
+                self.storage_failed(&error);
+                None
+            });
+            if let Some(secure) = promised.or(network.upgrade) {
+                (tls, port) = (true, secure);
+            } else if !self.settings.security.allow_plaintext {
+                return Err(Problem::PlaintextForbidden);
+            }
+        }
+        let policy = tls.then(|| TlsPolicy {
+            minimum: self.settings.security.minimum_tls_version,
+            post_quantum: self.settings.security.post_quantum,
+            pin: config.pin,
+            ca_file: config.ca_file.clone(),
+            client_certificate: config.client_certificate.clone(),
+        });
+        Ok(Endpoint { host: config.host.clone(), port, tls: policy })
+    }
+
+    fn connect(&mut self, id: i64) {
+        self.touch(Dirty::Networks);
+        let Some(network) = self.networks.get(&id) else { return };
+        let endpoint = self.endpoint(network);
+        self.generation += 1;
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        network.generation = self.generation;
+        network.wanted = true;
+        network.retry_at = None;
+        network.tls = None;
+        network.since = Instant::now();
+        let endpoint = match endpoint {
+            Ok(endpoint) => endpoint,
+            Err(problem) => {
+                self.down(id, problem);
+                return;
+            }
+        };
+        network.session.disconnected(Phase::Connecting);
+        network.endpoint = endpoint.tls.is_some().then(|| (endpoint.host.clone(), endpoint.port));
+        let (lines, to_send) = mpsc::unbounded_channel();
+        network.lines = Some(lines);
+        let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
+        let source = io::Source { network: id, generation: self.generation, events: self.events.clone() };
+        tokio::spawn(io::run(source, endpoint, limit, to_send));
+    }
+
+    /// Ends the connection because the person wants it.
+    fn hang_up(&mut self, id: i64) {
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        if let Some(lines) = network.lines.take() {
+            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), cost: 0.0 });
+        }
+        network.generation = 0;
+        network.wanted = false;
+        network.retry_at = None;
+        network.problem = None;
+        network.tls = None;
+        network.session.disconnected(Phase::Offline);
+        self.collect(id);
+    }
+
+    /// The connection is gone, or there was none.
+    fn down(&mut self, id: i64, problem: Problem) {
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        network.lines = None;
+        network.generation = 0;
+        network.tls = None;
+        if network.session.phase == Phase::Online && network.since.elapsed() > STABLE {
+            network.backoff.reset();
+        }
+        if problem.is_permanent() {
+            network.wanted = false;
+            network.session.disconnected(Phase::Offline);
+        } else {
+            network.retry_at = Some(Instant::now() + network.backoff.next_delay());
+            network.session.disconnected(Phase::Waiting);
+        }
+        network.problem = Some(problem);
+        self.collect(id);
+    }
+
+    fn event(&mut self, event: io::Event) {
+        let id = event.network;
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        if network.generation != event.generation {
+            return;
+        }
+        match event.what {
+            io::What::Connected(tls) => {
+                network.session.connected(tls.is_some());
+                network.tls = tls;
+                self.collect(id);
+            }
+            io::What::Lines(lines) => {
+                for line in lines {
+                    network.session.receive(&line);
+                }
+                self.collect(id);
+            }
+            io::What::Closed(problem) => {
+                let said = network.session.last_error().map(str::to_owned);
+                self.down(id, said.map_or(problem, Problem::Lost));
+            }
+        }
+    }
+
+    fn tick(&mut self) {
+        let now = Instant::now();
+        let ids: Vec<i64> = self.networks.keys().copied().collect();
+        for id in ids {
+            let Some(network) = self.networks.get_mut(&id) else { continue };
+            network.session.tick(time::now());
+            let registering = matches!(
+                network.session.phase,
+                Phase::Negotiating | Phase::Authenticating | Phase::Registering
+            );
+            if network.wanted && network.retry_at.is_some_and(|at| at <= now) {
+                self.connect(id);
+            } else if registering && network.since.elapsed() > REGISTRATION {
+                self.down(id, Problem::Timeout);
+            } else {
+                self.collect(id);
+            }
+        }
+    }
+
+    // --- changes ---
+
+    /// Passes on what a session wants to send, save and show.
+    fn collect(&mut self, id: i64) {
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        let changes = network.session.take_changes();
+        if let Some(lines) = &network.lines {
+            for line in network.session.take_output() {
+                let _ = lines.send(line);
+            }
+        }
+        if network.session.phase == Phase::Online {
+            network.problem = None;
+        }
+        if let (Some(seconds), Some((host, port))) = (changes.sts_duration, &network.endpoint) {
+            let until = time::now().saturating_add(i64::try_from(seconds).unwrap_or(0).saturating_mul(1000));
+            if let Err(error) = self.store.set_sts(host, *port, until) {
+                self.storage_failed(&error);
+            }
+        }
+        if let Err(error) = self.save(id, changes.store) {
+            self.storage_failed(&error);
+        }
+        let is_open = |keys: &std::collections::BTreeSet<String>| {
+            self.open.as_ref().is_some_and(|open| open.network == id && keys.contains(&open.key))
+        };
+        let dirty = [
+            (changes.network, Dirty::Networks),
+            (changes.buffers, Dirty::Buffers),
+            (is_open(&changes.messages), Dirty::Messages),
+            (is_open(&changes.members), Dirty::Members),
+            (is_open(&changes.typing), Dirty::Typing),
+        ];
+        for (_, what) in dirty.into_iter().filter(|(on, _)| *on) {
+            self.touch(what);
+        }
+        for notice in changes.notices {
+            let _ = self.updates.send(Update::Notice { network: id, notice });
+        }
+        if let Some(key) = changes.show {
+            self.show(BufferId { network: id, key });
+        }
+        if let Some(port) = changes.upgrade {
+            tracing::info!("the server wants TLS on port {port}");
+            if let Some(network) = self.networks.get_mut(&id) {
+                network.upgrade = Some(port);
+                network.lines = None;
+            }
+            self.connect(id);
+        } else if let Some(problem) = changes.fatal {
+            self.down(id, problem);
+        }
+    }
+
+    /// Opens a conversation that the person asked for. A channel exists only
+    /// once the server lets them in.
+    fn show(&mut self, id: BufferId) {
+        if self.session(&id).is_some_and(|s| s.buffer(&id.key).is_some()) {
+            if let Err(error) = self.command(Command::Open(Some(id))) {
+                self.storage_failed(&error);
+            }
+        } else {
+            self.waiting_to_show(id);
+        }
+    }
+
+    fn waiting_to_show(&mut self, id: BufferId) {
+        if let Some(network) = self.networks.get_mut(&id.network) {
+            network.session.show_when_joined(&id.key);
+        }
+    }
+
+    fn save(&mut self, id: i64, ops: Vec<StoreOp>) -> Result<(), StorageError> {
+        let mut messages: Vec<(String, Arc<ChatMessage>)> = Vec::new();
+        for op in ops {
+            if let StoreOp::Save { key, message } = op {
+                messages.push((key, message));
+                continue;
+            }
+            // The order matters: a reaction needs its message.
+            self.save_messages(id, &mut messages)?;
+            match op {
+                StoreOp::Save { .. } => {}
+                StoreOp::Buffer { key, name } => {
+                    self.store.save_buffer(id, &key, &name)?;
+                    let earlier = self.store.messages(id, &key, None, IDLE_WINDOW)?;
+                    if let Some(network) = self.networks.get_mut(&id) {
+                        network.session.adopt(&key, earlier);
+                    }
+                }
+                StoreOp::Forget { key } => self.store.forget_buffer(id, &key)?,
+                StoreOp::Rename { from, to, name } => self.store.rename_buffer(id, &from, &to, &name)?,
+                StoreOp::Redact { key, msgid } => self.store.redact(id, &key, &msgid)?,
+                StoreOp::React { key, msgid, emoji, nick, on } => {
+                    self.store.react(id, &key, &msgid, &emoji, &nick, on)?;
+                }
+                StoreOp::Read { key, time } => self.store.set_read(id, &key, time)?,
+            }
+        }
+        self.save_messages(id, &mut messages)
+    }
+
+    fn save_messages(
+        &mut self,
+        id: i64,
+        messages: &mut Vec<(String, Arc<ChatMessage>)>,
+    ) -> Result<(), StorageError> {
+        if !messages.is_empty() {
+            self.store.save_messages(id, messages.iter().map(|(key, m)| (key.as_str(), &**m)))?;
+            messages.clear();
+        }
+        Ok(())
+    }
+
+    /// Tells the interface what has changed.
+    fn flush(&mut self) {
+        self.flush_at = None;
+        let dirty = std::mem::take(&mut self.dirty);
+        let send = |update| {
+            let _ = self.updates.send(update);
+        };
+        if dirty.contains(&Dirty::Networks) {
+            send(Update::Networks(self.networks.iter().map(|(id, network)| network.view(*id)).collect()));
+        }
+        if dirty.contains(&Dirty::Buffers) {
+            send(Update::Buffers(self.buffer_views()));
+        }
+        let Some(open) = &self.open else { return };
+        let Some(session) = self.networks.get(&open.network).map(|n| &n.session) else { return };
+        let Some(buffer) = session.buffer(&open.key) else { return };
+        if dirty.contains(&Dirty::Messages) {
+            send(Update::Messages {
+                buffer: open.clone(),
+                messages: buffer.messages.clone(),
+                complete: buffer.complete,
+            });
+        }
+        if dirty.contains(&Dirty::Members) {
+            send(Update::Members { buffer: open.clone(), members: session.members(&open.key) });
+        }
+        if dirty.contains(&Dirty::Typing) {
+            send(Update::Typing { buffer: open.clone(), nicks: session.typing(&open.key) });
+        }
+    }
+
+    fn buffer_views(&self) -> Vec<BufferView> {
+        let mut views = Vec::new();
+        for (&network, state) in &self.networks {
+            let from = views.len();
+            views.extend(state.session.buffers().map(|(key, buffer)| BufferView {
+                id: BufferId { network, key: key.to_owned() },
+                name: format::clean(&buffer.name),
+                kind: buffer.kind,
+                topic: buffer.topic.clone(),
+                joined: buffer.joined,
+                unread: buffer.unread,
+                mentions: buffer.mentions,
+            }));
+            views[from..].sort_by_key(|view: &BufferView| view.kind);
+        }
+        views
+    }
+}
+
+impl Network {
+    fn view(&self, id: i64) -> NetworkView {
+        let name = Some(self.config.name.clone())
+            .filter(|name| !name.is_empty())
+            .or_else(|| self.session.network_name.clone())
+            .unwrap_or_else(|| self.config.host.clone());
+        NetworkView {
+            id,
+            name,
+            config: self.config.clone(),
+            phase: self.session.phase,
+            nick: self.session.nick.clone(),
+            account: self.session.account.clone(),
+            tls: self.tls.clone(),
+            problem: self.problem.clone(),
+            caps: self.session.caps().enabled().map(str::to_owned).collect(),
+        }
+    }
+}

@@ -1,0 +1,6 @@
+# Nobody has run Ferrix against this release yet, so nothing is claimed here.
+# Ferrix never looks at the version of a server: it uses what a server offers.
+
+[server]
+version = "1.17.0"
+state = "unverified"

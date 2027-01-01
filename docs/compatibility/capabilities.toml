@@ -1,0 +1,196 @@
+# What Ferrix does with each capability.
+#
+# `cargo xtask check` and the tests compare this file with the list in
+# `crates/ferrix-irc/src/caps.rs`. The states are explained in README.md.
+
+[[capability]]
+name = "sasl"
+state = "interoperable"
+
+[[capability]]
+name = "message-tags"
+state = "interoperable"
+
+[[capability]]
+name = "server-time"
+state = "interoperable"
+
+[[capability]]
+name = "echo-message"
+state = "interoperable"
+
+[[capability]]
+name = "account-tag"
+state = "implemented"
+
+[[capability]]
+name = "account-notify"
+state = "implemented"
+
+[[capability]]
+name = "away-notify"
+state = "tested"
+
+[[capability]]
+name = "extended-join"
+state = "tested"
+
+[[capability]]
+name = "chghost"
+state = "implemented"
+
+[[capability]]
+name = "setname"
+state = "implemented"
+
+[[capability]]
+name = "multi-prefix"
+state = "tested"
+
+[[capability]]
+name = "userhost-in-names"
+state = "implemented"
+
+[[capability]]
+name = "cap-notify"
+state = "implemented"
+
+[[capability]]
+name = "invite-notify"
+state = "implemented"
+
+[[capability]]
+name = "batch"
+state = "interoperable"
+
+[[capability]]
+name = "labeled-response"
+state = "interoperable"
+
+[[capability]]
+name = "standard-replies"
+state = "tested"
+
+[[capability]]
+name = "draft/chathistory"
+state = "interoperable"
+
+[[capability]]
+name = "draft/multiline"
+state = "interoperable"
+
+[[capability]]
+name = "draft/read-marker"
+state = "interoperable"
+
+[[capability]]
+name = "draft/message-redaction"
+state = "interoperable"
+
+[[capability]]
+name = "draft/channel-rename"
+state = "tested"
+
+[[capability]]
+name = "draft/extended-isupport"
+state = "implemented"
+
+[[capability]]
+name = "extended-monitor"
+state = "planned"
+note = "Comes with a list of contacts."
+
+[[capability]]
+name = "no-implicit-names"
+state = "planned"
+note = "Ferrix needs the names of a channel as soon as it opens."
+
+[[capability]]
+name = "draft/metadata-3"
+state = "planned"
+note = "Profiles and pictures."
+
+[[capability]]
+name = "draft/metadata-2"
+state = "planned"
+note = "The older draft of `draft/metadata-3`."
+
+[[capability]]
+name = "draft/account-registration"
+state = "planned"
+note = "Making an account from within Ferrix."
+
+[[capability]]
+name = "draft/event-playback"
+state = "planned"
+note = "Joins and topics in the history. They are not saved yet."
+
+[[capability]]
+name = "draft/pre-away"
+state = "planned"
+note = "Comes with the presence of several devices."
+
+[[capability]]
+name = "draft/oper-tag"
+state = "planned"
+note = "A badge for operators of the server."
+
+[[capability]]
+name = "draft/named-modes"
+state = "planned"
+note = "Comes with the settings of a channel."
+
+[[capability]]
+name = "draft/webpush"
+state = "planned"
+note = "Phase 4; needs a push service of the platform."
+
+[[capability]]
+name = "soju.im/webpush"
+state = "planned"
+note = "As `draft/webpush`."
+
+[[capability]]
+name = "soju.im/search"
+state = "planned"
+note = "Search is local so far."
+
+[[capability]]
+name = "draft/bot-cmds"
+state = "planned"
+note = "Commands of bots in the composer."
+
+[[capability]]
+name = "draft/bot-tools"
+state = "planned"
+note = "As `draft/bot-cmds`."
+
+[[capability]]
+name = "obby.world/channel-bots"
+state = "planned"
+note = "As `draft/bot-cmds`."
+
+[[capability]]
+name = "obby.world/whois"
+state = "planned"
+note = "Comes with profiles."
+
+[[capability]]
+name = "obsidianirc/cmdslist"
+state = "planned"
+note = "As `draft/bot-cmds`."
+
+[[capability]]
+name = "ferrix.chat/calls"
+state = "planned"
+note = "Phase 5."
+
+[[capability]]
+name = "ferrix.chat/e2ee"
+state = "planned"
+note = "Phase 5. Experimental and off by default in ferrixd."
+
+[[capability]]
+name = "sts"
+state = "interoperable"
+note = "Information only: never asked for. An upgrade to TLS is tested against ferrixd."

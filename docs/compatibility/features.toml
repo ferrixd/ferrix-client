@@ -1,0 +1,77 @@
+# What a person can do with Ferrix, and how far that is.
+# The states are explained in README.md.
+
+[[feature]]
+name = "Several networks at once"
+state = "implemented"
+
+[[feature]]
+name = "Login with SCRAM-SHA-256 and PLAIN"
+state = "interoperable"
+
+[[feature]]
+name = "Login with a client certificate (EXTERNAL)"
+state = "implemented"
+note = "Only in the core: neither the app nor the command line has an option for it yet."
+
+[[feature]]
+name = "Login with OAUTHBEARER"
+state = "planned"
+
+[[feature]]
+name = "TLS 1.3 with hybrid post-quantum key exchange"
+state = "interoperable"
+
+[[feature]]
+name = "Confirming a self-signed certificate"
+state = "interoperable"
+
+[[feature]]
+name = "Messages, actions, replies, reactions, several lines, deleting, typing"
+state = "interoperable"
+
+[[feature]]
+name = "Loading what was missed, and older messages"
+state = "interoperable"
+
+[[feature]]
+name = "The same reading position on several devices"
+state = "interoperable"
+
+[[feature]]
+name = "Search on this device"
+state = "tested"
+
+[[feature]]
+name = "Encrypted database"
+state = "tested"
+note = "With a passphrase. The key stores of the systems are implemented, but not tested."
+
+[[feature]]
+name = "Desktop app in German and English"
+state = "implemented"
+note = "Run by hand on Linux with X11. There are no automatic tests of the QML files yet."
+
+[[feature]]
+name = "Notifications of the system"
+state = "planned"
+
+[[feature]]
+name = "Profiles, contacts, settings of channels, moderation"
+state = "planned"
+
+[[feature]]
+name = "Files and media"
+state = "planned"
+
+[[feature]]
+name = "End-to-end encryption"
+state = "planned"
+
+[[feature]]
+name = "Calls"
+state = "planned"
+
+[[feature]]
+name = "Android and iOS"
+state = "planned"

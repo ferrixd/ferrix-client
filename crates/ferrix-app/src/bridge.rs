@@ -1,0 +1,372 @@
+//! The two types that QML sees.
+//!
+//! [`qobject::Core`] has the state as JSON and takes requests as JSON;
+//! [`qobject::RowModel`] is a list of rows, each one JSON value. The QML
+//! singleton `Ferrix` is the only one that uses them.
+
+// The code that cxx-qt generates, and the calls of methods of Qt.
+#![allow(unsafe_code, unreachable_pub)]
+
+use std::pin::Pin;
+use std::sync::{Mutex, OnceLock, PoisonError};
+
+use cxx_qt::{CxxQtThread, CxxQtType as _, Threading as _};
+use cxx_qt_lib::{QByteArray, QHash, QHashPair_i32_QByteArray, QList, QModelIndex, QString, QVariant};
+use tokio::sync::mpsc;
+
+use crate::presenter::{List, Part, Paths, Presenter, Screen};
+use crate::request::Request;
+use crate::rows::{Row, Step, apply};
+
+#[cxx_qt::bridge]
+pub(crate) mod qobject {
+    unsafe extern "C++" {
+        include!(<QtCore/QAbstractListModel>);
+        type QAbstractListModel;
+
+        include!("cxx-qt-lib/qstring.h");
+        type QString = cxx_qt_lib::QString;
+        include!("cxx-qt-lib/qvariant.h");
+        type QVariant = cxx_qt_lib::QVariant;
+        include!("cxx-qt-lib/qmodelindex.h");
+        type QModelIndex = cxx_qt_lib::QModelIndex;
+        include!("cxx-qt-lib/qhash.h");
+        type QHash_i32_QByteArray = cxx_qt_lib::QHash<cxx_qt_lib::QHashPair_i32_QByteArray>;
+        include!("cxx-qt-lib/qlist.h");
+        type QList_i32 = cxx_qt_lib::QList<i32>;
+        include!("cxx-qt-lib/qqmlapplicationengine.h");
+        type QQmlApplicationEngine = cxx_qt_lib::QQmlApplicationEngine;
+    }
+
+    #[namespace = "ferrix"]
+    unsafe extern "C++" {
+        include!("engine.h");
+
+        #[cxx_name = "prepareEngine"]
+        fn prepare_engine(engine: Pin<&mut QQmlApplicationEngine>);
+        #[cxx_name = "useLanguage"]
+        fn show_language(language: &QString);
+    }
+
+    extern "RustQt" {
+        /// The state of the app, and the way to change it.
+        #[qobject]
+        #[qml_element]
+        #[qproperty(QString, overview)]
+        #[qproperty(QString, current)]
+        #[qproperty(QString, everywhere)]
+        #[qproperty(QString, settings)]
+        type Core = super::CoreRust;
+
+        /// Something happened that is not part of the state.
+        #[qsignal]
+        fn happened(self: Pin<&mut Core>, json: QString);
+
+        /// Begins to work. Called once, when all lists are there.
+        #[qinvokable]
+        fn start(self: Pin<&mut Core>);
+
+        /// Asks for something; see `request.rs`.
+        #[qinvokable]
+        fn request(self: &Core, json: &QString);
+
+        /// What is wrong with a text before it is sent, or nothing.
+        #[qinvokable]
+        fn check(self: &Core, text: &QString) -> QString;
+
+        /// Shows all texts in this language.
+        #[qinvokable]
+        #[cxx_name = "useLanguage"]
+        fn use_language(self: &Core, language: &QString);
+
+        /// The commands that start like this, as JSON.
+        #[qinvokable]
+        fn commands(self: &Core, start: &QString) -> QString;
+    }
+
+    extern "RustQt" {
+        /// A list of rows.
+        #[qobject]
+        #[base = QAbstractListModel]
+        #[qml_element]
+        type RowModel = super::RowModelRust;
+
+        /// Says which list this is.
+        #[qinvokable]
+        fn attach(self: Pin<&mut RowModel>, list: &QString);
+
+        /// The position of a row, or -1.
+        #[qinvokable]
+        fn find(self: &RowModel, key: &QString) -> i32;
+
+        /// What a row shows, or nothing.
+        #[qinvokable]
+        fn get(self: &RowModel, row: i32) -> QString;
+
+        #[qinvokable]
+        #[cxx_override]
+        #[cxx_name = "rowCount"]
+        fn row_count(self: &RowModel, parent: &QModelIndex) -> i32;
+
+        #[qinvokable]
+        #[cxx_override]
+        fn data(self: &RowModel, index: &QModelIndex, role: i32) -> QVariant;
+
+        #[qinvokable]
+        #[cxx_override]
+        #[cxx_name = "roleNames"]
+        fn role_names(self: &RowModel) -> QHash_i32_QByteArray;
+    }
+
+    // SAFETY: these are methods of QAbstractItemModel with just these types.
+    unsafe extern "RustQt" {
+        #[inherit]
+        #[cxx_name = "beginInsertRows"]
+        fn begin_insert_rows(self: Pin<&mut RowModel>, parent: &QModelIndex, first: i32, last: i32);
+        #[inherit]
+        #[cxx_name = "endInsertRows"]
+        fn end_insert_rows(self: Pin<&mut RowModel>);
+        #[inherit]
+        #[cxx_name = "beginRemoveRows"]
+        fn begin_remove_rows(self: Pin<&mut RowModel>, parent: &QModelIndex, first: i32, last: i32);
+        #[inherit]
+        #[cxx_name = "endRemoveRows"]
+        fn end_remove_rows(self: Pin<&mut RowModel>);
+        #[inherit]
+        #[cxx_name = "beginResetModel"]
+        fn begin_reset_model(self: Pin<&mut RowModel>);
+        #[inherit]
+        #[cxx_name = "endResetModel"]
+        fn end_reset_model(self: Pin<&mut RowModel>);
+        #[inherit]
+        fn index(self: &RowModel, row: i32, column: i32, parent: &QModelIndex) -> QModelIndex;
+
+        #[qsignal]
+        #[inherit]
+        #[cxx_name = "dataChanged"]
+        fn data_changed(
+            self: Pin<&mut RowModel>,
+            top_left: &QModelIndex,
+            bottom_right: &QModelIndex,
+            roles: &QList_i32,
+        );
+    }
+
+    impl cxx_qt::Threading for Core {}
+    impl cxx_qt::Threading for RowModel {}
+}
+
+/// The only role of a row. 256 is `Qt::UserRole`.
+const JSON: i32 = 256;
+
+static PATHS: OnceLock<Paths> = OnceLock::new();
+
+/// The lists that have said where they are, until the presenter takes them.
+static MODELS: Mutex<Vec<(List, CxxQtThread<qobject::RowModel>)>> = Mutex::new(Vec::new());
+
+/// Prepares the engine that will load the interface.
+pub(crate) fn prepare_engine(engine: Pin<&mut cxx_qt_lib::QQmlApplicationEngine>) {
+    qobject::prepare_engine(engine);
+}
+
+/// Says where the files are. Called once, before there is any QML.
+pub(crate) fn set_paths(paths: Paths) {
+    let _ = PATHS.set(paths);
+}
+
+#[derive(Default)]
+pub struct CoreRust {
+    overview: QString,
+    current: QString,
+    everywhere: QString,
+    settings: QString,
+    requests: Option<mpsc::UnboundedSender<Request>>,
+    thread: Option<std::thread::JoinHandle<()>>,
+}
+
+impl Drop for CoreRust {
+    fn drop(&mut self) {
+        // Without a sender the presenter ends, and with it the connections.
+        self.requests = None;
+        if let Some(thread) = self.thread.take() {
+            let _ = thread.join();
+        }
+    }
+}
+
+impl qobject::Core {
+    fn start(mut self: Pin<&mut Self>) {
+        let Some(paths) = PATHS.get().filter(|_| self.requests.is_none()) else { return };
+        let models = std::mem::take(&mut *MODELS.lock().unwrap_or_else(PoisonError::into_inner));
+        let screen = QtScreen { core: self.qt_thread(), models };
+        let (requests, receiver) = mpsc::unbounded_channel();
+        let presenter = Presenter::new(screen, paths.clone());
+        let thread = std::thread::Builder::new().name("ferrix-presenter".into()).spawn(move || {
+            match tokio::runtime::Builder::new_current_thread().build() {
+                Ok(runtime) => runtime.block_on(presenter.run(receiver)),
+                Err(error) => tracing::error!("the app cannot start: {error}"),
+            }
+        });
+        let rust = self.as_mut().rust_mut();
+        let rust = rust.get_mut();
+        rust.requests = Some(requests);
+        rust.thread = thread.ok();
+    }
+
+    fn request(&self, json: &QString) {
+        match serde_json::from_str(&json.to_string()) {
+            Ok(request) => {
+                if let Some(requests) = &self.requests {
+                    let _ = requests.send(request);
+                }
+            }
+            // The text may have a password in it, and is not part of this.
+            Err(error) => tracing::error!("a request of the interface is wrong: {error}"),
+        }
+    }
+
+    fn check(&self, text: &QString) -> QString {
+        use ferrix_core::input::InputError;
+        let value = match ferrix_core::input::parse(&text.to_string()) {
+            Ok(_) => return QString::default(),
+            Err(InputError::UnknownCommand(name)) => serde_json::json!({ "why": "unknown", "name": name }),
+            Err(InputError::SeveralLines) => serde_json::json!({ "why": "lines" }),
+            Err(InputError::Incomplete(name)) => serde_json::json!({ "why": "incomplete", "name": name }),
+        };
+        QString::from(&value.to_string())
+    }
+
+    #[allow(clippy::unused_self)]
+    fn use_language(&self, language: &QString) {
+        qobject::show_language(language);
+    }
+
+    fn commands(&self, start: &QString) -> QString {
+        let start = start.to_string().to_lowercase();
+        let found = ferrix_core::input::COMMANDS.iter().filter(|(name, _)| name.starts_with(&start));
+        let found: Vec<_> =
+            found.map(|(name, usage)| serde_json::json!({ "name": name, "usage": usage })).collect();
+        QString::from(&serde_json::Value::from(found).to_string())
+    }
+}
+
+#[derive(Default)]
+pub struct RowModelRust {
+    rows: Vec<Row>,
+}
+
+/// Positions in a list fit easily: it has a few thousand rows.
+fn position(at: usize) -> i32 {
+    i32::try_from(at).unwrap_or(i32::MAX)
+}
+
+impl qobject::RowModel {
+    fn attach(self: Pin<&mut Self>, list: &QString) {
+        let list = match list.to_string().as_str() {
+            "networks" => List::Networks,
+            "conversations" => List::Conversations,
+            "messages" => List::Messages,
+            "members" => List::Members,
+            "hits" => List::Hits,
+            other => {
+                tracing::error!("there is no list {other}");
+                return;
+            }
+        };
+        MODELS.lock().unwrap_or_else(PoisonError::into_inner).push((list, self.qt_thread()));
+    }
+
+    fn find(&self, key: &QString) -> i32 {
+        let key = key.to_string();
+        self.rows.iter().position(|row| row.key == key).map_or(-1, position)
+    }
+
+    fn get(&self, row: i32) -> QString {
+        let row = usize::try_from(row).ok().and_then(|row| self.rows.get(row));
+        row.map_or_else(QString::default, |row| QString::from(&*row.json))
+    }
+
+    fn row_count(&self, parent: &QModelIndex) -> i32 {
+        if parent.is_valid() { 0 } else { position(self.rows.len()) }
+    }
+
+    fn data(&self, index: &QModelIndex, role: i32) -> QVariant {
+        if role == JSON { QVariant::from(&self.get(index.row())) } else { QVariant::default() }
+    }
+
+    fn role_names(&self) -> QHash<QHashPair_i32_QByteArray> {
+        let mut names = QHash::default();
+        names.insert(JSON, QByteArray::from("json"));
+        names
+    }
+
+    fn step(mut self: Pin<&mut Self>, step: Step) {
+        let none = QModelIndex::default();
+        let (at, count) = match &step {
+            Step::Reset(_) => {
+                self.as_mut().begin_reset_model();
+                self.as_mut().apply(step);
+                self.end_reset_model();
+                return;
+            }
+            Step::Remove { at, count } => (*at, *count),
+            Step::Insert { at, rows } | Step::Change { at, rows } => (*at, rows.len()),
+        };
+        let (first, last) = (position(at), position(at + count - 1));
+        match step {
+            Step::Remove { .. } => {
+                self.as_mut().begin_remove_rows(&none, first, last);
+                self.as_mut().apply(step);
+                self.end_remove_rows();
+            }
+            Step::Insert { .. } => {
+                self.as_mut().begin_insert_rows(&none, first, last);
+                self.as_mut().apply(step);
+                self.end_insert_rows();
+            }
+            Step::Change { .. } | Step::Reset(_) => {
+                self.as_mut().apply(step);
+                let (first, last) = (self.index(first, 0, &none), self.index(last, 0, &none));
+                self.data_changed(&first, &last, &QList::default());
+            }
+        }
+    }
+
+    fn apply(self: Pin<&mut Self>, step: Step) {
+        apply(&mut self.rust_mut().get_mut().rows, step);
+    }
+}
+
+/// Carries everything over to the thread of Qt, in the same order.
+struct QtScreen {
+    core: CxxQtThread<qobject::Core>,
+    models: Vec<(List, CxxQtThread<qobject::RowModel>)>,
+}
+
+impl Screen for QtScreen {
+    fn list(&mut self, list: List, steps: Vec<Step>) {
+        let Some((_, model)) = self.models.iter().find(|(name, _)| *name == list) else { return };
+        // It fails only when the window is gone.
+        let _ = model.queue(move |mut model| {
+            for step in steps {
+                model.as_mut().step(step);
+            }
+        });
+    }
+
+    fn part(&mut self, part: Part, json: String) {
+        let _ = self.core.queue(move |core| {
+            let json = QString::from(&json);
+            match part {
+                Part::Overview => core.set_overview(json),
+                Part::Current => core.set_current(json),
+                Part::Everywhere => core.set_everywhere(json),
+                Part::Settings => core.set_settings(json),
+            }
+        });
+    }
+
+    fn event(&mut self, json: String) {
+        let _ = self.core.queue(move |core| core.happened(QString::from(&json)));
+    }
+}

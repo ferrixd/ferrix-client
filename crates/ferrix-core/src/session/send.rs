@@ -1,0 +1,330 @@
+//! What the person sends.
+
+use std::sync::Arc;
+
+use ferrix_irc::message::{MAX_BODY, split_text};
+use ferrix_irc::{Message, time};
+use ferrix_storage::{ChatMessage, Delivery, MessageKind};
+
+use super::{Notice, Phase, SERVER, Session, StoreOp};
+use crate::buffer::BufferKind;
+use crate::input::Input;
+
+/// What the server puts before a message besides the nickname: the longest
+/// user name and host in use, and the signs between them.
+const SOURCE_ROOM: usize = 1 + 1 + 12 + 1 + 63 + 1;
+
+/// How often others are told that somebody goes on writing.
+const TYPING_EVERY: i64 = 3_000;
+
+impl Session {
+    /// Does what was written into the input field of a conversation. Returns
+    /// whether it was taken; if not, the text should stay there.
+    pub fn input(&mut self, key: &str, input: Input, reply_to: Option<&str>) -> bool {
+        if self.phase != Phase::Online {
+            return false;
+        }
+        let Some(buffer) = self.buffers.get(key) else { return false };
+        let (kind, name, joined) = (buffer.kind, buffer.name.clone(), buffer.joined);
+        let can_talk = kind == BufferKind::Direct || joined;
+        let in_channel = kind == BufferKind::Channel;
+        match input {
+            Input::Say(text) if can_talk => self.say(key, &text, MessageKind::Text, reply_to),
+            Input::Action(text) if can_talk => self.say(key, &text, MessageKind::Action, reply_to),
+            Input::Join(channels, channel_key) => {
+                self.changes.show = channels.split(',').next().map(|name| self.fold(name));
+                self.send(&Message::new("JOIN", std::iter::once(channels).chain(channel_key)));
+            }
+            Input::Part(reason) if kind != BufferKind::Server => self.close(key, &reason),
+            Input::Query(nick, text) => {
+                let other = self.ensure(&nick, time::now());
+                self.changes.show = Some(other.clone());
+                if !text.is_empty() && self.kind_of(&nick) == BufferKind::Direct {
+                    self.say(&other, &text, MessageKind::Text, None);
+                }
+            }
+            Input::Nick(nick) => self.send(&Message::new("NICK", [nick])),
+            Input::Topic(text) if in_channel => self.send(&Message::new("TOPIC", [name, text])),
+            Input::Invite(nick) if in_channel => self.send(&Message::new("INVITE", [nick, name])),
+            Input::Kick(nick, reason) if in_channel => {
+                let reason = (!reason.is_empty()).then_some(reason);
+                self.send(&Message::new("KICK", [name, nick].into_iter().chain(reason)));
+            }
+            Input::Mode(modes) if in_channel => {
+                self.send(&Message::new("MODE", std::iter::once(name).chain(modes)));
+            }
+            Input::Ban(mask) if in_channel => {
+                let mask = if mask.contains(['!', '@', '~', '*']) { mask } else { format!("{mask}!*@*") };
+                self.send(&Message::new("MODE", [name, "+b".into(), mask]));
+            }
+            Input::Away(reason) => {
+                self.send(&Message::new("AWAY", (!reason.is_empty()).then_some(reason)));
+            }
+            Input::Whois(nick) => {
+                self.changes.show = Some(SERVER.to_owned());
+                self.send(&Message::new("WHOIS", [nick]));
+            }
+            Input::Raw(line) => match Message::parse(line.as_bytes()) {
+                Ok(message) => self.send(&Message { source: None, ..message }),
+                Err(error) => {
+                    self.changes.notices.push(Notice::Refused(error.to_string()));
+                    return false;
+                }
+            },
+            _ => return false,
+        }
+        true
+    }
+
+    /// Takes a conversation off the list, and leaves the channel.
+    pub fn close(&mut self, key: &str, reason: &str) {
+        let Some(buffer) = self.buffers.get(key).filter(|b| b.kind != BufferKind::Server) else { return };
+        if buffer.joined {
+            let reason = (!reason.is_empty()).then(|| reason.to_owned());
+            self.send(&Message::new("PART", std::iter::once(buffer.name.clone()).chain(reason)));
+        }
+        self.buffers.remove(key);
+        self.typing.remove(key);
+        self.changes.buffers = true;
+        self.changes.store.push(StoreOp::Forget { key: key.to_owned() });
+    }
+
+    /// The most bytes of text in one line to a target.
+    fn room(&self, target: &str) -> usize {
+        let taken = SOURCE_ROOM + self.nick.len() + " PRIVMSG  :\r\n".len() + target.len();
+        MAX_BODY.saturating_sub(taken).max(64)
+    }
+
+    fn say(&mut self, key: &str, text: &str, kind: MessageKind, reply_to: Option<&str>) {
+        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
+        let text = text.replace("\r\n", "\n").replace(['\r', '\0'], "");
+        let text = text.trim_end();
+        if text.trim().is_empty() {
+            return;
+        }
+        let room = self.room(&target);
+        self.typing_sent.remove(key);
+        let caps = &self.link.caps;
+        let long = text.contains('\n') || text.len() > room;
+        if long && kind == MessageKind::Text && caps.has("draft/multiline") {
+            let max_bytes = caps.number("draft/multiline", "max-bytes").unwrap_or(4096);
+            let max_lines = caps.number("draft/multiline", "max-lines").unwrap_or(24);
+            for (index, part) in parts(text, room, max_bytes, max_lines).into_iter().enumerate() {
+                let reply_to = reply_to.filter(|_| index == 0);
+                self.send_multiline(key, &target, &part, reply_to);
+            }
+            return;
+        }
+        // `\x01ACTION ` and `\x01` take room as well.
+        let room = if kind == MessageKind::Action { room - 9 } else { room };
+        let lines = text.lines().filter(|line| !line.trim().is_empty());
+        for (index, line) in lines.flat_map(|line| split_text(line, room)).enumerate() {
+            let reply_to = reply_to.filter(|_| index == 0);
+            let wire =
+                if kind == MessageKind::Action { format!("\x01ACTION {line}\x01") } else { line.to_owned() };
+            let message = Message {
+                tags: self.reply_tags(reply_to),
+                ..Message::new("PRIVMSG", [target.clone(), wire])
+            };
+            self.add_own(key, line, kind, reply_to, message);
+        }
+    }
+
+    fn reply_tags(&self, reply_to: Option<&str>) -> Vec<(String, String)> {
+        match reply_to {
+            // The ratified tag, and the draft for clients that know only it.
+            Some(msgid) if self.link.caps.has("message-tags") => {
+                ["+reply", "+draft/reply"].iter().map(|tag| ((*tag).to_owned(), msgid.to_owned())).collect()
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    /// Shows an own message and sends the line it starts with.
+    fn add_own(
+        &mut self,
+        key: &str,
+        text: &str,
+        kind: MessageKind,
+        reply_to: Option<&str>,
+        mut first: Message,
+    ) {
+        let confirms = self.link.caps.has("echo-message");
+        let id = self.next_id();
+        let message = ChatMessage {
+            id,
+            time: time::now().max(self.buffers.get(key).map_or(0, super::Buffer::newest)),
+            nick: self.nick.clone(),
+            account: self.account.clone(),
+            kind,
+            text: text.to_owned(),
+            reply_to: reply_to.map(str::to_owned),
+            own: true,
+            delivery: if confirms { Delivery::Sending } else { Delivery::Sent },
+            ..ChatMessage::default()
+        };
+        if confirms && self.link.caps.has("labeled-response") {
+            self.link.labels += 1;
+            let label = format!("f{}", self.link.labels);
+            self.link.pending.insert(label.clone(), (key.to_owned(), id));
+            first = first.with_tag("label", label);
+        }
+        if !confirms {
+            let op = StoreOp::Save { key: key.to_owned(), message: Arc::new(message.clone()) };
+            self.changes.store.push(op);
+        }
+        if let Some(buffer) = self.buffers.get_mut(key) {
+            buffer.insert(message);
+            self.changes.messages.insert(key.to_owned());
+        }
+        self.send(&first);
+    }
+
+    fn send_multiline(&mut self, key: &str, target: &str, text: &str, reply_to: Option<&str>) {
+        let room = self.room(target);
+        let reference = format!("m{}", self.next_id());
+        let mut open =
+            Message::new("BATCH", [format!("+{reference}"), "draft/multiline".into(), target.to_owned()]);
+        open.tags = self.reply_tags(reply_to);
+        self.add_own(key, text, MessageKind::Text, reply_to, open);
+        let cost =
+            self.link.isupport.get("ferrix.chat/MULTILINE-COST").and_then(|c| c.parse().ok()).unwrap_or(1.0);
+        for line in text.split('\n') {
+            for (index, piece) in split_text(line, room).into_iter().enumerate() {
+                let mut message =
+                    Message::new("PRIVMSG", [target, piece]).with_tag("batch", reference.clone());
+                if index > 0 {
+                    message = message.with_tag("draft/multiline-concat", "");
+                }
+                self.send_with_cost(&message, cost);
+            }
+        }
+        self.send(&Message::new("BATCH", [format!("-{reference}")]));
+    }
+
+    /// Sends a message again that was not confirmed. Only on request: it may
+    /// have arrived.
+    pub fn retry(&mut self, key: &str, id: i64) {
+        if self.phase != Phase::Online {
+            return;
+        }
+        if let Some(message) = self.discard(key, id) {
+            self.say(key, &message.text, message.kind, message.reply_to.as_deref());
+        }
+    }
+
+    /// Takes an own message away that the server never confirmed.
+    pub fn discard(&mut self, key: &str, id: i64) -> Option<Arc<ChatMessage>> {
+        let buffer = self.buffers.get_mut(key)?;
+        let at = buffer
+            .messages
+            .iter()
+            .position(|m| m.id == id && matches!(m.delivery, Delivery::Unknown | Delivery::Failed(_)))?;
+        self.changes.messages.insert(key.to_owned());
+        Some(buffer.messages.remove(at))
+    }
+
+    /// Adds or takes back a reaction.
+    pub fn react(&mut self, key: &str, msgid: &str, emoji: &str, on: bool) {
+        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
+        if self.phase != Phase::Online || !self.link.caps.has("message-tags") {
+            return;
+        }
+        let tag = if on { "+draft/react" } else { "+draft/unreact" };
+        let message = Message { tags: self.reply_tags(Some(msgid)), ..Message::new("TAGMSG", [target]) };
+        self.send(&message.with_tag(tag, emoji));
+        // The echo says the same once more, which changes nothing.
+        if !self.link.caps.has("echo-message") {
+            let nick = self.nick.clone();
+            if let Some(message) = self.buffers.get_mut(key).and_then(|b| b.find_mut(msgid)) {
+                if on {
+                    message.react(emoji, &nick)
+                } else {
+                    message.unreact(emoji, &nick)
+                };
+                self.changes.messages.insert(key.to_owned());
+            }
+        }
+    }
+
+    /// Asks the server to delete a message. It disappears once the server says
+    /// that it did.
+    pub fn redact(&mut self, key: &str, msgid: &str) {
+        if let Some(buffer) = self.buffers.get(key)
+            && self.phase == Phase::Online
+            && self.link.caps.has("draft/message-redaction")
+        {
+            self.send(&Message::new("REDACT", [buffer.name.clone(), msgid.to_owned()]));
+        }
+    }
+
+    /// Tells the others whether somebody is writing.
+    pub fn set_typing(&mut self, key: &str, active: bool) {
+        let Some(buffer) = self.buffers.get(key) else { return };
+        let can = self.options.typing
+            && self.phase == Phase::Online
+            && self.link.caps.has("message-tags")
+            && (buffer.joined || buffer.kind == BufferKind::Direct);
+        let now = time::now();
+        let last = self.typing_sent.get(key).copied();
+        // "Done" is only news after "active".
+        let due = if active { last.is_none_or(|t| now - t >= TYPING_EVERY) } else { last.is_some() };
+        if !can || !due {
+            return;
+        }
+        let name = buffer.name.clone();
+        if active {
+            self.typing_sent.insert(key.to_owned(), now);
+        } else {
+            self.typing_sent.remove(key);
+        }
+        let state = if active { "active" } else { "done" };
+        self.send(&Message::new("TAGMSG", [name]).with_tag("+typing", state));
+    }
+}
+
+/// Divides a text so that each part fits into one multiline batch. `room` is
+/// the length of one line on the wire.
+fn parts(text: &str, room: usize, max_bytes: usize, max_lines: usize) -> Vec<String> {
+    let (max_bytes, max_lines) = (max_bytes.max(room), max_lines.max(1));
+    let mut parts: Vec<String> = Vec::new();
+    let (mut bytes, mut lines) = (0, 0);
+    for line in text.split('\n') {
+        for (index, piece) in split_text(line, room).into_iter().enumerate() {
+            // Each line feed counts as a byte.
+            let size = piece.len() + 1;
+            let full = bytes + size > max_bytes || lines + 1 > max_lines;
+            match parts.last_mut() {
+                Some(part) if !full => {
+                    if index == 0 {
+                        part.push('\n');
+                    }
+                    part.push_str(piece);
+                    bytes += size;
+                    lines += 1;
+                }
+                _ => {
+                    parts.push(piece.to_owned());
+                    (bytes, lines) = (size, 1);
+                }
+            }
+        }
+    }
+    parts
+}
+
+#[cfg(test)]
+mod tests {
+    use super::parts;
+
+    #[test]
+    fn long_texts_become_several_batches() {
+        let text = (0..250).map(|i| format!("line {i}")).collect::<Vec<_>>().join("\n");
+        let done = parts(&text, 400, 4096, 100);
+        assert_eq!(done.len(), 3);
+        assert_eq!(done.join("\n"), text);
+        assert!(done.iter().all(|p| p.len() < 4096 && p.lines().count() <= 100));
+        // One long line is cut, and no line feed is added.
+        assert_eq!(parts(&"x".repeat(1000), 400, 4096, 100), ["x".repeat(1000)]);
+    }
+}

@@ -1,0 +1,224 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "."
+
+ApplicationWindow {
+    id: window
+
+    readonly property bool ready: Ferrix.overview.stage === "ready" && Ferrix.overview.networks > 0
+    /// In a narrow window, only one pane is visible.
+    readonly property bool narrow: width < 760
+    readonly property bool roomy: width >= 1040
+    property bool showsList: false
+    /// The pane on the right: `members`, `search` or nothing.
+    property string side: roomy ? "members" : ""
+
+    width: 1200
+    height: 760
+    minimumWidth: 340
+    minimumHeight: 420
+    visible: true
+    color: Theme.background
+    title: (Ferrix.overview.mentions > 0 ? "(" + Ferrix.overview.mentions + ") " : "") + (ready && Ferrix.current.name ? Ferrix.current.name + " – " : "") + "Ferrix"
+
+    palette {
+        window: Theme.surface
+        windowText: Theme.text
+        base: Theme.raised
+        text: Theme.text
+        button: Theme.raised
+        buttonText: Theme.text
+        highlight: Theme.secondary
+        highlightedText: Theme.background
+        light: Theme.tint(Theme.text, 0.14)
+        midlight: Theme.tint(Theme.text, 0.08)
+        mid: Theme.muted
+        dark: Theme.muted
+        toolTipBase: Theme.raised
+        toolTipText: Theme.text
+        placeholderText: Theme.muted
+    }
+
+    Component.onCompleted: Ferrix.start()
+    onClosing: conversation.saveDraft()
+
+    function toggleSide(which) {
+        side = side === which ? "" : which;
+        if (side === "search")
+            search.begin(true);
+    }
+
+    function begin(what) {
+        side = "search";
+        search.begin(what === "here");
+    }
+
+    Connections {
+        target: Ferrix
+        function onHappened(event) {
+            switch (event.what) {
+            case "opened":
+                if (window.narrow)
+                    window.showsList = false;
+                break;
+            case "refused":
+                toast.show(event.detail);
+                break;
+            case "invited":
+                toast.show(qsTr("%1 invites you to %2").arg(event.by).arg(event.channel), qsTr("Join"), () => Ferrix.ask("send", { id: event.network + "/", text: "/join " + event.channel }));
+                break;
+            case "mentioned":
+                if (!window.active)
+                    window.alert(0);
+                break;
+            case "storage-failed":
+                toast.show(qsTr("The database does not work. New messages may be lost: %1").arg(event.detail));
+                break;
+            case "settings-failed":
+                toast.show(qsTr("The settings could not be saved: %1").arg(event.detail));
+                break;
+            }
+        }
+    }
+
+    RowLayout {
+        anchors.fill: parent
+        spacing: 0
+        visible: window.ready
+
+        ServerBar {
+            visible: !window.narrow || window.showsList
+            Layout.fillHeight: true
+            onAddRequested: networkDialog.begin(null)
+            onSettingsRequested: settingsDialog.open()
+        }
+        Navigation {
+            visible: !window.narrow || window.showsList
+            Layout.fillHeight: true
+            Layout.fillWidth: window.narrow
+            Layout.preferredWidth: 248
+            onEditRequested: networkDialog.begin(Ferrix.network)
+            onJoinRequested: joinDialog.begin()
+            onSecurityRequested: securityDialog.open()
+            onChosen: window.showsList = false
+        }
+        Conversation {
+            id: conversation
+            visible: !window.narrow || (!window.showsList && window.side === "")
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            narrow: window.narrow
+            side: window.side
+            onBackRequested: window.showsList = true
+            onSideRequested: side => window.toggleSide(side)
+            onCertificateRequested: certificateDialog.begin(Ferrix.network)
+            onEditRequested: networkDialog.begin(Ferrix.network)
+        }
+        ColumnLayout {
+            visible: window.side === "search" || (window.side === "members" && Ferrix.current.kind === "channel")
+            Layout.fillHeight: true
+            Layout.fillWidth: window.narrow
+            Layout.preferredWidth: window.side === "search" ? 320 : 220
+            spacing: 0
+            IconButton {
+                visible: window.narrow
+                symbol: "back"
+                text: qsTr("Back")
+                onClicked: window.side = ""
+            }
+            Members {
+                visible: window.side === "members"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+            }
+            SearchPane {
+                id: search
+                visible: window.side === "search"
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                onHitChosen: (id, message) => {
+                    if (window.narrow)
+                        window.side = "";
+                    if (id === Ferrix.current.id) {
+                        conversation.jump(message);
+                    } else {
+                        conversation.next = message;
+                        Ferrix.open(id);
+                    }
+                }
+            }
+        }
+    }
+
+    StartPage {
+        anchors.fill: parent
+        visible: !window.ready
+        onAddRequested: networkDialog.begin(null)
+    }
+
+    Toast {
+        id: toast
+        anchors.horizontalCenter: parent.horizontalCenter
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: 96
+        z: 10
+    }
+
+    NetworkDialog { id: networkDialog }
+    JoinDialog { id: joinDialog }
+    CertificateDialog { id: certificateDialog }
+    SecurityDialog { id: securityDialog }
+    SettingsDialog { id: settingsDialog }
+    Switcher {
+        id: switcher
+        actions: [
+            { name: qsTr("Add a network"), keys: "Ctrl+N", run: () => networkDialog.begin(null) },
+            { name: qsTr("Join or write to somebody"), keys: "Ctrl+T", run: () => joinDialog.begin() },
+            { name: qsTr("Edit network"), keys: "", run: () => networkDialog.begin(Ferrix.network) },
+            { name: qsTr("Connect again"), keys: "", run: () => Ferrix.ask("connect", { id: Ferrix.network.id }) },
+            { name: qsTr("Disconnect"), keys: "", run: () => Ferrix.ask("disconnect", { id: Ferrix.network.id }) },
+            { name: qsTr("Search everywhere"), keys: "Ctrl+Shift+F", run: () => window.begin("everywhere") },
+            { name: qsTr("Search here"), keys: "Ctrl+F", run: () => window.begin("here") },
+            { name: qsTr("Next unread conversation"), keys: "Alt+Shift+↓", run: () => Ferrix.ask("step", { by: 1, unread: true }) },
+            { name: qsTr("Close conversation"), keys: "Ctrl+W", run: () => window.closeCurrent() },
+            { name: qsTr("Members"), keys: "", run: () => window.toggleSide("members") },
+            { name: qsTr("Security"), keys: "", run: () => securityDialog.open() },
+            { name: qsTr("Settings"), keys: "Ctrl+,", run: () => settingsDialog.open() },
+            { name: qsTr("Dark theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "dark" } }) },
+            { name: qsTr("Light theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "light" } }) }
+        ]
+    }
+
+    function closeCurrent() {
+        if (Ferrix.current.kind !== "server")
+            Ferrix.ask("close", { id: Ferrix.current.id });
+    }
+
+    component Key: Shortcut {
+        enabled: window.ready && Ferrix.dialogs === 0
+        context: Qt.ApplicationShortcut
+    }
+    Key { sequence: "Ctrl+K"; onActivated: switcher.begin(false) }
+    Key { sequence: "Ctrl+P"; onActivated: switcher.begin(true) }
+    Key { sequence: "Ctrl+F"; onActivated: window.begin("here") }
+    Key { sequence: "Ctrl+Shift+F"; onActivated: window.begin("everywhere") }
+    Key { sequence: "Ctrl+T"; onActivated: joinDialog.begin() }
+    Key { sequence: "Ctrl+W"; onActivated: window.closeCurrent() }
+    Key { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
+    Key { sequence: "Ctrl+N"; enabled: Ferrix.overview.stage === "ready" && Ferrix.dialogs === 0; onActivated: networkDialog.begin(null) }
+    Key { sequences: ["Ctrl+Tab", "Alt+Down"]; onActivated: Ferrix.ask("step", { by: 1, unread: false }) }
+    Key { sequences: ["Ctrl+Shift+Tab", "Ctrl+Backtab", "Alt+Up"]; onActivated: Ferrix.ask("step", { by: -1, unread: false }) }
+    Key { sequence: "Alt+Shift+Down"; onActivated: Ferrix.ask("step", { by: 1, unread: true }) }
+    Key { sequence: "Alt+Shift+Up"; onActivated: Ferrix.ask("step", { by: -1, unread: true }) }
+    Key { sequence: "PgUp"; onActivated: conversation.scroll(-1) }
+    Key { sequence: "PgDown"; onActivated: conversation.scroll(1) }
+    Key {
+        sequence: "Esc"
+        enabled: window.ready && Ferrix.dialogs === 0 && window.side === "search"
+        onActivated: {
+            window.side = window.roomy ? "members" : "";
+            conversation.focusInput();
+        }
+    }
+}

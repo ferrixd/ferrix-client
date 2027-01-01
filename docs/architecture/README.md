@@ -1,0 +1,46 @@
+# Architecture
+
+```text
+ QML (ui/)  ──requests──▶  bridge ──▶ Presenter ──Command──▶  Engine ──▶ servers
+            ◀──rows, JSON──        ◀──         ◀──Update───          ──▶ database
+```
+
+| Crate | Task |
+| ----- | ---- |
+| `ferrix-irc` | Messages, capabilities, ISUPPORT, formatting. The only crate that knows `ferrix-protocol`, the parser of ferrixd |
+| `ferrix-auth` | SASL |
+| `ferrix-network` | Connections, TLS, and how long to wait before the next try |
+| `ferrix-storage` | The encrypted database and the search in it |
+| `ferrix-settings` | The settings of the person |
+| `ferrix-core` | `Session`: what one connection means. `Engine`: runs all of them |
+| `ferrix-cli` | A client for the command line |
+| `ferrix-app` | The app |
+
+## Decisions
+
+**The session does no input or output.** `Session` takes lines and gives back
+lines and changes. Every rule of the protocol can so be tested without a server
+or a clock. The engine does the rest: sockets, timers and the database.
+
+**The interface never waits.** The engine runs in its own thread. It sends
+snapshots of what changed, at most one every few milliseconds however much
+arrives. The presenter, in a second thread, turns them into the few rows that
+are different. Only those cross into the thread of the interface.
+
+**The presenter knows no Qt.** It can be tested without one. The bridge below
+it is thin: a few properties with JSON, one list model and one method for
+requests.
+
+**The parser of ferrixd is pinned.** Its Rust API comes without a promise of
+stability, so it is fixed to the commit of release 1.18.0 and wrapped by
+`ferrix-irc`.
+
+**Nobody looks at versions.** What a server can do comes from its capabilities
+and ISUPPORT alone.
+
+**A message is never sent twice by itself.** If the connection is lost before
+the server confirmed a message, its state is unknown. Ferrix looks for it in the
+history after the next login. If it is not there, the person decides.
+
+**The QML files are plain resources.** cxx-qt 0.10 would compile them against
+the types of the build before. They are read when the app starts.

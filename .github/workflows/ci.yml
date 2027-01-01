@@ -1,0 +1,100 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Cancel superseded runs on the same ref.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# Read-only token: CI never writes to the repository.
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  core:
+    name: core · ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - uses: Swatinem/rust-cache@v2
+      - name: Lints
+        run: cargo clippy --locked --all-targets -- -D warnings
+      - name: Tests
+        run: cargo xtask test --suite core
+
+  # `rust-version` in Cargo.toml is a promise; this job keeps it.
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Read rust-version from Cargo.toml
+        id: msrv
+        run: echo "version=$(sed -n 's/^rust-version = "\([^"]*\)".*/\1/p' Cargo.toml | head -n1)" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@v2
+      # RUSTUP_TOOLCHAIN outranks rust-toolchain.toml.
+      - name: Check
+        env:
+          RUSTUP_TOOLCHAIN: ${{ steps.msrv.outputs.version }}
+        run: cargo check --locked
+
+  app:
+    name: app · Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          components: rustfmt, clippy
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-declarative-dev qt6-l10n-tools libgl-dev \
+            qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
+            qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
+            qml6-module-qtquick-window
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo xtask doctor
+      - name: Formatting, lints, compatibility files
+        run: cargo xtask check
+      - name: Tests
+        run: cargo xtask test --suite app
+      - name: The interface loads
+        run: |
+          cargo build --locked -p ferrix-app
+          # It runs until it is stopped; anything else is a failure.
+          status=0
+          QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software \
+            timeout 10 target/debug/ferrix-app --data "$RUNNER_TEMP/ferrix" || status=$?
+          test "$status" -eq 124
+
+  ferrixd:
+    name: against ferrixd 1.18.0
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+      - uses: actions/cache@v6
+        with:
+          path: target/ferrixd-*
+          key: ferrixd-${{ hashFiles('tools/xtask/src/main.rs') }}
+      - run: cargo xtask test --suite ferrixd
