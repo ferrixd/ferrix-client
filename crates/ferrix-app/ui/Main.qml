@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Layouts
+import chat.ferrix.video
 import "."
 
 ApplicationWindow {
@@ -11,6 +12,9 @@ ApplicationWindow {
     readonly property bool narrow: width < 760
     readonly property bool roomy: width >= 1040
     property bool showsList: false
+    property bool quits: false
+    /// A link that came before the networks were there.
+    property var place: null
     /// The pane on the right: `members`, `search` or nothing.
     property string side: roomy ? "members" : ""
 
@@ -18,7 +22,6 @@ ApplicationWindow {
     height: 760
     minimumWidth: 340
     minimumHeight: 420
-    visible: true
     color: Theme.background
     title: (Ferrix.overview.mentions > 0 ? "(" + Ferrix.overview.mentions + ") " : "") + (ready && Ferrix.current.name ? Ferrix.current.name + " – " : "") + "Ferrix"
 
@@ -40,8 +43,76 @@ ApplicationWindow {
         placeholderText: Theme.muted
     }
 
-    Component.onCompleted: Ferrix.start()
-    onClosing: conversation.saveDraft()
+    Component.onCompleted: {
+        // In the background, the icon is the only way to the window.
+        if (!Ferrix.startsHidden || !Ferrix.tray)
+            show();
+        Ferrix.start();
+        for (const link of desktop.waiting())
+            follow(link);
+    }
+    onClosing: close => {
+        conversation.saveDraft();
+        if (quits || !Ferrix.tray || !Ferrix.settings.general.background)
+            return;
+        close.accepted = false;
+        hide();
+    }
+
+    function bring() {
+        show();
+        raise();
+        requestActivate();
+    }
+    /// Goes where a link from outside leads, once there is a database.
+    function follow(link) {
+        if (!link)
+            return;
+        const found = Ferrix.readLink(link);
+        if (!found) {
+            toast.show(qsTr("This link leads nowhere that Ferrix knows."));
+            return;
+        }
+        place = found;
+        tryPlace();
+    }
+    function tryPlace() {
+        if (!place || Ferrix.overview.stage !== "ready")
+            return;
+        if (Ferrix.networks.size() < Ferrix.overview.networks) {
+            placeTimer.start();
+            return;
+        }
+        const found = place;
+        place = null;
+        linkDialog.begin(found);
+    }
+
+    Timer { id: placeTimer; interval: 50; onTriggered: window.tryPlace() }
+    Desktop {
+        id: desktop
+        onAsked: link => { window.bring(); window.follow(link); }
+        onActivated: if (!window.visible) window.bring()
+    }
+    Connections {
+        target: Ferrix
+        function onOverviewChanged() {
+            window.tryPlace();
+            // Nothing goes on without the person then.
+            if (!window.visible && !["starting", "ready"].includes(Ferrix.overview.stage))
+                window.bring();
+        }
+    }
+    Loader {
+        id: tray
+        source: "Tray.qml"
+        onLoaded: Ferrix.tray = Qt.binding(() => item.available)
+    }
+    Connections {
+        target: tray.item
+        function onOpened() { window.bring(); }
+        function onQuitRequested() { window.quits = true; window.close(); Qt.quit(); }
+    }
 
     function toggleSide(which) {
         side = side === which ? "" : which;
@@ -151,9 +222,7 @@ ApplicationWindow {
                     toast.show(Phone.trouble(event.device, event.detail));
                 break;
             case "raise":
-                window.show();
-                window.raise();
-                window.requestActivate();
+                window.bring();
                 break;
             case "storage-failed":
                 toast.show(qsTr("The database does not work. New messages may be lost: %1").arg(event.detail));
@@ -333,6 +402,7 @@ ApplicationWindow {
     }
 
     NetworkDialog { id: networkDialog }
+    LinkDialog { id: linkDialog; onNetworkWanted: place => networkDialog.beginAt(place) }
     JoinDialog { id: joinDialog }
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }

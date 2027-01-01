@@ -44,5 +44,8 @@ tracing-subscriber.workspace = true
 url.workspace = true
 zeroize.workspace = true
 
+[target.'cfg(windows)'.dependencies]
+winreg = "0.55"
+
 [build-dependencies]
 cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }

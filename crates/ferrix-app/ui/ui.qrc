@@ -30,6 +30,7 @@
     <file>JoinDialog.qml</file>
     <file>KeyDevices.qml</file>
     <file>Label.qml</file>
+    <file>LinkDialog.qml</file>
     <file>Main.qml</file>
     <file>Members.qml</file>
     <file>MessageRow.qml</file>
@@ -56,6 +57,9 @@
     <file>Theme.qml</file>
     <file>Toast.qml</file>
     <file>Toggle.qml</file>
+    <file>Tray.qml</file>
+    <file>icon.png</file>
+    <file>icon-unread.png</file>
     <file>WorkView.qml</file>
   </qresource>
 </RCC>

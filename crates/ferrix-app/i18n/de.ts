@@ -2160,6 +2160,37 @@
     </message>
 </context>
 <context>
+    <name>LinkDialog</name>
+    <message>
+        <source>Open a link</source>
+        <translation>Link öffnen</translation>
+    </message>
+    <message>
+        <source>The link leads to %1 on %2.</source>
+        <translation>Der Link führt zu %1 auf %2.</translation>
+    </message>
+    <message>
+        <source>The link leads to %1.</source>
+        <translation>Der Link führt zu %1.</translation>
+    </message>
+    <message>
+        <source>With</source>
+        <translation>Mit</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Join</source>
+        <translation>Teilnehmen</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>%1 invites you to %2</source>
@@ -2360,6 +2391,10 @@
     <message>
         <source>Call with video</source>
         <translation>Videoanruf</translation>
+    </message>
+    <message>
+        <source>This link leads nowhere that Ferrix knows.</source>
+        <translation>Mit diesem Link kann Ferrix nichts anfangen.</translation>
     </message>
 </context>
 <context>
@@ -3722,6 +3757,22 @@
         <source>Calls between two people always are, if both programs can do it.</source>
         <translation>Anrufe zu zweit sind es immer, wenn beide Programme es beherrschen.</translation>
     </message>
+    <message>
+        <source>Stay in the background when the window is closed</source>
+        <translation>Im Hintergrund bleiben, wenn das Fenster geschlossen wird</translation>
+    </message>
+    <message>
+        <source>Ferrix goes on receiving messages then. The icon next to the clock brings it back, and ends it.</source>
+        <translation>Ferrix empfängt dann weiter Nachrichten. Das Symbol neben der Uhr holt es zurück und beendet es.</translation>
+    </message>
+    <message>
+        <source>Start together with the computer</source>
+        <translation>Zusammen mit dem Computer starten</translation>
+    </message>
+    <message>
+        <source>Without a window, only with the icon next to the clock.</source>
+        <translation>Ohne Fenster, nur mit dem Symbol neben der Uhr.</translation>
+    </message>
 </context>
 <context>
     <name>SoundView</name>
@@ -3880,6 +3931,21 @@
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>Tray</name>
+    <message>
+        <source>Open Ferrix</source>
+        <translation>Ferrix öffnen</translation>
+    </message>
+    <message>
+        <source>Quit</source>
+        <translation>Beenden</translation>
+    </message>
+    <message>
+        <source>Ferrix – new messages for you: %1</source>
+        <translation>Ferrix – neue Nachrichten für dich: %1</translation>
     </message>
 </context>
 <context>

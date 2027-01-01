@@ -19,6 +19,8 @@ fn main() {
         .qt_module("QuickControls2")
         .include_dir("cpp")
         .cpp_file("cpp/engine.cpp")
+        .cpp_file("cpp/desktop.h")
+        .cpp_file("cpp/desktop.cpp")
         .cpp_file("cpp/pictures.h")
         .cpp_file("cpp/pictures.cpp")
         .file("src/bridge.rs")

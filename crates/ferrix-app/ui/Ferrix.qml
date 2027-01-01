@@ -17,6 +17,10 @@ Item {
         interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false }
     })
 
+    /// Whether there is an icon next to the clock.
+    property bool tray: false
+    readonly property bool startsHidden: core.startsHidden()
+
     /// The commands of the bots here.
     readonly property var bots: core.bots ? JSON.parse(core.bots) : []
 
@@ -216,6 +220,14 @@ Item {
     function open(id) {
         ask("open", { id: id });
     }
+
+    /// Where an `irc://` link leads, or null.
+    function readLink(link) {
+        return JSON.parse(core.readLink(link));
+    }
+    /// `on`, `off`, or `no` if the system cannot do it.
+    function autostart() { return core.autostart(); }
+    function setAutostart(on) { return core.setAutostart(on); }
 
     /// Changes some settings: `{ group: { name: value } }`.
     function change(changes) {

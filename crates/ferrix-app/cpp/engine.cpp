@@ -1,3 +1,4 @@
+#include "desktop.h"
 #include "engine.h"
 #include "pictures.h"
 
@@ -14,6 +15,7 @@ void prepareEngine(QQmlApplicationEngine &engine)
 {
     current = &engine;
     qmlRegisterType<Video>("chat.ferrix.video", 1, 0, "Video");
+    qmlRegisterType<Desktop>("chat.ferrix.video", 1, 0, "Desktop");
     QObject::connect(&engine, &QQmlApplicationEngine::objectCreationFailed, QCoreApplication::instance(),
                      [] { QCoreApplication::exit(1); }, Qt::QueuedConnection);
 }

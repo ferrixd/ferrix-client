@@ -16,6 +16,15 @@ Dialog {
 
     title: network ? qsTr("Edit network") : qsTr("Add a network")
 
+    /// With a server that a link names, and no account there yet.
+    function beginAt(place) {
+        begin(null);
+        host.text = place.host;
+        port.text = place.port;
+        channels.text = place.channels.filter(channel => !channel.key).map(channel => channel.name).join(" ");
+        nick.input.forceActiveFocus();
+    }
+
     function begin(what) {
         network = what;
         pin = null;

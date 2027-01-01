@@ -11,6 +11,8 @@ Dialog {
     title: qsTr("Settings")
     preferredWidth: 620
 
+    onAboutToShow: autostart.start = Ferrix.autostart()
+
     component Heading: Label {
         Layout.topMargin: 8
         font.pixelSize: Theme.large
@@ -43,6 +45,22 @@ Dialog {
         value: dialog.settings.general.language
         options: [{ value: "system", name: qsTr("System") }, { value: "de", name: "Deutsch" }, { value: "en", name: "English" }]
         onChosen: value => Ferrix.change({ general: { language: value } })
+    }
+    Toggle {
+        visible: Ferrix.tray
+        text: qsTr("Stay in the background when the window is closed")
+        hint: qsTr("Ferrix goes on receiving messages then. The icon next to the clock brings it back, and ends it.")
+        checked: dialog.settings.general.background === true
+        onClicked: Ferrix.change({ general: { background: checked } })
+    }
+    Toggle {
+        id: autostart
+        property string start: "no"
+        visible: start !== "no"
+        text: qsTr("Start together with the computer")
+        hint: Ferrix.tray ? qsTr("Without a window, only with the icon next to the clock.") : ""
+        checked: start === "on"
+        onClicked: start = Ferrix.setAutostart(checked)
     }
     Toggle {
         text: qsTr("Show who comes and goes")

@@ -59,6 +59,8 @@ pub struct General {
     pub language: Language,
     /// What the system shows when somebody writes to this person.
     pub notifications: Notifications,
+    /// Go on without a window when it is closed.
+    pub background: bool,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

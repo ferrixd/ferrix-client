@@ -21,7 +21,7 @@ Dialog {
         const here = call.buffer === Ferrix.current.id;
         const inside = call.participants.map(person => person.nick).concat(call.nick);
         const all = [];
-        for (let at = 0; here && at < Ferrix.members.rowCount(); at++) {
+        for (let at = 0; here && at < Ferrix.members.size(); at++) {
             const member = Ferrix.row(Ferrix.members, at);
             if (member && !inside.includes(member.nick))
                 all.push(member.nick);
