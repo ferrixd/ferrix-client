@@ -4,7 +4,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
-use super::{VERSION, at, build, copy, create, files, licenses, output, read, run, usual, write};
+use super::{VERSION, build, copy, create, files, licenses, output, read, run, usual, write};
 use crate::doctor;
 
 const MAINTAINER: &str = "ferrixd contributors <noreply@github.com>";
@@ -195,7 +195,7 @@ pub(super) fn macos(work: &Path, out: &Path) -> Result<String, String> {
     let image = work.join("image");
     #[cfg(unix)]
     std::os::unix::fs::symlink("/Applications", image.join("Applications"))
-        .map_err(|error| at(&image, &error))?;
+        .map_err(|error| super::at(&image, &error))?;
     let file = format!("ferrix-{VERSION}-macos-{}.dmg", std::env::consts::ARCH);
     run(Command::new("hdiutil")
         .args(["create", "-volname", "Ferrix", "-format", "UDZO", "-ov", "-srcfolder"])

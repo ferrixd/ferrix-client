@@ -38,6 +38,7 @@ jobs:
             libxcb-randr0-dev libxcb-shm0-dev libwayland-dev desktop-file-utils appstream
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: true
           shared-key: packages-deb
       - name: The files for the desktop are valid
         run: |
@@ -73,6 +74,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: true
           shared-key: packages-rpm
       - run: cargo xtask package rpm
       - name: It installs and starts
@@ -124,6 +126,7 @@ jobs:
           echo "LDAI_RUNTIME_FILE=$PWD/runtime-x86_64" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: true
           shared-key: packages-appimage
       - run: cargo xtask package appimage
       - name: It starts on a system without Qt
@@ -197,6 +200,7 @@ jobs:
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: true
           shared-key: packages-windows
       - run: cargo xtask package windows
       # Without the directories of Qt and Visual Studio, so that only what is
@@ -267,6 +271,7 @@ jobs:
           make -j4 install
       - uses: Swatinem/rust-cache@v2
         with:
+          cache-on-failure: true
           shared-key: packages-macos-${{ matrix.arch }}
       - name: Make the package
         run: |

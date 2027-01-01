@@ -111,6 +111,8 @@ jobs:
         if: steps.vpx.outputs.cache-hit != 'true'
         run: vcpkg install libvpx:x64-windows-static-md
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: cargo xtask doctor
       - name: Lints
         # The same crates as in the tests, so that nothing is built twice.
@@ -141,6 +143,8 @@ jobs:
         run: echo "CXXFLAGS=-include arm_acle.h" >> "$GITHUB_ENV"
       - run: brew install libvpx pkgconf
       - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
       - run: cargo xtask doctor
       - name: Lints
         # The same crates as in the tests, so that nothing is built twice.
