@@ -93,6 +93,7 @@ ApplicationWindow {
         id: desktop
         onAsked: link => { window.bring(); window.follow(link); }
         onActivated: if (!window.visible) window.bring()
+        onQuitting: window.quits = true
     }
     Connections {
         target: Ferrix

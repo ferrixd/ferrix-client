@@ -2,6 +2,7 @@
 
 mod compat;
 mod doctor;
+mod package;
 mod smoke;
 
 use std::env::consts::EXE_SUFFIX;
@@ -20,6 +21,8 @@ Usage: cargo xtask <command>
                          otherwise it is built once
   smoke [<program>]      Starts the app without a screen, to see whether its
                          interface loads; <program> is one that is built
+  package <kind>         Makes a package: deb, rpm, appimage, windows, macos,
+                         freebsd, or tree <directory>
   translations           Takes new texts from the interface into the
                          translations
 ";
@@ -67,6 +70,8 @@ fn main() -> ExitCode {
         ["smoke"] => cargo(&["build", "--locked", "-p", "ferrix-app"])
             .and_then(|()| smoke::run(&target().join("debug").join(format!("ferrix-app{EXE_SUFFIX}")))),
         ["smoke", program] => smoke::run(Path::new(program)),
+        ["package", "tree", dir] => package::tree(Path::new(dir)),
+        ["package", kind] => package::make(kind),
         ["translations"] => translations(),
         _ => {
             eprint!("{USAGE}");

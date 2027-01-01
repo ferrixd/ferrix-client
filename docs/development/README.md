@@ -8,10 +8,19 @@
 | `cargo xtask test` | The tests that need neither Qt nor a server |
 | `cargo xtask test --suite app` | The tests of the app; needs Qt |
 | `cargo xtask test --suite ferrixd` | Runs against a real ferrixd 1.18.0, which it builds once. `FERRIXD_BIN` names one you have |
+| `cargo xtask smoke` | Starts the app without a screen, to see whether its interface loads |
+| `cargo xtask package <kind>` | Makes a [package](../packaging/README.md) |
 | `cargo xtask translations` | Takes new texts into the translations |
 
 Plain `cargo build` and `cargo test` leave the app out, so that they work
 without Qt.
+
+## Windows, macOS and FreeBSD
+
+CI shows what each of them needs: [ci.yml](../../.github/workflows/ci.yml).
+`VPX_LIB_DIR` and `VPX_INCLUDE_DIR` name libvpx where there is no pkg-config, as
+on Windows, and `LIBCLANG_PATH` the directory with libclang. With Qt 6.8 and
+Xcode 26 on an ARM Mac, set `CXXFLAGS="-include arm_acle.h"`.
 
 ## Rules
 
@@ -29,6 +38,9 @@ without Qt.
 ```sh
 cargo xtask run -- --data /tmp/ferrix-try
 ```
+
+Two with the same directory are one: the second start only brings the window of
+the first to the front, or hands it a link.
 
 The colors are in `ui/Theme.qml`; a test checks their contrast. Every text in
 the interface goes through `qsTr`. After a change, run `cargo xtask

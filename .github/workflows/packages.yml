@@ -1,0 +1,329 @@
+name: Packages
+
+# Makes the packages and tries each one. They stay with the run, for
+# downloading; nothing is released.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - .github/workflows/packages.yml
+      - packaging/**
+      - tools/xtask/**
+      - Cargo.lock
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  deb:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Qt
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            qt6-base-dev qt6-declarative-dev qt6-l10n-tools libgl-dev libasound2-dev \
+            libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev \
+            libxcb-randr0-dev libxcb-shm0-dev libwayland-dev desktop-file-utils appstream
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: packages-deb
+      - name: The files for the desktop are valid
+        run: |
+          desktop-file-validate packaging/linux/chat.ferrix.Ferrix.desktop
+          appstreamcli validate --no-net packaging/linux/chat.ferrix.Ferrix.metainfo.xml
+      - run: cargo xtask package deb
+      - name: It installs on a fresh system and starts
+        run: |
+          docker run --rm -v "$PWD/target/packages:/packages:ro" ubuntu:24.04 sh -ec '
+            apt-get update -q
+            DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends /packages/*.deb > /dev/null
+            ferrix --version
+            status=0
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 10 ferrix --data /tmp/ferrix || status=$?
+            test "$status" -eq 124'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: deb
+          path: target/packages/*
+          if-no-files-found: error
+
+  rpm:
+    runs-on: ubuntu-latest
+    container: fedora:43
+    steps:
+      - name: Install Qt
+        run: |
+          dnf install -y --setopt=install_weak_deps=False git gcc gcc-c++ make cmake perl rpm-build clang-devel \
+            qt6-qtbase-devel qt6-qtdeclarative-devel qt6-linguist alsa-lib-devel systemd-devel libvpx-devel \
+            pipewire-devel libxcb-devel wayland-devel mesa-libGL-devel mesa-libgbm-devel libdrm-devel \
+            desktop-file-utils libappstream-glib
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: packages-rpm
+      - run: cargo xtask package rpm
+      - name: It installs and starts
+        run: |
+          dnf install -y --setopt=install_weak_deps=False ./target/packages/*.rpm
+          ferrix --version
+          cargo xtask smoke /usr/bin/ferrix
+      - uses: actions/upload-artifact@v6
+        with:
+          name: rpm
+          path: target/packages/*
+          if-no-files-found: error
+
+  # On an old system, so that it runs on all that are newer.
+  appimage:
+    runs-on: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install libraries
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libgl-dev libasound2-dev libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev \
+            libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev libxcb-cursor0 libxcb-icccm4 \
+            libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
+            libxkbcommon-x11-0 libegl1 libpulse-mainloop-glib0
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.*
+          modules: qtmultimedia
+          cache: true
+      - name: Get linuxdeploy
+        run: |
+          mkdir "$RUNNER_TEMP/linuxdeploy" && cd "$RUNNER_TEMP/linuxdeploy"
+          base=https://github.com/linuxdeploy
+          curl -fLO "$base/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage"
+          curl -fLO "$base/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage"
+          curl -fLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c <<'EOF'
+          4648f278ab3ef31f819e67c30d50f462640e5365a77637d7e6f2ad9fd0b4522a  linuxdeploy-x86_64.AppImage
+          15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724  linuxdeploy-plugin-qt-x86_64.AppImage
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          EOF
+          chmod +x ./*.AppImage
+          echo "LINUXDEPLOY=$PWD/linuxdeploy-x86_64.AppImage" >> "$GITHUB_ENV"
+          echo "LDAI_RUNTIME_FILE=$PWD/runtime-x86_64" >> "$GITHUB_ENV"
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: packages-appimage
+      - run: cargo xtask package appimage
+      - name: It starts on a system without Qt
+        run: |
+          docker run --rm -e APPIMAGE_EXTRACT_AND_RUN=1 -v "$PWD/target/packages:/packages:ro" ubuntu:24.04 sh -ec '
+            apt-get update -q
+            DEBIAN_FRONTEND=noninteractive apt-get install -yq --no-install-recommends \
+              libgl1 libegl1 libfontconfig1 libfreetype6 libharfbuzz0b libfribidi0 libgmp10 libx11-6 libx11-xcb1 libgbm1 libdrm2 libasound2t64 > /dev/null
+            cp /packages/*.AppImage /ferrix && chmod +x /ferrix
+            /ferrix --version
+            status=0
+            QT_QPA_PLATFORM=offscreen QT_QUICK_BACKEND=software timeout 15 /ferrix --data /tmp/ferrix || status=$?
+            test "$status" -eq 124'
+      - uses: actions/upload-artifact@v6
+        with:
+          name: appimage
+          path: target/packages/*
+          if-no-files-found: error
+
+  flatpak:
+    runs-on: ubuntu-latest
+    container:
+      image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.9
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v7
+      - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
+        with:
+          bundle: ferrix.flatpak
+          manifest-path: packaging/linux/chat.ferrix.Ferrix.yml
+          cache: false
+          upload-artifact: false
+      - name: It starts
+        run: |
+          flatpak install -y --noninteractive ./ferrix.flatpak
+          status=0
+          xvfb-run -a dbus-run-session flatpak run --env=QT_QPA_PLATFORM=offscreen --env=QT_QUICK_BACKEND=software \
+            --command=timeout chat.ferrix.Ferrix 10 ferrix || status=$?
+          test "$status" -eq 124
+      - uses: actions/upload-artifact@v6
+        with:
+          name: flatpak
+          path: ferrix.flatpak
+          if-no-files-found: error
+
+  windows:
+    runs-on: windows-latest
+    env:
+      VPX_LIB_DIR: C:\vcpkg\installed\x64-windows-static-md\lib
+      VPX_INCLUDE_DIR: C:\vcpkg\installed\x64-windows-static-md\include
+      LIBCLANG_PATH: C:\Program Files\LLVM\bin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.*
+          modules: qtmultimedia
+          cache: true
+      - uses: actions/cache@v6
+        id: vpx
+        with:
+          path: C:\vcpkg\installed\x64-windows-static-md
+          key: libvpx-windows-1
+      - name: Build libvpx
+        if: steps.vpx.outputs.cache-hit != 'true'
+        run: vcpkg install libvpx:x64-windows-static-md
+      - name: Install Inno Setup
+        run: |
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: packages-windows
+      - run: cargo xtask package windows
+      # Without the directories of Qt and Visual Studio, so that only what is
+      # in the package counts.
+      - name: It installs, starts and goes away again
+        run: |
+          $setup = (Get-Item target\packages\*-setup.exe).FullName
+          $app = "$env:RUNNER_TEMP\Ferrix"
+          Start-Process $setup -Wait -ArgumentList "/VERYSILENT /SUPPRESSMSGBOXES /CURRENTUSER /DIR=`"$app`""
+          $xtask = (Get-Item target\debug\xtask.exe).FullName
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          # The package has no plugin for running without a screen.
+          $env:QT_QPA_PLATFORM = "windows"
+          & $xtask smoke "$app\ferrix.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (Test-Path "HKCU:\Software\Ferrix\Capabilities")) { throw "irc:// is not registered" }
+          Start-Process "$app\unins000.exe" -Wait -ArgumentList "/VERYSILENT"
+          Start-Sleep 3
+          if (Test-Path "$app\ferrix.exe") { throw "ferrix.exe is still there" }
+      - uses: actions/upload-artifact@v6
+        with:
+          name: windows
+          path: target/packages/*
+          if-no-files-found: error
+
+  macos:
+    name: macos · ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, arch: arm64, vpx: arm64-darwin22-gcc }
+          - { os: macos-15-intel, arch: x86_64, vpx: x86_64-darwin22-gcc }
+    env:
+      MACOSX_DEPLOYMENT_TARGET: "13.0"
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Install Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: 6.8.*
+          modules: qtmultimedia
+          cache: true
+      # Qt 6.8 uses a function of the processor that Xcode 26 wants to be declared.
+      - name: Help Qt with a new Xcode
+        if: runner.arch == 'ARM64'
+        run: echo "CXXFLAGS=-include arm_acle.h" >> "$GITHUB_ENV"
+      - uses: actions/cache@v6
+        id: vpx
+        with:
+          path: ~/libvpx
+          key: libvpx-macos-${{ matrix.arch }}-1.15.2
+      # That of Homebrew only runs on the newest macOS.
+      - name: Build libvpx
+        if: steps.vpx.outputs.cache-hit != 'true'
+        run: |
+          command -v nasm || brew install nasm
+          cd "$RUNNER_TEMP"
+          curl -fLo libvpx.tar.gz https://github.com/webmproject/libvpx/archive/refs/tags/v1.15.2.tar.gz
+          echo "26fcd3db88045dee380e581862a6ef106f49b74b6396ee95c2993a260b4636aa  libvpx.tar.gz" | shasum -a 256 -c
+          tar xf libvpx.tar.gz && cd libvpx-1.15.2
+          ./configure --target=${{ matrix.vpx }} --prefix="$HOME/libvpx" --enable-pic \
+            --disable-examples --disable-tools --disable-docs --disable-unit-tests
+          make -j4 install
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: packages-macos-${{ matrix.arch }}
+      - name: Make the package
+        run: |
+          export VPX_LIB_DIR="$HOME/libvpx/lib" VPX_INCLUDE_DIR="$HOME/libvpx/include"
+          cargo xtask package macos
+      - name: It starts from the image
+        run: |
+          hdiutil attach -mountpoint "$RUNNER_TEMP/image" target/packages/*.dmg
+          cp -R "$RUNNER_TEMP/image/Ferrix.app" "$RUNNER_TEMP"
+          hdiutil detach "$RUNNER_TEMP/image"
+          # Nothing may come from the Qt of this machine.
+          ! otool -L "$RUNNER_TEMP/Ferrix.app/Contents/MacOS/ferrix" | grep -E "/Users|/opt|/usr/local"
+          codesign --verify --deep --strict "$RUNNER_TEMP/Ferrix.app"
+          env -u QT_PLUGIN_PATH -u QML2_IMPORT_PATH -u DYLD_LIBRARY_PATH QT_QPA_PLATFORM=cocoa \
+            target/debug/xtask smoke "$RUNNER_TEMP/Ferrix.app/Contents/MacOS/ferrix"
+      - uses: actions/upload-artifact@v6
+        with:
+          name: macos-${{ matrix.arch }}
+          path: target/packages/*
+          if-no-files-found: error
+
+  freebsd:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: vmactions/freebsd-vm@v1
+        with:
+          usesh: true
+          prepare: |
+            mkdir -p /usr/local/etc/pkg/repos
+            sed 's,/quarterly,/latest,' /etc/pkg/FreeBSD.conf > /usr/local/etc/pkg/repos/FreeBSD.conf
+            pkg install -y rust git gmake cmake-core perl5 pkgconf llvm libvpx alsa-lib pulseaudio \
+              qt6-base qt6-declarative qt6-tools qt6-multimedia
+          run: |
+            set -e
+            git config --global --add safe.directory "*"
+            export LIBCLANG_PATH="$(ls -d /usr/local/llvm*/lib | tail -n 1)"
+            cargo xtask package freebsd
+            pkg install -y ./target/packages/*.pkg
+            ferrix --version
+            cargo xtask smoke /usr/local/bin/ferrix
+            # Only the packages go back to the other machine.
+            mv target/packages packages && rm -rf target
+      - uses: actions/upload-artifact@v6
+        with:
+          name: freebsd
+          path: packages/*
+          if-no-files-found: error
+
+  checksums:
+    needs: [deb, rpm, appimage, flatpak, windows, macos, freebsd]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v7
+        with:
+          path: all
+      - run: |
+          cd all && find . -type f -printf '%P\n' | sort | xargs sha256sum | sed 's,  .*/,  ,' | tee ../SHA256SUMS
+      - uses: actions/upload-artifact@v6
+        with:
+          name: SHA256SUMS
+          path: SHA256SUMS

@@ -32,6 +32,8 @@ Q_SIGNALS:
     void asked(const QString &link);
     /// The person came back to the program, without a window to click on.
     void activated();
+    /// The program is to end, and not only its window is to close.
+    void quitting();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;

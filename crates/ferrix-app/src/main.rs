@@ -116,6 +116,7 @@ fn run(address: &str, link: &str) -> ExitCode {
     if bridge::hand_over(address, link) {
         return ExitCode::SUCCESS;
     }
+    notify::prepare();
     // The look is in `ui/`; no other style must get in between.
     QQuickStyle::set_style(&QString::from("Basic"));
     let mut engine = QQmlApplicationEngine::new();

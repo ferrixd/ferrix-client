@@ -104,6 +104,9 @@ bool Desktop::eventFilter(QObject *watched, QEvent *event)
         }
         if (event->type() == QEvent::ApplicationActivate)
             Q_EMIT activated();
+        // It asks all windows first, and one that stays would stop it.
+        if (event->type() == QEvent::Quit)
+            Q_EMIT quitting();
     }
     return QObject::eventFilter(watched, event);
 }

@@ -10,6 +10,8 @@ use std::{env, fs};
 use cxx_qt_build::{CxxQtBuilder, QmlModule};
 
 fn main() {
+    #[cfg(windows)]
+    describe();
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap_or_default());
     // The QML files are plain resources and not part of the module: cxx-qt 0.10
     // would compile them against the types of the build before.
@@ -31,6 +33,18 @@ fn main() {
     // The qrc files are read anew only when one of their files has changed.
     println!("cargo::rerun-if-changed=ui");
     println!("cargo::rerun-if-changed=i18n");
+}
+
+/// The icon and the version that Windows shows for the program.
+#[cfg(windows)]
+fn describe() {
+    println!("cargo::rerun-if-changed=../../packaging/windows/ferrix.ico");
+    winresource::WindowsResource::new()
+        .set_icon("../../packaging/windows/ferrix.ico")
+        .set("ProductName", "Ferrix")
+        .set("FileDescription", "Ferrix")
+        .compile()
+        .expect("the resource compiler of Windows works");
 }
 
 /// Compiles the translations, and lists them in a resource file.

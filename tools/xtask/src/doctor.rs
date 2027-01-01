@@ -25,7 +25,7 @@ fn output(program: &str, args: &[&str]) -> Option<String> {
 
 /// The compiler for C. On Windows, Rust finds the one of Visual Studio by
 /// itself, though it is in no PATH.
-fn compiler() -> Option<String> {
+pub(crate) fn compiler() -> Option<String> {
     if !cfg!(windows) {
         return output("cc", &["--version"]);
     }
@@ -41,6 +41,16 @@ pub(crate) fn qmake() -> Option<String> {
     let named = std::env::var("QMAKE").ok();
     let mut all = named.into_iter().chain(["qmake6", "qmake-qt6", "qmake"].map(str::to_owned));
     all.find(|qmake| output(qmake, &["-query", "QT_VERSION"]).is_some_and(|version| version.starts_with('6')))
+}
+
+/// The version of libvpx, if pkg-config knows it.
+pub(crate) fn vpx() -> Option<String> {
+    output("pkg-config", &["--modversion", "vpx"])
+}
+
+/// What qmake says about its Qt.
+pub(crate) fn qmake_query(property: &str) -> Option<String> {
+    output(&qmake()?, &["-query", property])
 }
 
 /// Where a tool of Qt is.
@@ -87,7 +97,7 @@ pub(crate) fn run() -> Result<(), String> {
     report("Qt", good, &hint);
     // The build looks there first.
     let named = std::env::var("VPX_LIB_DIR").ok();
-    let vpx = named.or_else(|| output("pkg-config", &["--modversion", "vpx"]));
+    let vpx = named.or_else(vpx);
     let hint = "for the pictures of calls (on Debian: libvpx-dev); or VPX_LIB_DIR and VPX_INCLUDE_DIR";
     report("libvpx", vpx, hint);
     if cfg!(target_os = "linux") {

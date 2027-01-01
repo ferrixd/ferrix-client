@@ -2,6 +2,29 @@
 
 use notify_rust::Notification;
 
+/// How the system knows Ferrix.
+#[cfg(any(windows, target_os = "macos"))]
+const ID: &str = "chat.ferrix.Ferrix";
+
+/// Tells the system whose notifications will come.
+pub(crate) fn prepare() {
+    #[cfg(windows)]
+    {
+        // Without this, Windows shows nothing of a program that no installer
+        // has told it about.
+        let classes = winreg::RegKey::predef(winreg::enums::HKEY_CURRENT_USER);
+        let key = classes.create_subkey(format!(r"Software\Classes\AppUserModelId\{ID}"));
+        if let Err(error) = key.and_then(|(key, _)| key.set_value("DisplayName", &"Ferrix")) {
+            tracing::info!("the system does not learn the name for notifications: {error}");
+        }
+    }
+    // (This fails outside of a bundle, and then another name is shown.)
+    #[cfg(target_os = "macos")]
+    if let Err(error) = notify_rust::set_application(ID) {
+        tracing::info!("the system does not know Ferrix: {error}");
+    }
+}
+
 /// Shows a notification. A newer one about the same conversation takes the
 /// place of the older one, where the system can do that. `chosen` is called
 /// when the person clicks it.
@@ -14,6 +37,8 @@ pub(crate) fn show(conversation: String, title: String, body: &str, chosen: impl
     } else {
         escaped.push_str(body);
     }
+    #[cfg(windows)]
+    notification.app_id(ID);
     notification.appname("Ferrix").summary(&title).body(&escaped);
     // The bus may be slow, and waiting for the click takes as long as it is shown.
     let started = std::thread::Builder::new()

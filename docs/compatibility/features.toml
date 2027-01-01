@@ -103,5 +103,20 @@ state = "interoperable"
 note = "Between two people and in channels, with sound, camera and shared screens, encrypted end to end, also with the web client. Through the media server of ferrixd they are tested without a window. Only tried on Linux with X11, and with a test camera; the mouse pointer is not in a shared screen there. Not in the command line."
 
 [[feature]]
+name = "Links with irc:// and ircs://"
+state = "tested"
+note = "Ferrix asks before it joins. It always uses TLS, even if the link names port 6667."
+
+[[feature]]
+name = "Tray, staying in the background, starting with the computer"
+state = "implemented"
+note = "Tried by hand on Linux with X11. On Linux the desktop has to have a tray of the new kind (StatusNotifierItem); GNOME needs an extension for it. In a Flatpak, Ferrix cannot set itself to start with the computer."
+
+[[feature]]
+name = "Windows, macOS and FreeBSD"
+state = "implemented"
+note = "Built, tested and started in CI; not tried by hand. On FreeBSD, calls have no camera and no screen of one's own. Clicking a notification opens its conversation only on Linux and FreeBSD."
+
+[[feature]]
 name = "Android and iOS"
 state = "planned"

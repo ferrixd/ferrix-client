@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<component type="desktop-application">
+  <id>chat.ferrix.Ferrix</id>
+  <metadata_license>CC0-1.0</metadata_license>
+  <project_license>LicenseRef-proprietary=https://github.com/ferrixd/ferrix-client#license</project_license>
+  <name>Ferrix</name>
+  <developer id="chat.ferrix">
+    <name>ferrixd contributors</name>
+  </developer>
+  <summary>Chat on IRC</summary>
+  <summary xml:lang="de">Auf IRC chatten</summary>
+  <description>
+    <p>A native IRC client, made for ferrixd and useful with any other server. There is no browser inside, no telemetry, and no service in between: Ferrix talks only to the servers you enter.</p>
+    <p xml:lang="de">Ein nativer IRC-Client, gemacht für ferrixd und brauchbar mit jedem anderen Server. Ohne Browser darin, ohne Telemetrie und ohne einen Dienst dazwischen: Ferrix spricht nur mit den Servern, die du einträgst.</p>
+    <p>It knows replies, reactions, files, end-to-end encrypted messages, and calls with sound, camera and shared screens.</p>
+    <p xml:lang="de">Er kennt Antworten, Reaktionen, Dateien, Ende-zu-Ende-verschlüsselte Nachrichten und Anrufe mit Ton, Kamera und geteiltem Bildschirm.</p>
+  </description>
+  <launchable type="desktop-id">chat.ferrix.Ferrix.desktop</launchable>
+  <url type="homepage">https://github.com/ferrixd/ferrix-client</url>
+  <url type="bugtracker">https://github.com/ferrixd/ferrix-client/issues</url>
+  <provides>
+    <binary>ferrix</binary>
+    <mediatype>x-scheme-handler/irc</mediatype>
+    <mediatype>x-scheme-handler/ircs</mediatype>
+  </provides>
+  <supports>
+    <control>pointing</control>
+    <control>keyboard</control>
+  </supports>
+  <content_rating type="oars-1.1">
+    <content_attribute id="social-chat">intense</content_attribute>
+    <content_attribute id="social-audio">intense</content_attribute>
+  </content_rating>
+  <releases>
+    <release version="0.1.0" date="2027-01-01" type="development"/>
+  </releases>
+</component>
