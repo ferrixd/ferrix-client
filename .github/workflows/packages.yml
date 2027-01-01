@@ -311,6 +311,8 @@ jobs:
             set -e
             git config --global --add safe.directory "*"
             export LIBCLANG_PATH="$(ls -d /usr/local/llvm*/lib | tail -n 1)"
+            # The compiler of the system does not look there.
+            export CXXFLAGS=-I/usr/local/include
             cargo xtask package freebsd
             pkg install -y ./target/packages/*.pkg
             ferrix --version

@@ -20,7 +20,8 @@ without Qt.
 CI shows what each of them needs: [ci.yml](../../.github/workflows/ci.yml).
 `VPX_LIB_DIR` and `VPX_INCLUDE_DIR` name libvpx where there is no pkg-config, as
 on Windows, and `LIBCLANG_PATH` the directory with libclang. Xcode 26
-needs Qt 6.10, and on an ARM Mac maybe `CXXFLAGS="-include arm_acle.h"`.
+needs Qt 6.10, and on an ARM Mac maybe `CXXFLAGS="-include arm_acle.h"`. FreeBSD
+needs `CXXFLAGS=-I/usr/local/include`.
 
 ## Rules
 
