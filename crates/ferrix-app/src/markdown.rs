@@ -180,9 +180,8 @@ impl Writer<'_> {
                 let _ = write!(self.out, "<h{}>", size(level));
             }
             Tag::BlockQuote(_) => {
-                self.out.push_str(
-                    "<table cellspacing=\"0\"><tr><td class=\"bar\">&nbsp;</td><td class=\"quote\">",
-                );
+                self.out
+                    .push_str("<table cellspacing=\"0\"><tr><td class=\"bar\">▎</td><td class=\"quote\">");
                 self.started = false;
             }
             Tag::CodeBlock(kind) => {

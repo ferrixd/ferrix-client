@@ -8,12 +8,14 @@ mod render;
 use std::collections::{BTreeMap, HashMap};
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
+use ferrix_audio::Audio;
 use ferrix_auth::Secret;
 use ferrix_core::vault::{self, Vault, VaultError};
 use ferrix_core::{
-    BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Member, MessageKind, NetworkView, Phase,
-    Profile, Purpose, Update, UploadView, bots, input,
+    BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Fetched, Member, MessageKind,
+    NetworkView, Phase, Profile, Purpose, Update, UploadView, Want, bots, input,
 };
 use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
@@ -117,6 +119,12 @@ pub(crate) struct Presenter<S> {
     offers: Vec<bots::Offer>,
     workflows: Vec<bots::Workflow>,
     uploads: Vec<UploadView>,
+    audio: Audio,
+    sounds: Option<mpsc::UnboundedReceiver<ferrix_audio::Event>>,
+    /// The sound that is fetched to be played, and from where on.
+    sound: Option<(String, Duration)>,
+    /// Where the voice message goes that is recorded.
+    recording: Option<BufferId>,
     drawn: HashMap<i64, Drawn>,
     lists: HashMap<List, Vec<Row>>,
     parts: HashMap<Part, String>,
@@ -124,6 +132,10 @@ pub(crate) struct Presenter<S> {
 
 impl<S: Screen> Presenter<S> {
     pub(crate) fn new(screen: S, paths: Paths) -> Self {
+        let (tell, sounds) = mpsc::unbounded_channel();
+        let audio = Audio::start(move |event| {
+            let _ = tell.send(event);
+        });
         Self {
             screen,
             paths,
@@ -148,6 +160,10 @@ impl<S: Screen> Presenter<S> {
             offers: Vec::new(),
             workflows: Vec::new(),
             uploads: Vec::new(),
+            audio,
+            sounds: Some(sounds),
+            sound: None,
+            recording: None,
             drawn: HashMap::new(),
             lists: HashMap::new(),
             parts: HashMap::new(),
@@ -157,8 +173,10 @@ impl<S: Screen> Presenter<S> {
     /// Runs until the interface is gone.
     pub(crate) async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>) {
         let mut updates = self.start();
+        let Some(mut sounds) = self.sounds.take() else { return };
         loop {
             tokio::select! {
+                Some(event) = sounds.recv() => self.sound_event(event),
                 request = requests.recv() => match request {
                     Some(Request::Unlock { passphrase }) => {
                         if let Some(new) = self.unlock(passphrase.0) {
@@ -323,6 +341,24 @@ impl<S: Screen> Presenter<S> {
                 if let Some(source) = files::from_address(&file) {
                     self.send(Command::Upload { source, purpose: Purpose::Face { network } });
                 }
+            }
+            Request::Play { network, link, at } => {
+                self.sound = Some((link.clone(), Duration::from_millis(at)));
+                self.send(Command::Fetch { network, link, want: Want::Content });
+            }
+            Request::StopSound => {
+                self.sound = None;
+                self.audio.stop();
+            }
+            Request::Record { id } => {
+                self.sound = None;
+                self.recording = Some(id.0);
+                self.audio.record();
+            }
+            Request::EndRecording { send: true } => self.audio.finish(),
+            Request::EndRecording { send: false } => {
+                self.recording = None;
+                self.audio.discard();
             }
             Request::RetryUpload { id } => self.send(Command::RetryUpload(id)),
             Request::CancelUpload { id } => self.send(Command::CancelUpload(id)),
@@ -503,6 +539,12 @@ impl<S: Screen> Presenter<S> {
                 self.uploads = uploads;
                 self.show_uploads();
             }
+            Update::Fetched { link, result: Ok(Fetched::Content(opened)), .. } => {
+                // Unless something else was wanted in the meantime.
+                if let Some((_, at)) = self.sound.take_if(|(wanted, _)| *wanted == link) {
+                    self.audio.play(link, opened.content.as_slice().into(), at);
+                }
+            }
             Update::Fetched { link, want, result } => {
                 self.screen.event(files::fetched(&link, &want, &result).to_string());
             }
@@ -524,6 +566,19 @@ impl<S: Screen> Presenter<S> {
                     self.fail(&error);
                 }
             }
+        }
+    }
+
+    fn sound_event(&mut self, event: ferrix_audio::Event) {
+        if let ferrix_audio::Event::Recorded(recording) = event {
+            self.screen.event(json!({ "what": "recorded" }).to_string());
+            if let Some(buffer) = self.recording.take() {
+                let source = files::voice(recording.data);
+                let purpose = Purpose::Message { buffer, voice: Some(recording.tag) };
+                self.send(Command::Upload { source, purpose });
+            }
+        } else {
+            self.screen.event(files::sound(&event).to_string());
         }
     }
 

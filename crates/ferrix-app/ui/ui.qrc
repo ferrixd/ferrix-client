@@ -38,6 +38,7 @@
     <file>SettingsDialog.qml</file>
     <file>StartPage.qml</file>
     <file>Switcher.qml</file>
+    <file>SoundView.qml</file>
     <file>TextButton.qml</file>
     <file>Theme.qml</file>
     <file>Toast.qml</file>

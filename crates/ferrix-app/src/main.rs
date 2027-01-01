@@ -54,8 +54,9 @@ fn main() -> ExitCode {
             }
         }
     }
+    // The library for PulseAudio calls it an error when we hang up.
     let filter = tracing_subscriber::EnvFilter::try_from_env("FERRIX_LOG")
-        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn,pulseaudio=off"));
     tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
     let Some(paths) = paths(data) else {
         eprintln!("There is no home directory. Use --data to name a directory.");

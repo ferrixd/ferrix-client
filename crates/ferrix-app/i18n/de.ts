@@ -506,6 +506,18 @@
         <source>Cancel</source>
         <translation>Abbrechen</translation>
     </message>
+    <message>
+        <source>Discard the recording</source>
+        <translation>Aufnahme verwerfen</translation>
+    </message>
+    <message>
+        <source>Recording</source>
+        <translation>Aufnahme</translation>
+    </message>
+    <message>
+        <source>Record a voice message</source>
+        <translation>Sprachnachricht aufnehmen</translation>
+    </message>
 </context>
 <context>
     <name>Conversation</name>
@@ -1158,6 +1170,22 @@
         <source>The file could not be saved: %1</source>
         <translation>Die Datei konnte nicht gespeichert werden: %1</translation>
     </message>
+    <message>
+        <source>There is no microphone.</source>
+        <translation>Es gibt kein Mikrofon.</translation>
+    </message>
+    <message>
+        <source>There are no loudspeakers.</source>
+        <translation>Es gibt keine Lautsprecher.</translation>
+    </message>
+    <message>
+        <source>This sound cannot be played here.</source>
+        <translation>Dieser Ton lässt sich hier nicht abspielen.</translation>
+    </message>
+    <message>
+        <source>The sound device does not work: %1</source>
+        <translation>Das Audiogerät funktioniert nicht: %1</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -1179,14 +1207,6 @@
     <message>
         <source>Encrypted picture</source>
         <translation>Verschlüsseltes Bild</translation>
-    </message>
-    <message>
-        <source>Voice message</source>
-        <translation>Sprachnachricht</translation>
-    </message>
-    <message>
-        <source>Encrypted sound</source>
-        <translation>Verschlüsselte Tonaufnahme</translation>
     </message>
     <message>
         <source>Encrypted video</source>
@@ -2523,6 +2543,33 @@
     <message>
         <source>Those sites then learn your IP address. Without this, Ferrix asks before each one.</source>
         <translation>Diese Seiten erfahren dann deine IP-Adresse. Ohne das fragt Ferrix vor jedem Bild.</translation>
+    </message>
+</context>
+<context>
+    <name>SoundView</name>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Abspielen</translation>
+    </message>
+    <message>
+        <source>Play from %1</source>
+        <translation>Von %1 abspielen</translation>
+    </message>
+    <message>
+        <source>Voice message</source>
+        <translation>Sprachnachricht</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ton</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
     </message>
 </context>
 <context>

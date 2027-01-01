@@ -35,6 +35,9 @@ ColumnLayout {
             if (event.what !== "opened" || event.id === composer.conversation)
                 return;
             composer.saveDraft();
+            // Nobody should be recorded without seeing it.
+            if (composer.recording)
+                Ferrix.endRecording(false);
             composer.conversation = event.id;
             composer.answers = null;
             composer.problem = "";
@@ -48,6 +51,8 @@ ColumnLayout {
 
     /// Whether files can be shared here.
     readonly property bool canAttach: !!Ferrix.network && !!Ferrix.network.files && Ferrix.current.canWrite && Ferrix.current.kind !== "server"
+
+    readonly property var recording: Ferrix.recording && Ferrix.recording.conversation === conversation ? Ferrix.recording : null
 
     function attach(files) {
         for (const file of files)
@@ -261,6 +266,7 @@ ColumnLayout {
 
         ScrollView {
             id: scroll
+            visible: !composer.recording
             anchors.left: attachButton.visible ? attachButton.right : parent.left
             anchors.right: sendButton.left
             anchors.top: parent.top
@@ -331,9 +337,45 @@ ColumnLayout {
                 }
             }
         }
+        // --- a voice message ---
+        RowLayout {
+            visible: !!composer.recording
+            anchors.left: parent.left
+            anchors.right: sendButton.left
+            anchors.verticalCenter: parent.verticalCenter
+            anchors.margins: 6
+            spacing: 10
+            IconButton { symbol: "trash"; text: qsTr("Discard the recording"); onClicked: Ferrix.endRecording(false) }
+            Rectangle {
+                implicitWidth: 10
+                implicitHeight: 10
+                radius: 5
+                color: Theme.error
+                Accessible.role: Accessible.StaticText
+                Accessible.name: qsTr("Recording")
+            }
+            Label { text: composer.recording ? Ferrix.clock(composer.recording.time) : ""; Layout.preferredWidth: 42 }
+            Row {
+                Layout.fillWidth: true
+                Layout.preferredHeight: 28
+                spacing: 2
+                clip: true
+                Repeater {
+                    model: composer.recording ? composer.recording.levels : []
+                    Rectangle {
+                        required property real modelData
+                        width: 3
+                        height: Math.max(3, modelData * 28)
+                        y: (28 - height) / 2
+                        radius: 1.5
+                        color: Theme.secondary
+                    }
+                }
+            }
+        }
         IconButton {
             id: attachButton
-            visible: composer.canAttach
+            visible: composer.canAttach && !composer.recording
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: 4
@@ -346,11 +388,20 @@ ColumnLayout {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 4
-            symbol: "send"
-            text: qsTr("Send")
-            color: Theme.primary
-            enabled: input.text.trim() !== ""
-            onClicked: composer.send()
+            // An empty field has nothing to send, but room for a voice message.
+            readonly property bool voice: !composer.recording && composer.canAttach && input.text === ""
+            symbol: voice ? "microphone" : "send"
+            text: voice ? qsTr("Record a voice message") : qsTr("Send")
+            color: voice ? Theme.muted : Theme.primary
+            enabled: voice || !!composer.recording || input.text.trim() !== ""
+            onClicked: {
+                if (composer.recording)
+                    Ferrix.endRecording(true);
+                else if (voice)
+                    Ferrix.record(composer.conversation);
+                else
+                    composer.send();
+            }
         }
     }
 }

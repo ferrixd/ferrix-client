@@ -105,6 +105,10 @@ ApplicationWindow {
                 else
                     helpDialog.open();
                 break;
+            case "recorded":
+                if (event.problem)
+                    toast.show(Ferrix.fileProblem(event.problem));
+                break;
             case "nothing-to-attach":
                 toast.show(qsTr("There is no file or picture to attach."));
                 break;

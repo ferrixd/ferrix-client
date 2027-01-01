@@ -18,8 +18,8 @@ Item {
 
     signal pictureRequested(string link, string name)
 
-    implicitWidth: shown ? image.width : box.implicitWidth
-    implicitHeight: shown ? image.height : box.implicitHeight
+    implicitWidth: shown ? image.width : file.kind === "audio" ? player.implicitWidth : box.implicitWidth
+    implicitHeight: shown ? image.height : file.kind === "audio" ? player.implicitHeight : box.implicitHeight
     Layout.topMargin: 4
 
     onAllowedChanged: load()
@@ -49,9 +49,16 @@ Item {
         HoverHandler { cursorShape: Qt.PointingHandCursor }
     }
 
+    SoundView {
+        id: player
+        visible: view.file.kind === "audio"
+        file: view.file
+        width: Math.min(implicitWidth, view.parent ? view.parent.width : implicitWidth)
+    }
+
     Rectangle {
         id: box
-        visible: !view.shown
+        visible: !view.shown && view.file.kind !== "audio"
         implicitWidth: Math.min(line.implicitWidth + 20, view.parent ? view.parent.width : 400)
         implicitHeight: line.implicitHeight + 12
         radius: 10
@@ -75,7 +82,6 @@ Item {
                             return view.file.name;
                         switch (view.file.kind) {
                         case "image": return qsTr("Encrypted picture");
-                        case "audio": return view.file.voice ? qsTr("Voice message") + ", " + Ferrix.span(Math.max(1, Math.round(view.file.voice.duration / 1000))) : qsTr("Encrypted sound");
                         case "video": return qsTr("Encrypted video");
                         default: return qsTr("Encrypted file");
                         }

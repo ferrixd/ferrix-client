@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/xtask"]
-# Qt is only needed for the app: plain `cargo build` and `cargo test` work
-# without it. The app is built with `-p ferrix-app` or `cargo xtask build`.
+# Qt and ALSA are only needed for the app: plain `cargo build` and
+# `cargo test` work without them. The app is built with `-p ferrix-app` or `cargo xtask build`.
 default-members = [
     "crates/ferrix-irc",
     "crates/ferrix-auth",
@@ -46,6 +46,7 @@ ferrix-network = { path = "crates/ferrix-network" }
 ferrix-storage = { path = "crates/ferrix-storage" }
 ferrix-settings = { path = "crates/ferrix-settings" }
 ferrix-files = { path = "crates/ferrix-files" }
+ferrix-audio = { path = "crates/ferrix-audio" }
 ferrix-core = { path = "crates/ferrix-core" }
 
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }

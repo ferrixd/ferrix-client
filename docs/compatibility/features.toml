@@ -85,7 +85,7 @@ state = "interoperable"
 [[feature]]
 name = "Files and media"
 state = "interoperable"
-note = "Files are encrypted before the upload, in the format of the web client. Pictures and faces are shown, everything else is saved. Files from other sites only on request."
+note = "Files are encrypted before the upload, in the format of the web client. Pictures and faces are shown, sound and voice messages are played, everything else is saved. Videos have no player. Files from other sites only on request."
 
 [[feature]]
 name = "End-to-end encryption"

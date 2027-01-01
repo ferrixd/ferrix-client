@@ -50,8 +50,9 @@ Item {
         id: core
         onHappened: json => {
             const event = JSON.parse(json);
-            if (event.what === "fetched" && event.want !== "save")
+            if (event.what === "fetched" && event.want !== "save" && event.want !== "content")
                 ferrix.keep(event);
+            ferrix.hear(event);
             ferrix.happened(event);
         }
     }
@@ -97,6 +98,62 @@ Item {
     /// Changes when a picture is there.
     property int pictureCount: 0
 
+    /// The sound that is played, loading or stopped: `{link, state, at, of,
+    /// problem}` with the state "loading", "playing" or "stopped".
+    property var sound: ({ link: "", state: "stopped", at: 0, of: null, problem: null })
+    /// The voice message that is recorded: `{conversation, time, levels}`, or null.
+    property var recording: null
+
+    function play(link, at) {
+        if (!network)
+            return;
+        sound = { link: link, state: "loading", at: at, of: sound.link === link ? sound.of : null, problem: null };
+        ask("play", { network: network.id, link: link, at: Math.round(at) });
+    }
+    function stopSound() {
+        // While it is loading, nobody would tell that it has stopped.
+        if (sound.state === "loading")
+            sound = Object.assign({}, sound, { state: "stopped" });
+        ask("stop-sound", {});
+    }
+    function record(conversation) {
+        recording = { conversation: conversation, time: 0, levels: [] };
+        ask("record", { id: conversation });
+    }
+    function endRecording(send) {
+        ask("end-recording", { send: send });
+        recording = null;
+    }
+    /// What happens with the sound.
+    function hear(event) {
+        switch (event.what) {
+        case "playing":
+            if (event.link === sound.link)
+                sound = { link: event.link, state: "playing", at: event.at, of: event.of || sound.of, problem: null };
+            break;
+        case "stopped":
+            if (event.link === sound.link && sound.state === "playing" || event.problem)
+                sound = { link: event.link, state: "stopped", at: event.at || 0, of: sound.of, problem: event.problem || null };
+            break;
+        case "fetched":
+            if (event.want === "content" && event.link === sound.link)
+                sound = { link: event.link, state: "stopped", at: sound.at, of: null, problem: event.problem };
+            break;
+        case "recording":
+            if (recording)
+                recording = { conversation: recording.conversation, time: event.time, levels: recording.levels.concat(event.level).slice(-60) };
+            break;
+        case "recorded":
+            recording = null;
+            break;
+        }
+    }
+    /// A length as "m:ss".
+    function clock(ms) {
+        const total = Math.max(0, Math.round(ms / 1000));
+        return Math.floor(total / 60) + ":" + String(total % 60).padStart(2, "0");
+    }
+
     function origin(address) {
         const match = /^(https?:\/\/[^\/?#]+)/i.exec(address || "");
         return match ? match[1].toLowerCase().replace(/^(https:.*):443$/, "$1") : "";
@@ -140,6 +197,10 @@ Item {
         case "no-account": return qsTr("Only people with an account can upload files.");
         case "offline": return qsTr("Files cannot be uploaded now.");
         case "unreadable": return qsTr("The file cannot be read. %1").arg(problem.text);
+        case "no-microphone": return qsTr("There is no microphone.");
+        case "no-loudspeaker": return qsTr("There are no loudspeakers.");
+        case "format": return qsTr("This sound cannot be played here.");
+        case "device": return qsTr("The sound device does not work: %1").arg(problem.text);
         case "not-saved": return qsTr("The file could not be saved: %1").arg(problem.text);
         default: return problem.text || problem.why;
         }

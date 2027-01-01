@@ -12,6 +12,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+ferrix-audio.workspace = true
 ferrix-auth.workspace = true
 ferrix-core.workspace = true
 ferrix-files.workspace = true

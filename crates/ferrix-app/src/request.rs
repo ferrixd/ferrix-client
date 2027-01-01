@@ -150,6 +150,21 @@ pub(crate) enum Request {
         network: i64,
         file: String,
     },
+    /// Plays the sound that a link leads to, from this time in milliseconds.
+    Play {
+        network: i64,
+        link: String,
+        at: u64,
+    },
+    StopSound,
+    /// Starts a voice message for a conversation.
+    Record {
+        id: Id,
+    },
+    /// Ends it, and sends it if `send` is set.
+    EndRecording {
+        send: bool,
+    },
     RetryUpload {
         id: u64,
     },

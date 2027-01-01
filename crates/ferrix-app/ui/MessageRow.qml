@@ -28,7 +28,7 @@ Item {
     /// How the HTML of `markdown.rs` looks.
     readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
         + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
-        + ".bar { background-color: " + Theme.border + "; font-size: 4px; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
+        + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
 
     signal replyRequested
     signal editRequested
@@ -233,7 +233,7 @@ Item {
                     selectedTextColor: Theme.background
                     // The HTML comes from Ferrix: everything from outside in
                     // it is escaped, and only http(s) addresses are links.
-                    text: row.style + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.message.html.replace(/class="bar"/g, "bgcolor=\"" + Theme.secondary + "\" style=\"font-size: 3px\""))
+                    text: row.style + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.message.html)
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     ToolTip.visible: hoveredLink !== ""
                     ToolTip.delay: 400

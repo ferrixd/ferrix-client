@@ -2,9 +2,11 @@
 
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
+use ferrix_audio::{AudioError, Event};
 use ferrix_core::{Fetched, FileProblem, Source, Want};
 use ferrix_files::{Kind, Link, container, picture};
 use ferrix_irc::format;
@@ -80,6 +82,39 @@ pub(crate) fn fetched(link: &str, want: &Want, result: &Result<Fetched, FileProb
     value["link"] = json!(link);
     value["want"] = json!(want_name(want));
     value
+}
+
+/// A voice message under a name with the time, as in the web client.
+pub(crate) fn voice(data: Vec<u8>) -> Source {
+    let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H-%M-%S");
+    Source::Data { name: format!("voice-{now}Z.ogg"), mime: "audio/ogg".into(), data: Arc::new(data) }
+}
+
+pub(crate) fn sound(event: &Event) -> Value {
+    let time = |time: &Duration| json!(u64::try_from(time.as_millis()).unwrap_or(0));
+    let problem = |error: &AudioError| {
+        let why = match error {
+            AudioError::NoInput => "no-microphone",
+            AudioError::NoOutput => "no-loudspeaker",
+            AudioError::Format(_) => "format",
+            AudioError::Device(_) | AudioError::Codec(_) => "device",
+        };
+        json!({ "why": why, "text": error.to_string() })
+    };
+    match event {
+        Event::Playing { id, at, of } => {
+            json!({ "what": "playing", "link": id, "at": time(at), "of": of.as_ref().map(time) })
+        }
+        Event::Stopped { id, at } => json!({ "what": "stopped", "link": id, "at": at.as_ref().map(time) }),
+        Event::CannotPlay { id, error } => {
+            json!({ "what": "stopped", "link": id, "at": null, "problem": problem(error) })
+        }
+        Event::Recording { time: now, level } => {
+            json!({ "what": "recording", "time": time(now), "level": level })
+        }
+        Event::Recorded(_) => json!({ "what": "recorded" }),
+        Event::CannotRecord(error) => json!({ "what": "recorded", "problem": problem(error) }),
+    }
 }
 
 /// The files that a message leads to.
