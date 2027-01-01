@@ -86,7 +86,7 @@ fn preview(text: &str) -> String {
 }
 
 /// The same color for the same person on every device and every day.
-fn name_color(name: &str) -> u32 {
+pub(super) fn name_color(name: &str) -> u32 {
     let hash = name
         .to_lowercase()
         .bytes()

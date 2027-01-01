@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
 members = ["crates/*", "tools/xtask"]
+exclude = ["vendor"]
 # Qt, ALSA, libvpx and the like are only needed for the app: plain `cargo build` and
 # `cargo test` work without them. The app is built with `-p ferrix-app` or `cargo xtask build`.
 default-members = [
@@ -92,3 +93,6 @@ str0m.opt-level = 2
 xcap.opt-level = 3
 yuv.opt-level = 3
 zune-jpeg.opt-level = 3
+
+[patch.crates-io]
+env-libvpx-sys = { path = "vendor/env-libvpx-sys" }

@@ -8,6 +8,7 @@ use ferrix_core::{BufferKind, CallAct, Command};
 use ferrix_irc::format;
 use serde_json::{Value, json};
 
+use super::render::name_color;
 use super::{Part, Presenter, Screen};
 use crate::request::{Call, Id, Look};
 use crate::studio::{Devices, Event, ME, Scene};
@@ -226,7 +227,7 @@ impl<S: Screen> Presenter<S> {
             let moderator = active.group && self.moderates(network, &active.peer, view.info.moderate_level);
             let people = view.participants.iter().map(|it| {
                 json!({
-                    "sid": it.sid, "nick": format::clean(&it.nick), "audio": it.audio, "video": it.video,
+                    "sid": it.sid, "nick": format::clean(&it.nick), "color": name_color(&it.nick), "audio": it.audio, "video": it.video,
                     "screen": it.screen, "muted": it.muted, "connected": it.connected, "hand": it.hand,
                     "speaking": self.calls.speaking.contains(&it.sid),
                 })
@@ -270,7 +271,7 @@ impl<S: Screen> Presenter<S> {
             let name = self.networks.iter().find(|it| it.id == *network).map_or("", |it| it.name.as_str());
             ringing.extend(view.ringing.iter().map(|it| {
                 json!({
-                    "network": network, "networkName": name, "id": it.id, "from": format::clean(&it.from),
+                    "network": network, "networkName": name, "id": it.id, "from": format::clean(&it.from), "color": name_color(&it.from),
                     "channel": it.channel.as_deref().map(format::clean), "buffer": self.place_of(*network, it.channel.as_deref().unwrap_or(&it.from)), "video": it.video,
                 })
             }));

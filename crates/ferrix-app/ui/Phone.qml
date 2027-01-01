@@ -92,7 +92,11 @@ Item {
     }
     function color(nick) {
         const member = Ferrix.memberOf(nick);
-        return member && member.color !== undefined ? member.color : nick.length % 8;
+        if (member && member.color !== undefined)
+            return member.color;
+        const person = active && active.participants.find(person => person.nick === nick);
+        const ring = calls.ringing.find(ring => ring.from === nick);
+        return person ? person.color : ring ? ring.color : 0;
     }
 
     function act(call) {

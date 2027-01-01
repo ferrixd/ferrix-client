@@ -844,7 +844,10 @@ fn accounts_are_made_changed_and_deleted() {
     assert!(matches!(&result, Enrolled::Answer(Outcome::Done { code }) if code == "SUCCESS"), "{result:?}");
 
     dora.add_config(config, "ganz-geheim-1", &["#test"]);
-    dora.until("logged in", |c| c.networks.first().is_some_and(|n| n.account.as_deref() == Some("dora")));
+    // (The account is known before the login is complete.)
+    dora.until("logged in", |c| {
+        c.networks.first().is_some_and(|n| n.phase == Phase::Online && n.account.as_deref() == Some("dora"))
+    });
     let done = |a: &Answer| matches!(a, Answer::Done { .. });
     let change =
         |old: &str| Question::ChangePassword { old: Secret::new(old), new: Secret::new("ganz-neu-22") };
