@@ -1,5 +1,6 @@
 //! HTTP, as much of it as files need.
 
+use std::io;
 use std::pin::Pin;
 use std::task::{Context, Poll};
 use std::time::Duration;
@@ -11,6 +12,7 @@ use hyper::body::{Body, Frame, Incoming, SizeHint};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST, LOCATION, USER_AGENT};
 use hyper::{Method, Request, Response, StatusCode};
 use hyper_util::rt::TokioIo;
+use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::time::timeout;
 use url::{Host, Url};
 
@@ -58,7 +60,7 @@ pub struct Transport {
 }
 
 impl Transport {
-    async fn open(&self, url: &Url) -> Result<TokioIo<Box<dyn ferrix_network::Stream>>, TransferError> {
+    async fn open(&self, url: &Url) -> Result<TokioIo<Patient<Box<dyn ferrix_network::Stream>>>, TransferError> {
         let host = url.host_str().ok_or(TransferError::Address)?.to_owned();
         let port = url.port_or_known_default().ok_or(TransferError::Address)?;
         let tls = match url.scheme() {
@@ -68,7 +70,8 @@ impl Transport {
             "http" => return Err(TransferError::Plaintext),
             _ => return Err(TransferError::Address),
         };
-        Ok(TokioIo::new(connect(&Endpoint { host, port, tls }, self.limit).await?.stream))
+        let stream = connect(&Endpoint { host, port, tls }, self.limit).await?.stream;
+        Ok(TokioIo::new(Patient { stream, deaf: false }))
     }
 
     async fn send<B>(&self, url: &Url, request: Request<B>) -> Result<Response<Incoming>, TransferError>
@@ -222,6 +225,63 @@ async fn read(mut body: Incoming, limit: usize) -> Result<Vec<u8>, TransferError
     Ok(out)
 }
 
+/// A connection that still hears a server that stopped listening.
+///
+/// A server that does not want a file answers and closes the connection
+/// without reading the rest. Writing fails then, but the answer is there and
+/// says why. So a failed write is kept quiet, and reading decides: it finds the
+/// answer or the end of the connection.
+struct Patient<S> {
+    stream: S,
+    deaf: bool,
+}
+
+impl<S> Patient<S> {
+    /// What became of a write that would have been worth `all`.
+    fn heard<T>(&mut self, written: Poll<io::Result<T>>, all: T) -> Poll<io::Result<T>> {
+        match written {
+            Poll::Ready(Err(error)) => {
+                tracing::debug!("the server takes nothing more: {error}");
+                self.deaf = true;
+                Poll::Ready(Ok(all))
+            }
+            other => other,
+        }
+    }
+}
+
+impl<S: AsyncRead + Unpin> AsyncRead for Patient<S> {
+    fn poll_read(
+        mut self: Pin<&mut Self>,
+        cx: &mut Context<'_>,
+        buf: &mut ReadBuf<'_>,
+    ) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_read(cx, buf)
+    }
+}
+
+impl<S: AsyncWrite + Unpin> AsyncWrite for Patient<S> {
+    fn poll_write(mut self: Pin<&mut Self>, cx: &mut Context<'_>, buf: &[u8]) -> Poll<io::Result<usize>> {
+        if self.deaf {
+            return Poll::Ready(Ok(buf.len()));
+        }
+        let written = Pin::new(&mut self.stream).poll_write(cx, buf);
+        self.heard(written, buf.len())
+    }
+
+    fn poll_flush(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        if self.deaf {
+            return Poll::Ready(Ok(()));
+        }
+        let flushed = Pin::new(&mut self.stream).poll_flush(cx);
+        self.heard(flushed, ())
+    }
+
+    fn poll_shutdown(mut self: Pin<&mut Self>, cx: &mut Context<'_>) -> Poll<io::Result<()>> {
+        Pin::new(&mut self.stream).poll_shutdown(cx)
+    }
+}
+
 /// A body that tells how much of it is gone.
 struct Pieces<F> {
     rest: Bytes,
@@ -275,5 +335,21 @@ mod tests {
         let result = transport.post("http://192.0.2.1/upload", "Basic x", "a/b", vec![1], |_| {}).await;
         assert!(matches!(result, Err(TransferError::Plaintext)), "{result:?}");
         assert!(matches!(transport.get("file:///etc/passwd", 9, true).await, Err(TransferError::Address)));
+    }
+
+    #[tokio::test]
+    async fn hears_why_a_file_is_not_wanted() {
+        use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+
+        let (stream, mut server) = tokio::io::duplex(1000);
+        server.write_all(b"HTTP/1.1 413 No").await.unwrap();
+        drop(server);
+        let mut stream = Patient { stream, deaf: false };
+        // The rest of the file goes nowhere, and the answer is still there.
+        stream.write_all(&[1; 3000]).await.unwrap();
+        stream.flush().await.unwrap();
+        let mut answer = String::new();
+        stream.read_to_string(&mut answer).await.unwrap();
+        assert_eq!(answer, "HTTP/1.1 413 No");
     }
 }
