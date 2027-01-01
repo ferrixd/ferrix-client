@@ -1,0 +1,150 @@
+//! One conversation: its newest messages and who takes part.
+
+use std::collections::BTreeMap;
+use std::sync::Arc;
+
+use ferrix_storage::{ChatMessage, Delivery, MessageKind};
+
+/// Messages kept in memory for a conversation nobody looks at.
+pub(crate) const IDLE_WINDOW: usize = 300;
+
+/// The most messages in memory for the one that is open.
+const OPEN_WINDOW: usize = 3000;
+
+/// What kind of conversation it is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum BufferKind {
+    /// What the server itself says.
+    Server,
+    Channel,
+    Direct,
+}
+
+/// Somebody in a channel.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Member {
+    pub nick: String,
+    /// The prefixes of the ranks, highest first, such as `@+`.
+    pub prefixes: String,
+    pub account: Option<String>,
+    pub away: bool,
+}
+
+/// A conversation.
+#[derive(Debug)]
+pub struct Buffer {
+    pub name: String,
+    pub kind: BufferKind,
+    pub topic: String,
+    /// Whether messages can be sent here now.
+    pub joined: bool,
+    pub members: BTreeMap<String, Member>,
+    /// Ordered by time. Shared with the interface, which can tell by the
+    /// pointer that a message has not changed.
+    pub messages: Vec<Arc<ChatMessage>>,
+    /// Time of the newest message that was read.
+    pub read: i64,
+    /// Whether `read` is only a guess, until the server says where another
+    /// device has read to.
+    pub(crate) read_unknown: bool,
+    pub draft: String,
+    pub unread: usize,
+    pub mentions: usize,
+    /// Whether there is nothing older, here or on the server.
+    pub complete: bool,
+    /// Whether the database has nothing older than the window.
+    pub(crate) store_exhausted: bool,
+    pub(crate) names: Option<Vec<Member>>,
+}
+
+impl Buffer {
+    pub(crate) fn new(name: &str, kind: BufferKind, read: i64) -> Self {
+        Self {
+            name: name.to_owned(),
+            kind,
+            topic: String::new(),
+            joined: false,
+            members: BTreeMap::new(),
+            messages: Vec::new(),
+            read,
+            read_unknown: false,
+            draft: String::new(),
+            unread: 0,
+            mentions: 0,
+            complete: false,
+            store_exhausted: false,
+            names: None,
+        }
+    }
+
+    /// Puts a message where its time belongs: after all others of the same
+    /// time, but before own ones that are still on their way.
+    pub(crate) fn insert(&mut self, message: ChatMessage) {
+        let at = if message.delivery == Delivery::Sending {
+            self.messages.len()
+        } else {
+            self.messages.partition_point(|m| m.delivery != Delivery::Sending && m.time <= message.time)
+        };
+        self.messages.insert(at, Arc::new(message));
+    }
+
+    /// Puts a message before all others of the same time, but not before the
+    /// position `from`. Returns where it is.
+    pub(crate) fn insert_older(&mut self, message: ChatMessage, from: usize) -> usize {
+        let at = self
+            .messages
+            .partition_point(|m| m.delivery != Delivery::Sending && m.time < message.time)
+            .max(from.min(self.messages.len()));
+        self.messages.insert(at, Arc::new(message));
+        at
+    }
+
+    pub(crate) fn position(&self, msgid: &str) -> Option<usize> {
+        // Most requests are about recent messages.
+        self.messages.iter().rposition(|m| m.msgid.as_deref() == Some(msgid))
+    }
+
+    /// The message with this `msgid`, to change it.
+    pub(crate) fn find_mut(&mut self, msgid: &str) -> Option<&mut ChatMessage> {
+        let at = self.position(msgid)?;
+        Some(Arc::make_mut(&mut self.messages[at]))
+    }
+
+    /// Drops the oldest messages when there are too many. They stay in the
+    /// database.
+    pub(crate) fn trim(&mut self, open: bool) {
+        let max = if open { OPEN_WINDOW } else { IDLE_WINDOW };
+        // Not on every message: removing from the front moves all others.
+        if self.messages.len() > max + max / 4 {
+            self.messages.drain(..self.messages.len() - max);
+            self.complete = false;
+            self.store_exhausted = false;
+        }
+    }
+
+    /// Counts what is unread. `is_mention` decides what calls for attention.
+    pub(crate) fn recount(&mut self, is_mention: impl Fn(&ChatMessage) -> bool) {
+        let unread = self
+            .messages
+            .iter()
+            .rev()
+            .take_while(|m| m.time > self.read)
+            .filter(|m| !m.own && !matches!(m.kind, MessageKind::Event(_)));
+        (self.unread, self.mentions) =
+            unread.fold((0, 0), |(all, mentions), m| (all + 1, mentions + usize::from(is_mention(m))));
+    }
+
+    /// The time of the newest message.
+    #[must_use]
+    pub fn newest(&self) -> i64 {
+        self.messages.last().map_or(0, |m| m.time)
+    }
+
+    /// An own message that the server has not confirmed yet and that has this
+    /// text, the oldest first.
+    pub(crate) fn unconfirmed(&self, text: &str) -> Option<usize> {
+        self.messages.iter().position(|m| {
+            m.own && matches!(m.delivery, Delivery::Sending | Delivery::Unknown) && m.text == text
+        })
+    }
+}

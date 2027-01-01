@@ -1,1 +1,71 @@
-# ferrix-client
+# Ferrix
+
+A native IRC client, made for [ferrixd](https://github.com/ferrixd/ferrixd) and
+useful with any other server. The core is written in Rust, the interface in
+Qt Quick. There is no browser inside, no telemetry, and no service in between:
+Ferrix talks only to the servers you enter.
+
+> [!NOTE]
+> Ferrix is at its beginning. Version 0.1 is for trying out on Linux. There are
+> no packages yet.
+
+## What works
+
+- Several networks, with login by SCRAM-SHA-256 or PLAIN
+- TLS 1.3 with post-quantum key exchange where the server has it, and a clear
+  question when a certificate cannot be verified
+- Messages of one or several lines, replies, reactions, deleting, typing
+  notices, and a reading position shared between devices
+- Loading what you missed, and older messages as you scroll
+- An encrypted database on the device, and search in it without a connection
+- Dark, light, black and high-contrast themes; a modern, a compact and a
+  classic layout; narrow windows
+- German and English
+
+Not there yet: notifications of the system, profiles, moderation, files, calls,
+end-to-end encryption, and the mobile apps. [docs/compatibility](docs/compatibility)
+has the exact state of every feature, and says what is tested.
+
+| Platform | State |
+| -------- | ----- |
+| Linux | The app is built and tested in CI, and was tried by hand with X11 |
+| Windows, macOS | CI tests the core and the command line; nobody has built the app yet |
+| FreeBSD, Android, iOS | Not tried |
+
+## Building
+
+You need a stable Rust, a C and C++ compiler, Perl and make. The app also needs
+Qt 6.4 or later. On Debian 13 or Ubuntu 24.04:
+
+```sh
+sudo apt install build-essential perl libgl-dev qt6-base-dev qt6-declarative-dev qt6-l10n-tools \
+  qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
+  qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
+  qml6-module-qtquick-window fonts-noto-color-emoji
+```
+
+```sh
+cargo xtask doctor   # says what is missing
+cargo xtask run      # builds and starts the app
+```
+
+To try it with a server of your own, run `cargo run -p ferrixd -- run --dev` in
+a checkout of ferrixd and add the network `localhost` with port 6697.
+
+There is also a small client for the command line, which needs no Qt:
+
+```sh
+cargo run -p ferrix-cli -- --help
+```
+
+## More
+
+- [Architecture](docs/architecture/README.md)
+- [Security and privacy](docs/security/README.md)
+- [Development](docs/development/README.md)
+- [Compatibility](docs/compatibility/README.md)
+
+## License
+
+Not decided yet. Until there is a license file, the usual copyright applies.
+[What the decision depends on](docs/development/README.md#license).

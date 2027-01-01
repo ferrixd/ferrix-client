@@ -1,0 +1,17 @@
+[package]
+name = "ferrix-irc"
+description = "IRC messages, capabilities, ISUPPORT and text formatting for clients"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrix-protocol.workspace = true
+thiserror.workspace = true
+time.workspace = true

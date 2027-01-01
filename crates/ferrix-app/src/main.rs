@@ -1,0 +1,90 @@
+//! The desktop app of Ferrix.
+//!
+//! The engine of `ferrix-core` does the work; [`presenter`] turns what it says
+//! into rows and JSON values; [`bridge`] hands those to QML, in `ui/`.
+
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
+
+mod bridge;
+mod presenter;
+mod request;
+mod rows;
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use cxx_qt_lib::{QGuiApplication, QQmlApplicationEngine, QQuickStyle, QString, QUrl};
+
+use presenter::Paths;
+
+const HELP: &str = "\
+Ferrix, a client for IRC
+
+Usage: ferrix-app [--data <directory>]
+
+  --data <directory>  Keep everything in this directory, apart from the usual
+                      place. Good for trying something out
+  -h, --help          Show this text
+  -V, --version       Show the version
+
+FERRIX_LOG=debug shows what happens inside, without passwords or messages.
+";
+
+fn main() -> ExitCode {
+    let mut args = std::env::args().skip(1);
+    let mut data = None;
+    while let Some(arg) = args.next() {
+        match (arg.as_str(), args.next()) {
+            ("--data", Some(dir)) => data = Some(PathBuf::from(dir)),
+            ("-h" | "--help", _) => {
+                println!("{HELP}");
+                return ExitCode::SUCCESS;
+            }
+            ("-V" | "--version", _) => {
+                println!("Ferrix {}", env!("CARGO_PKG_VERSION"));
+                return ExitCode::SUCCESS;
+            }
+            _ => {
+                eprintln!("{HELP}");
+                return ExitCode::from(2);
+            }
+        }
+    }
+    let filter = tracing_subscriber::EnvFilter::try_from_env("FERRIX_LOG")
+        .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new("warn"));
+    tracing_subscriber::fmt().with_env_filter(filter).with_writer(std::io::stderr).init();
+    let Some(paths) = paths(data) else {
+        eprintln!("There is no home directory. Use --data to name a directory.");
+        return ExitCode::FAILURE;
+    };
+    bridge::set_paths(paths);
+    run()
+}
+
+fn paths(data: Option<PathBuf>) -> Option<Paths> {
+    if let Some(dir) = data {
+        return Some(Paths { settings: dir.join("settings.toml"), data: dir });
+    }
+    let dirs = directories::ProjectDirs::from("chat", "Ferrix", "Ferrix")?;
+    Some(Paths { settings: dirs.config_dir().join("settings.toml"), data: dirs.data_local_dir().to_owned() })
+}
+
+fn run() -> ExitCode {
+    let mut app = QGuiApplication::new();
+    if let Some(mut app) = app.as_mut() {
+        app.as_mut().set_application_name(&QString::from("Ferrix"));
+        app.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
+    }
+    // The look is in `ui/`; no other style must get in between.
+    QQuickStyle::set_style(&QString::from("Basic"));
+    let mut engine = QQmlApplicationEngine::new();
+    if let Some(mut engine) = engine.as_mut() {
+        bridge::prepare_engine(engine.as_mut());
+        engine.load(&QUrl::from("qrc:/ferrix/ui/Main.qml"));
+    }
+    let code = app.as_mut().map_or(1, |app| app.exec());
+    u8::try_from(code).map_or(ExitCode::FAILURE, ExitCode::from)
+}
+
+#[cfg(test)]
+mod contrast;

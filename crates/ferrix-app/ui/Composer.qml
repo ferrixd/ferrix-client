@@ -1,0 +1,247 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "."
+
+// Where messages are written.
+ColumnLayout {
+    id: composer
+
+    /// The conversation the text belongs to.
+    property string conversation: ""
+    /// The message that is answered, or null.
+    property var answers: null
+    property string problem: ""
+    readonly property alias input: input
+    readonly property var suggestions: input.text.match(/^\/[a-z]*$/i) ? Ferrix.commands(input.text.slice(1)) : []
+    property int suggestion: 0
+
+    signal sent
+
+    spacing: 0
+    onSuggestionsChanged: suggestion = 0
+
+    Connections {
+        target: Ferrix
+        function onHappened(event) {
+            if (event.what !== "opened" || event.id === composer.conversation)
+                return;
+            composer.saveDraft();
+            composer.conversation = event.id;
+            composer.answers = null;
+            composer.problem = "";
+            input.text = event.draft;
+            draftTimer.stop();
+            input.cursorPosition = input.length;
+            input.forceActiveFocus();
+        }
+    }
+
+    function saveDraft() {
+        if (conversation)
+            Ferrix.ask("draft", { id: conversation, text: input.text });
+    }
+
+    function send() {
+        if (!input.text.trim())
+            return;
+        problem = Ferrix.check(input.text);
+        if (problem)
+            return;
+        const isCommand = input.text.startsWith("/") && !input.text.startsWith("//") && !input.text.startsWith("/me ");
+        if (!isCommand && !Ferrix.current.canWrite) {
+            problem = Ferrix.current.kind === "server" ? qsTr("Only commands can be sent here, such as /join.") : qsTr("You cannot write here now. Your text stays here.");
+            return;
+        }
+        Ferrix.ask("send", { id: conversation, text: input.text, reply: answers ? answers.msgid : null });
+        input.clear();
+        answers = null;
+        draftTimer.stop();
+        saveDraft();
+        sent();
+    }
+
+    /// Completes the command or the name before the cursor.
+    function complete() {
+        if (suggestions.length > 0) {
+            input.text = "/" + suggestions[suggestion].name + " ";
+            input.cursorPosition = input.length;
+            return;
+        }
+        const before = input.text.slice(0, input.cursorPosition);
+        const word = before.match(/\S+$/);
+        if (!word)
+            return;
+        const start = word[0].toLowerCase();
+        for (let i = 0; i < Ferrix.members.rowCount(); i++) {
+            const nick = Ferrix.row(Ferrix.members, i).nick;
+            if (nick.toLowerCase().startsWith(start)) {
+                const from = before.length - start.length;
+                input.remove(from, before.length);
+                input.insert(from, nick + (from === 0 ? ": " : " "));
+                return;
+            }
+        }
+    }
+
+    Timer {
+        id: draftTimer
+        interval: 1500
+        onTriggered: composer.saveDraft()
+    }
+    Timer {
+        id: typingTimer
+        interval: 5000
+        onTriggered: Ferrix.ask("typing", { active: false })
+    }
+
+    // --- commands that fit ---
+    Rectangle {
+        visible: composer.suggestions.length > 0
+        Layout.fillWidth: true
+        Layout.leftMargin: 14
+        Layout.rightMargin: 14
+        implicitHeight: Math.min(6, composer.suggestions.length) * 32 + 8
+        radius: 10
+        color: Theme.raised
+        ListView {
+            id: commands
+            anchors.fill: parent
+            anchors.margins: 4
+            clip: true
+            model: composer.suggestions
+            currentIndex: composer.suggestion
+            delegate: AbstractButton {
+                id: command
+                required property var modelData
+                required property int index
+                width: ListView.view.width
+                height: 32
+                Accessible.name: "/" + modelData.name
+                background: Rectangle { radius: 7; color: command.index === composer.suggestion ? Theme.tint(Theme.secondary, 0.25) : "transparent" }
+                contentItem: RowLayout {
+                    spacing: 8
+                    Label { text: "/" + command.modelData.name; font.weight: Font.DemiBold; leftPadding: 8 }
+                    Label { text: command.modelData.usage; color: Theme.muted; Layout.fillWidth: true }
+                }
+                onClicked: {
+                    composer.suggestion = index;
+                    composer.complete();
+                    input.forceActiveFocus();
+                }
+            }
+        }
+    }
+
+    // --- the message that is answered ---
+    RowLayout {
+        visible: !!composer.answers
+        Layout.fillWidth: true
+        Layout.leftMargin: 20
+        Layout.rightMargin: 14
+        Icon { name: "reply"; size: 15; color: Theme.secondary }
+        Label {
+            Layout.fillWidth: true
+            text: composer.answers ? qsTr("Answer to %1: %2").arg(composer.answers.nick).arg(composer.answers.text.replace(/\n/g, " ")) : ""
+            color: Theme.muted
+            font.pixelSize: Theme.small
+            elide: Text.ElideRight
+            wrapMode: Text.NoWrap
+        }
+        IconButton { symbol: "close"; size: 14; text: qsTr("Do not answer"); onClicked: composer.answers = null }
+    }
+
+    Label {
+        visible: text !== ""
+        Layout.fillWidth: true
+        Layout.leftMargin: 20
+        Layout.rightMargin: 20
+        text: composer.problem
+        color: Theme.error
+        font.pixelSize: Theme.small
+        Accessible.role: Accessible.AlertMessage
+    }
+
+    Rectangle {
+        Layout.fillWidth: true
+        Layout.margins: 14
+        Layout.topMargin: 6
+        implicitHeight: Math.min(scroll.contentHeight + 12, 200)
+        radius: 12
+        color: Theme.raised
+        border.width: input.activeFocus ? 1 : 0
+        border.color: Theme.secondary
+
+        ScrollView {
+            id: scroll
+            anchors.left: parent.left
+            anchors.right: sendButton.left
+            anchors.top: parent.top
+            anchors.bottom: parent.bottom
+            anchors.margins: 6
+            contentWidth: availableWidth
+            TextArea {
+                id: input
+                wrapMode: TextArea.Wrap
+                color: Theme.text
+                placeholderTextColor: Theme.muted
+                selectionColor: Theme.secondary
+                selectedTextColor: Theme.background
+                font.pixelSize: Theme.fontSize
+                font.family: Theme.classic ? "monospace" : Qt.application.font.family
+                textFormat: TextArea.PlainText
+                background: null
+                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : qsTr("Message to %1").arg(Ferrix.current.name)
+                Accessible.name: placeholderText
+                onTextChanged: {
+                    composer.problem = "";
+                    if (!activeFocus)
+                        return;
+                    draftTimer.restart();
+                    // Commands are nobody else's business.
+                    if (text && !text.startsWith("/")) {
+                        Ferrix.ask("typing", { active: true });
+                        typingTimer.restart();
+                    } else if (typingTimer.running) {
+                        typingTimer.stop();
+                        Ferrix.ask("typing", { active: false });
+                    }
+                }
+                Keys.onPressed: event => {
+                    if (event.matches(StandardKey.Copy) && selectedText === "" && Ferrix.selected && Ferrix.selected.selectedText !== "") {
+                        Ferrix.selected.copy();
+                        event.accepted = true;
+                        return;
+                    }
+                    const list = composer.suggestions.length;
+                    if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+                        if (event.modifiers & Qt.ShiftModifier)
+                            return;
+                        composer.send();
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Tab && input.text) {
+                        composer.complete();
+                        event.accepted = true;
+                    } else if (list && (event.key === Qt.Key_Down || event.key === Qt.Key_Up) && !event.modifiers) {
+                        composer.suggestion = (composer.suggestion + (event.key === Qt.Key_Down ? 1 : list - 1)) % list;
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Escape && composer.answers) {
+                        composer.answers = null;
+                        event.accepted = true;
+                    }
+                }
+            }
+        }
+        IconButton {
+            id: sendButton
+            anchors.right: parent.right
+            anchors.bottom: parent.bottom
+            anchors.margins: 4
+            symbol: "send"
+            text: qsTr("Send")
+            color: Theme.primary
+            enabled: input.text.trim() !== ""
+            onClicked: composer.send()
+        }
+    }
+}

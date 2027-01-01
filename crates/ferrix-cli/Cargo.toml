@@ -1,0 +1,22 @@
+[package]
+name = "ferrix-cli"
+description = "Ferrix in the terminal, for scripts and tests"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+authors.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+ferrix-auth.workspace = true
+ferrix-core.workspace = true
+ferrix-network.workspace = true
+ferrix-settings.workspace = true
+ferrix-storage.workspace = true
+ferrix-irc.workspace = true
+tokio = { workspace = true, features = ["io-std"] }
+tracing-subscriber.workspace = true

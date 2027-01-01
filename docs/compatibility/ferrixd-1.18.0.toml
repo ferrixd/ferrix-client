@@ -1,0 +1,58 @@
+# What ferrixd 1.18.0 offers to clients. This is the release Ferrix is made for.
+#
+# Checked on 2027-01-01 against the source at the commit below and a server
+# built from it. The suite `cargo xtask test --suite ferrixd` compares the list
+# of capabilities with what such a server really says.
+
+[server]
+version = "1.18.0"
+commit = "08a2c41a223c7106e42c699f0376a476b9c08376"
+state = "verified"
+
+[capabilities]
+always = [
+  "account-notify", "account-tag", "away-notify", "batch", "cap-notify", "chghost",
+  "draft/account-registration", "draft/bot-cmds", "draft/bot-tools", "draft/channel-rename",
+  "draft/chathistory", "draft/event-playback", "draft/extended-isupport", "draft/message-redaction",
+  "draft/metadata-2", "draft/metadata-3", "draft/multiline", "draft/named-modes", "draft/oper-tag",
+  "draft/pre-away", "draft/read-marker", "echo-message", "extended-join", "extended-monitor",
+  "invite-notify", "labeled-response", "message-tags", "multi-prefix", "no-implicit-names",
+  "obby.world/channel-bots", "obby.world/whois", "obsidianirc/cmdslist", "sasl", "server-time",
+  "setname", "standard-replies", "userhost-in-names",
+]
+# Offered only with the setting in the comment.
+conditional = [
+  "draft/webpush",     # [webpush]
+  "ferrix.chat/calls", # [calls]
+  "ferrix.chat/e2ee",  # [e2ee], experimental
+  "soju.im/search",    # [persistence] with a database
+  "sts",               # [server] sts
+]
+
+[isupport]
+CASEMAPPING = "ascii"
+CHANMODES = "beI,k,l,<flags>"
+CHATHISTORY = "100"
+MSGREFTYPES = "timestamp,msgid"
+PREFIX = "(ov)@+"
+
+# Where the release differs from what the first plan of Ferrix assumed.
+[[deviation]]
+topic = "ranks"
+text = "Channels have only operators and voices. Ferrix takes the ranks from PREFIX and shows the others if a server has them."
+
+[[deviation]]
+topic = "editing"
+text = "There is no way to edit a message. Ferrix does not offer it."
+
+[[deviation]]
+topic = "push"
+text = "There is Web Push (draft/webpush), but no direct way to APNs or FCM."
+
+[[deviation]]
+topic = "scram"
+text = "An account from the configuration with only `password_hash` cannot use SCRAM. Ferrix then uses PLAIN, and only over TLS."
+
+[[deviation]]
+topic = "single sign-on"
+text = "New in 1.18: SASL OAUTHBEARER for a central login. Ferrix does not support it yet."

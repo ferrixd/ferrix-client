@@ -1,0 +1,187 @@
+use ferrix_core::{BufferKind, Delivery, EventKind, Phase};
+
+use super::*;
+use crate::rows::apply;
+
+/// A screen that remembers what it shows.
+#[derive(Default)]
+struct Fake {
+    lists: HashMap<List, Vec<Row>>,
+    parts: HashMap<Part, String>,
+    events: Vec<String>,
+    steps: Vec<Step>,
+}
+
+impl Screen for Fake {
+    fn list(&mut self, list: List, steps: Vec<Step>) {
+        let rows = self.lists.entry(list).or_default();
+        for step in steps {
+            apply(rows, step.clone());
+            self.steps.push(step);
+        }
+    }
+    fn part(&mut self, part: Part, json: String) {
+        self.parts.insert(part, json);
+    }
+    fn event(&mut self, json: String) {
+        self.events.push(json);
+    }
+}
+
+impl Presenter<Fake> {
+    fn rows(&self, list: List) -> Vec<Value> {
+        let rows = self.screen.lists.get(&list).map_or(&[][..], Vec::as_slice);
+        rows.iter().map(|row| serde_json::from_str(&row.json).unwrap()).collect()
+    }
+
+    fn part(&self, part: Part) -> Value {
+        serde_json::from_str(&self.screen.parts[&part]).unwrap()
+    }
+
+    fn show_texts(&mut self, messages: &[ChatMessage]) {
+        self.update(Update::Messages {
+            buffer: id("#a"),
+            messages: messages.iter().cloned().map(Arc::new).collect(),
+            complete: false,
+        });
+    }
+}
+
+fn id(key: &str) -> BufferId {
+    BufferId { network: 1, key: key.into() }
+}
+
+fn view(key: &str, unread: usize) -> BufferView {
+    let kind = match key {
+        "" => BufferKind::Server,
+        _ if key.starts_with('#') => BufferKind::Channel,
+        _ => BufferKind::Direct,
+    };
+    BufferView {
+        id: id(key),
+        name: key.into(),
+        kind,
+        topic: String::new(),
+        joined: true,
+        unread,
+        mentions: 0,
+    }
+}
+
+fn text(number: i64, nick: &str, text: &str) -> ChatMessage {
+    ChatMessage {
+        id: number,
+        msgid: Some(format!("m{number}")),
+        time: number * 1000,
+        nick: nick.into(),
+        text: text.into(),
+        ..ChatMessage::default()
+    }
+}
+
+/// An open channel `#a` with so many unread messages.
+fn presenter(unread: usize) -> Presenter<Fake> {
+    let paths = Paths { settings: PathBuf::new(), data: PathBuf::new() };
+    let mut presenter = Presenter::new(Fake::default(), paths);
+    presenter.update(Update::Networks(vec![NetworkView {
+        id: 1,
+        name: "Test".into(),
+        config: ferrix_core::NetworkConfig::default(),
+        phase: Phase::Online,
+        nick: "me".into(),
+        account: None,
+        tls: None,
+        problem: None,
+        caps: vec!["message-tags".into()],
+    }]));
+    presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));
+    presenter.update(Update::Opened { buffer: id("#a"), draft: "half a".into() });
+    presenter
+}
+
+#[test]
+fn messages_of_one_person_are_grouped() {
+    let mut p = presenter(0);
+    let mut answer = text(5, "bob", "<b>no</b> html");
+    answer.reply_to = Some("m1".into());
+    p.show_texts(&[
+        text(1, "bob", "a"),
+        text(2, "bob", "b"),
+        text(3, "me", "c"),
+        text(400, "me", "d"),
+        answer,
+    ]);
+    let rows = p.rows(List::Messages);
+    let starts: Vec<bool> = rows.iter().map(|row| row["starts"].as_bool().unwrap()).collect();
+    assert_eq!(starts, [true, false, true, true, true]);
+    assert_eq!(rows[4]["reply"]["nick"], "bob");
+    assert_eq!(rows[4]["reply"]["text"], "a");
+    assert_eq!(rows[4]["html"], "&lt;b&gt;no&lt;/b&gt; html");
+}
+
+#[test]
+fn a_new_message_is_one_step() {
+    let mut p = presenter(0);
+    let first = [text(1, "bob", "a"), text(2, "bob", "b")];
+    p.show_texts(&first);
+    p.screen.steps.clear();
+    let mut more = first.to_vec();
+    more.push(text(3, "eve", "hi me!"));
+    p.show_texts(&more);
+    assert!(matches!(&p.screen.steps[..], [Step::Insert { at: 2, rows }] if rows.len() == 1));
+    assert_eq!(p.rows(List::Messages)[2]["mentions"], true);
+
+    p.screen.steps.clear();
+    more[1].delivery = Delivery::Failed("no".into());
+    p.show_texts(&more);
+    assert!(matches!(&p.screen.steps[..], [Step::Change { at: 1, .. }]));
+}
+
+#[test]
+fn the_first_unread_message_keeps_its_mark() {
+    let mut p = presenter(2);
+    let mut messages = vec![text(1, "bob", "a"), text(2, "bob", "b"), text(3, "bob", "c")];
+    p.show_texts(&messages);
+    messages.push(text(4, "bob", "d"));
+    p.show_texts(&messages);
+    let marks: Vec<bool> =
+        p.rows(List::Messages).iter().map(|row| row["firstUnread"].as_bool().unwrap()).collect();
+    assert_eq!(marks, [false, true, false, false]);
+}
+
+#[test]
+fn joins_are_shown_only_when_wanted() {
+    let mut p = presenter(0);
+    let mut join = text(1, "bob", "");
+    join.kind = MessageKind::Event(EventKind::Join);
+    let mut topic = text(2, "bob", "new");
+    topic.kind = MessageKind::Event(EventKind::Topic);
+    p.show_texts(&[join, topic]);
+    assert_eq!(p.rows(List::Messages).len(), 1);
+    p.settings.interface.show_join_part = true;
+    p.show_messages();
+    assert_eq!(p.rows(List::Messages).len(), 2);
+}
+
+#[test]
+fn what_can_be_done_depends_on_the_server() {
+    let p = presenter(0);
+    let current = p.part(Part::Current);
+    assert_eq!((&current["name"], &current["canReact"]), (&json!("#a"), &json!(true)));
+    assert_eq!(current["canRedact"], false);
+    assert_eq!(current["network"]["security"], "none");
+    assert!(p.screen.events[0].contains("half a"));
+    let heads: Vec<bool> =
+        p.rows(List::Conversations).iter().map(|row| row["heads"].as_bool().unwrap()).collect();
+    assert_eq!(heads, [true, true, false, true]);
+}
+
+#[test]
+fn nothing_stays_when_the_last_network_is_removed() {
+    let mut p = presenter(0);
+    p.show_texts(&[text(1, "bob", "a")]);
+    p.update(Update::Networks(vec![]));
+    p.update(Update::Buffers(vec![]));
+    assert!(p.rows(List::Messages).is_empty());
+    assert_eq!(p.part(Part::Current)["id"], "");
+}

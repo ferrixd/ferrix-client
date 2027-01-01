@@ -1,0 +1,71 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "tools/xtask"]
+# Qt is only needed for the app: plain `cargo build` and `cargo test` work
+# without it. The app is built with `-p ferrix-app` or `cargo xtask build`.
+default-members = [
+    "crates/ferrix-irc",
+    "crates/ferrix-auth",
+    "crates/ferrix-network",
+    "crates/ferrix-storage",
+    "crates/ferrix-settings",
+    "crates/ferrix-core",
+    "crates/ferrix-cli",
+    "tools/xtask",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+repository = "https://github.com/ferrixd/ferrix-client"
+authors = ["ferrixd contributors"]
+publish = false
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+unreachable_pub = "warn"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+panic = "warn"
+todo = "warn"
+dbg_macro = "warn"
+
+[workspace.dependencies]
+# The parser of ferrixd. Its Rust API is not covered by the stability promise
+# of ferrixd, so it is pinned to the commit of release 1.18.0, and only
+# `ferrix-irc` may use it.
+ferrix-protocol = { git = "https://github.com/ferrixd/ferrixd", rev = "08a2c41a223c7106e42c699f0376a476b9c08376" }
+
+ferrix-irc = { path = "crates/ferrix-irc" }
+ferrix-auth = { path = "crates/ferrix-auth" }
+ferrix-network = { path = "crates/ferrix-network" }
+ferrix-storage = { path = "crates/ferrix-storage" }
+ferrix-settings = { path = "crates/ferrix-settings" }
+ferrix-core = { path = "crates/ferrix-core" }
+
+aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
+base64 = "0.22"
+directories = "6"
+keyring = { version = "3.6", default-features = false, features = ["apple-native", "windows-native", "sync-secret-service", "crypto-rust", "vendored"] }
+rusqlite = { version = "0.40", features = ["bundled-sqlcipher-vendored-openssl"] }
+rustls = { version = "0.23.49", default-features = false, features = ["aws_lc_rs", "std", "tls12", "logging"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tempfile = "3"
+thiserror = "2"
+time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+tokio = { version = "1", features = ["rt-multi-thread", "net", "io-util", "macros", "sync", "time"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["aws_lc_rs", "tls12", "logging"] }
+toml = "0.9"
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }
+webpki-roots = "1"
+zeroize = "1"
+
+[profile.release]
+lto = "thin"
+codegen-units = 1
+debug = 1

@@ -1,0 +1,448 @@
+//! The local database: messages, networks, drafts and what was read.
+//!
+//! The whole file is encrypted with SQLCipher, the search index included.
+
+mod model;
+mod search;
+
+pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Reaction};
+pub use search::{Hit, Query};
+
+use std::path::Path;
+
+use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use serde::Serialize;
+use serde::de::DeserializeOwned;
+use zeroize::Zeroizing;
+
+/// Why the database could not do something.
+#[derive(Debug, thiserror::Error)]
+pub enum StorageError {
+    /// The key is wrong, or the file is not a database of Ferrix.
+    #[error("the database cannot be opened with this key")]
+    WrongKey,
+    #[error("the database was written by a newer version of Ferrix")]
+    TooNew,
+    #[error("the database failed: {0}")]
+    Database(#[from] rusqlite::Error),
+    #[error("a saved network cannot be read: {0}")]
+    Config(#[from] serde_json::Error),
+}
+
+type Result<T> = std::result::Result<T, StorageError>;
+
+/// What opens the database.
+pub enum Key {
+    /// A random key, as kept in the key store of the system.
+    Raw(Zeroizing<[u8; 32]>),
+    /// A passphrase; SQLCipher derives the key from it.
+    Passphrase(Zeroizing<String>),
+}
+
+/// A conversation as it is saved.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct SavedBuffer {
+    /// The name as the server writes it.
+    pub name: String,
+    /// Time of the newest message that was read.
+    pub read: i64,
+    pub draft: String,
+}
+
+const SCHEMA: &str = "
+CREATE TABLE networks (
+    id INTEGER PRIMARY KEY,
+    config TEXT NOT NULL,
+    password TEXT NOT NULL
+);
+CREATE TABLE buffers (
+    network INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    key TEXT NOT NULL,
+    name TEXT NOT NULL,
+    read INTEGER NOT NULL DEFAULT 0,
+    draft TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (network, key)
+) WITHOUT ROWID;
+CREATE TABLE messages (
+    id INTEGER PRIMARY KEY,
+    network INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    buffer TEXT NOT NULL,
+    msgid TEXT,
+    time INTEGER NOT NULL,
+    nick TEXT NOT NULL,
+    account TEXT,
+    kind INTEGER NOT NULL,
+    own INTEGER NOT NULL,
+    bot INTEGER NOT NULL,
+    text TEXT NOT NULL,
+    plain TEXT,
+    reply_to TEXT
+);
+CREATE UNIQUE INDEX messages_msgid ON messages(network, buffer, msgid) WHERE msgid IS NOT NULL;
+CREATE INDEX messages_time ON messages(network, buffer, time, id);
+CREATE TABLE reactions (
+    network INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    buffer TEXT NOT NULL,
+    msgid TEXT NOT NULL,
+    emoji TEXT NOT NULL,
+    nick TEXT NOT NULL,
+    PRIMARY KEY (network, buffer, msgid, emoji, nick)
+) WITHOUT ROWID;
+CREATE TABLE sts (
+    host TEXT PRIMARY KEY,
+    port INTEGER NOT NULL,
+    until INTEGER NOT NULL
+) WITHOUT ROWID;
+CREATE VIEW searchable AS SELECT id, coalesce(plain, text) AS text FROM messages;
+CREATE VIRTUAL TABLE messages_index USING fts5(
+    text, content='searchable', content_rowid='id',
+    tokenize='unicode61 remove_diacritics 2'
+);
+CREATE TRIGGER messages_added AFTER INSERT ON messages BEGIN
+    INSERT INTO messages_index(rowid, text) VALUES (new.id, coalesce(new.plain, new.text));
+END;
+CREATE TRIGGER messages_removed AFTER DELETE ON messages BEGIN
+    INSERT INTO messages_index(messages_index, rowid, text)
+    VALUES ('delete', old.id, coalesce(old.plain, old.text));
+    DELETE FROM reactions WHERE network = old.network AND buffer = old.buffer AND msgid = old.msgid;
+END;
+PRAGMA user_version = 1;
+";
+
+/// The database.
+#[derive(Debug)]
+pub struct Store {
+    db: Connection,
+}
+
+impl Store {
+    /// Opens the database, and creates it when there is none.
+    ///
+    /// # Errors
+    ///
+    /// The key is wrong, or the file cannot be used.
+    pub fn open(path: &Path, key: &Key) -> Result<Self> {
+        Self::prepare(Connection::open(path)?, key)
+    }
+
+    /// A database that is gone when it is closed.
+    ///
+    /// # Errors
+    ///
+    /// SQLite fails.
+    pub fn in_memory() -> Result<Self> {
+        Self::prepare(Connection::open_in_memory()?, &Key::Raw(Zeroizing::new([0; 32])))
+    }
+
+    fn prepare(mut db: Connection, key: &Key) -> Result<Self> {
+        let key = Zeroizing::new(match key {
+            Key::Raw(bytes) => {
+                let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+                format!("x'{hex}'")
+            }
+            Key::Passphrase(text) => text.to_string(),
+        });
+        db.pragma_update(None, "key", key.as_str())?;
+        // The first read tells whether the key fits.
+        let version: i64 =
+            db.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|_| StorageError::WrongKey)?;
+        db.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;
+             PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;",
+        )?;
+        match version {
+            0 => {
+                let tx = db.transaction()?;
+                tx.execute_batch(SCHEMA)?;
+                tx.commit()?;
+            }
+            1 => {}
+            _ => return Err(StorageError::TooNew),
+        }
+        Ok(Self { db })
+    }
+
+    /// The first id that no message has yet.
+    ///
+    /// # Errors
+    ///
+    /// SQLite fails; so for all methods below.
+    pub fn next_id(&self) -> Result<i64> {
+        let next =
+            self.db.query_row("SELECT coalesce(max(id), 0) + 1 FROM messages", [], |row| row.get(0))?;
+        Ok(next)
+    }
+
+    // --- networks ---
+
+    /// Adds a network and returns its id.
+    pub fn add_network<T: Serialize>(&self, config: &T, password: &str) -> Result<i64> {
+        self.db.execute(
+            "INSERT INTO networks (config, password) VALUES (?1, ?2)",
+            params![serde_json::to_string(config)?, password],
+        )?;
+        Ok(self.db.last_insert_rowid())
+    }
+
+    /// Changes a network.
+    pub fn update_network<T: Serialize>(&self, id: i64, config: &T, password: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE networks SET config = ?2, password = ?3 WHERE id = ?1",
+            params![id, serde_json::to_string(config)?, password],
+        )?;
+        Ok(())
+    }
+
+    /// Every network with its password.
+    pub fn networks<T: DeserializeOwned>(&self) -> Result<Vec<(i64, T, Zeroizing<String>)>> {
+        let mut statement = self.db.prepare("SELECT id, config, password FROM networks ORDER BY id")?;
+        let rows = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?, Zeroizing::new(row.get(2)?))))?;
+        rows.map(|row| {
+            let (id, config, password) = row?;
+            Ok((id, serde_json::from_str(&config)?, password))
+        })
+        .collect()
+    }
+
+    /// Deletes a network with all its messages.
+    pub fn remove_network(&mut self, id: i64) -> Result<()> {
+        let tx = self.db.transaction()?;
+        // Not left to the foreign key: the index must follow each message.
+        tx.execute("DELETE FROM messages WHERE network = ?1", [id])?;
+        tx.execute("DELETE FROM networks WHERE id = ?1", [id])?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    // --- conversations ---
+
+    /// The conversations of a network, with their keys.
+    pub fn buffers(&self, network: i64) -> Result<Vec<(String, SavedBuffer)>> {
+        let mut statement =
+            self.db.prepare("SELECT key, name, read, draft FROM buffers WHERE network = ?1 ORDER BY key")?;
+        let rows = statement.query_map([network], |row| {
+            let buffer = SavedBuffer { name: row.get(1)?, read: row.get(2)?, draft: row.get(3)? };
+            Ok((row.get(0)?, buffer))
+        })?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Remembers a conversation.
+    pub fn save_buffer(&self, network: i64, key: &str, name: &str) -> Result<()> {
+        self.db.execute(
+            "INSERT INTO buffers (network, key, name) VALUES (?1, ?2, ?3)
+             ON CONFLICT DO UPDATE SET name = excluded.name",
+            params![network, key, name],
+        )?;
+        Ok(())
+    }
+
+    /// Takes a conversation off the list. Its messages stay until they are too
+    /// old, and come back with the conversation.
+    pub fn forget_buffer(&self, network: i64, key: &str) -> Result<()> {
+        self.db.execute("DELETE FROM buffers WHERE network = ?1 AND key = ?2", params![network, key])?;
+        Ok(())
+    }
+
+    /// Gives a conversation another name. When there is one of that name
+    /// already, both become one.
+    pub fn rename_buffer(&mut self, network: i64, from: &str, to: &str, name: &str) -> Result<()> {
+        let tx = self.db.transaction()?;
+        if from != to {
+            for table in ["messages", "reactions"] {
+                tx.execute(
+                    &format!("UPDATE OR IGNORE {table} SET buffer = ?3 WHERE network = ?1 AND buffer = ?2"),
+                    params![network, from, to],
+                )?;
+                // What is left was in both.
+                tx.execute(
+                    &format!("DELETE FROM {table} WHERE network = ?1 AND buffer = ?2"),
+                    params![network, from],
+                )?;
+            }
+            tx.execute(
+                "INSERT INTO buffers SELECT network, ?3, ?4, read, draft FROM buffers
+                 WHERE network = ?1 AND key = ?2
+                 ON CONFLICT DO UPDATE SET read = max(read, excluded.read)",
+                params![network, from, to, name],
+            )?;
+            tx.execute("DELETE FROM buffers WHERE network = ?1 AND key = ?2", params![network, from])?;
+        }
+        tx.execute(
+            "UPDATE buffers SET name = ?3 WHERE network = ?1 AND key = ?2",
+            params![network, to, name],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Moves the read position, only ever forward.
+    pub fn set_read(&self, network: i64, key: &str, time: i64) -> Result<()> {
+        self.db.execute(
+            "UPDATE buffers SET read = max(read, ?3) WHERE network = ?1 AND key = ?2",
+            params![network, key, time],
+        )?;
+        Ok(())
+    }
+
+    /// Keeps what was written but not sent.
+    pub fn set_draft(&self, network: i64, key: &str, text: &str) -> Result<()> {
+        self.db.execute(
+            "UPDATE buffers SET draft = ?3 WHERE network = ?1 AND key = ?2",
+            params![network, key, text],
+        )?;
+        Ok(())
+    }
+
+    // --- messages ---
+
+    /// Saves messages in one transaction. One that is known already (by its
+    /// `msgid`) is left as it is.
+    pub fn save_messages<'a>(
+        &mut self,
+        network: i64,
+        messages: impl IntoIterator<Item = (&'a str, &'a ChatMessage)>,
+    ) -> Result<()> {
+        let tx = self.db.transaction()?;
+        for (buffer, message) in messages {
+            save(&tx, network, buffer, message)?;
+        }
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// Up to `limit` messages before a position (time and id), oldest first.
+    /// Without a position, the newest.
+    pub fn messages(
+        &self,
+        network: i64,
+        buffer: &str,
+        before: Option<(i64, i64)>,
+        limit: usize,
+    ) -> Result<Vec<ChatMessage>> {
+        let (time, id) = before.unwrap_or((i64::MAX, i64::MAX));
+        let mut statement = self.db.prepare_cached(&format!(
+            "SELECT {} FROM messages m
+             WHERE network = ?1 AND buffer = ?2 AND (time, id) < (?3, ?4)
+             ORDER BY time DESC, id DESC LIMIT ?5",
+            model::COLUMNS
+        ))?;
+        let rows = statement.query_map(
+            params![network, buffer, time, id, i64::try_from(limit).unwrap_or(i64::MAX)],
+            model::from_row,
+        )?;
+        let mut messages = rows.collect::<std::result::Result<Vec<_>, _>>()?;
+        messages.reverse();
+        let mut statement = self.db.prepare_cached(
+            "SELECT emoji, nick FROM reactions WHERE network = ?1 AND buffer = ?2 AND msgid = ?3
+             ORDER BY emoji, nick",
+        )?;
+        for message in &mut messages {
+            let Some(msgid) = &message.msgid else { continue };
+            let rows = statement.query_map(params![network, buffer, msgid], |row| {
+                Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+            })?;
+            for row in rows {
+                let (emoji, nick) = row?;
+                message.react(&emoji, &nick);
+            }
+        }
+        Ok(messages)
+    }
+
+    /// Deletes one message for good, its entry in the search index included.
+    pub fn redact(&self, network: i64, buffer: &str, msgid: &str) -> Result<()> {
+        self.db.execute(
+            "DELETE FROM messages WHERE network = ?1 AND buffer = ?2 AND msgid = ?3",
+            params![network, buffer, msgid],
+        )?;
+        Ok(())
+    }
+
+    /// Adds or takes back a reaction.
+    pub fn react(
+        &self,
+        network: i64,
+        buffer: &str,
+        msgid: &str,
+        emoji: &str,
+        nick: &str,
+        on: bool,
+    ) -> Result<()> {
+        let sql = if on {
+            "INSERT OR IGNORE INTO reactions (network, buffer, msgid, emoji, nick) VALUES (?1, ?2, ?3, ?4, ?5)"
+        } else {
+            "DELETE FROM reactions WHERE network = ?1 AND buffer = ?2 AND msgid = ?3 AND emoji = ?4 AND nick = ?5"
+        };
+        self.db.execute(sql, params![network, buffer, msgid, emoji, nick])?;
+        Ok(())
+    }
+
+    /// Deletes messages older than a time and returns how many.
+    pub fn prune(&self, before: i64) -> Result<usize> {
+        Ok(self.db.execute("DELETE FROM messages WHERE time < ?1", [before])?)
+    }
+
+    /// Searches the saved messages, newest first.
+    pub fn search(&self, query: &Query, limit: usize) -> Result<Vec<Hit>> {
+        search::run(&self.db, query, limit)
+    }
+
+    // --- strict transport security ---
+
+    /// Keeps the promise of a host to be reachable with TLS, until a time in
+    /// milliseconds. A time in the past takes the promise back.
+    pub fn set_sts(&self, host: &str, port: u16, until: i64) -> Result<()> {
+        self.db.execute(
+            "INSERT OR REPLACE INTO sts (host, port, until) VALUES (?1, ?2, ?3)",
+            params![host.to_ascii_lowercase(), port, until],
+        )?;
+        Ok(())
+    }
+
+    /// The TLS port of a host that promised one.
+    pub fn sts(&self, host: &str, now: i64) -> Result<Option<u16>> {
+        Ok(self
+            .db
+            .query_row(
+                "SELECT port FROM sts WHERE host = ?1 AND until > ?2",
+                params![host.to_ascii_lowercase(), now],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+}
+
+fn save(tx: &Transaction<'_>, network: i64, buffer: &str, message: &ChatMessage) -> Result<()> {
+    let plain = ferrix_irc::format::to_plain(&message.text);
+    tx.prepare_cached(
+        "INSERT OR IGNORE INTO messages
+         (id, network, buffer, msgid, time, nick, account, kind, own, bot, text, plain, reply_to)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+    )?
+    .execute(params![
+        message.id,
+        network,
+        buffer,
+        message.msgid,
+        message.time,
+        message.nick,
+        message.account,
+        message.kind.to_number(),
+        message.own,
+        message.bot,
+        message.text,
+        (plain != message.text).then_some(plain),
+        message.reply_to,
+    ])?;
+    if let Some(msgid) = &message.msgid {
+        for reaction in &message.reactions {
+            for nick in &reaction.nicks {
+                tx.prepare_cached("INSERT OR IGNORE INTO reactions VALUES (?1, ?2, ?3, ?4, ?5)")?
+                    .execute(params![network, buffer, msgid, reaction.emoji, nick])?;
+            }
+        }
+    }
+    Ok(())
+}

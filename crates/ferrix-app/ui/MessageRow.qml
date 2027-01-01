@@ -1,0 +1,371 @@
+import QtQuick
+import QtQuick.Controls
+import QtQuick.Layouts
+import "."
+
+// One message, in any of the three layouts.
+Item {
+    id: row
+
+    required property string json
+    required property int index
+    readonly property var message: JSON.parse(json)
+    readonly property bool event: message.kind === "event"
+    readonly property bool speaks: message.kind === "text" || message.kind === "notice"
+    readonly property bool newDay: !message.previous || new Date(message.previous).toDateString() !== new Date(message.time).toDateString()
+    readonly property bool starts: message.starts || newDay
+    readonly property bool failed: message.state === "failed" || message.state === "unknown"
+    readonly property bool canReact: !!message.msgid && Ferrix.current.canReact === true
+    readonly property bool canRedact: !!message.msgid && Ferrix.current.canRedact === true
+    /// Shortly after somebody has jumped here.
+    property bool marked: false
+
+    readonly property int gutter: Theme.modern ? 62 : Theme.classic ? 12 : 64
+
+    signal replyRequested
+    signal redactRequested
+    signal jumpRequested(int id)
+
+    width: ListView.view ? ListView.view.width : 0
+    height: column.height
+    Accessible.role: Accessible.ListItem
+    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(message.nick).arg(Ferrix.time(message.time)).arg(message.text)
+
+    function eventText(message) {
+        const nick = message.nick;
+        const text = message.text;
+        switch (message.event) {
+        case "join": return qsTr("%1 joined").arg(nick);
+        case "part": return text ? qsTr("%1 left: %2").arg(nick).arg(text) : qsTr("%1 left").arg(nick);
+        case "quit": return text ? qsTr("%1 went offline: %2").arg(nick).arg(text) : qsTr("%1 went offline").arg(nick);
+        case "kick": return qsTr("%1 removed %2").arg(nick).arg(text);
+        case "nick": return qsTr("%1 is now called %2").arg(nick).arg(text);
+        case "topic": return text ? qsTr("%1 changed the topic to: %2").arg(nick).arg(text) : qsTr("%1 removed the topic").arg(nick);
+        case "mode": return qsTr("%1 changed the modes: %2").arg(nick).arg(text);
+        case "rename": return qsTr("%1 renamed the channel to %2").arg(nick).arg(text);
+        default: return text;
+        }
+    }
+
+    HoverHandler { id: hover }
+
+    Column {
+        id: column
+        width: parent.width
+
+        // --- a new day, or where the unread messages start ---
+        Item {
+            visible: row.newDay || row.message.firstUnread
+            width: parent.width
+            height: 34
+            Rectangle {
+                anchors.verticalCenter: parent.verticalCenter
+                x: 16
+                width: parent.width - 32
+                height: 1
+                color: row.message.firstUnread ? Theme.primary : Theme.border
+            }
+            Rectangle {
+                anchors.centerIn: parent
+                width: separator.implicitWidth + 20
+                height: separator.implicitHeight + 4
+                color: Theme.surface
+                Text {
+                    id: separator
+                    anchors.centerIn: parent
+                    text: [row.newDay ? Ferrix.day(row.message.time) : "", row.message.firstUnread ? qsTr("New") : ""].filter(t => t).join(" · ")
+                    color: row.message.firstUnread ? Theme.primary : Theme.muted
+                    font.pixelSize: Theme.small
+                    font.weight: Font.DemiBold
+                }
+            }
+        }
+
+        Rectangle {
+            id: area
+            width: parent.width
+            height: content.height + (Theme.modern ? (row.starts && row.speaks ? 12 : 4) : 3)
+            color: row.marked ? Theme.tint(Theme.secondary, 0.2) : row.message.mentions ? Theme.tint(Theme.primary, 0.1) : hover.hovered && !row.event ? Theme.tint(Theme.text, 0.035) : "transparent"
+            Behavior on color { ColorAnimation { duration: Theme.duration } }
+
+            Rectangle {
+                visible: row.message.mentions
+                width: 3
+                height: parent.height
+                color: Theme.primary
+            }
+
+            // --- what is left of the text ---
+            Avatar {
+                visible: Theme.modern && row.starts && row.speaks
+                x: 14
+                y: 9
+                width: 36
+                name: row.message.nick
+                colorIndex: row.message.color
+            }
+            Text {
+                visible: !Theme.classic && (Theme.modern ? ((!row.starts || !row.speaks) && hover.hovered) || row.event : true)
+                anchors.right: content.left
+                anchors.rightMargin: 10
+                y: content.y + (Theme.fontSize - Theme.small)
+                text: Ferrix.time(row.message.time)
+                color: Theme.muted
+                font.pixelSize: Theme.small - 1
+            }
+
+            ColumnLayout {
+                id: content
+                x: row.gutter
+                y: Theme.modern && row.starts && row.speaks ? 8 : 2
+                width: parent.width - x - 16
+                spacing: 2
+
+                // --- the message it answers ---
+                AbstractButton {
+                    visible: !!row.message.reply
+                    Layout.maximumWidth: content.width
+                    implicitHeight: quote.implicitHeight + 4
+                    implicitWidth: quote.implicitWidth + 30
+                    enabled: !!row.message.reply && row.message.reply.id !== undefined
+                    Accessible.name: quote.text
+                    onClicked: row.jumpRequested(row.message.reply.id)
+                    contentItem: Item {
+                        Icon { name: "reply"; size: 13; color: Theme.muted; anchors.verticalCenter: parent.verticalCenter }
+                        Label {
+                            id: quote
+                            x: 20
+                            width: parent.width - x
+                            anchors.verticalCenter: parent.verticalCenter
+                            text: !row.message.reply ? "" : row.message.reply.nick ? row.message.reply.nick + ": " + row.message.reply.text : qsTr("Answer to a message that is not here")
+                            color: Theme.muted
+                            font.pixelSize: Theme.small
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                            maximumLineCount: 1
+                        }
+                    }
+                }
+
+                // --- name and time ---
+                RowLayout {
+                    visible: !Theme.classic && row.starts && row.speaks
+                    spacing: 8
+                    Label {
+                        text: row.message.nick
+                        color: Theme.nameColor(row.message.color)
+                        font.weight: Font.Bold
+                    }
+                    Label {
+                        visible: row.message.bot || row.message.kind === "notice"
+                        text: row.message.bot ? qsTr("Bot") : qsTr("Notice")
+                        color: Theme.muted
+                        font.pixelSize: Theme.small - 1
+                        leftPadding: 5
+                        rightPadding: 5
+                        Rectangle { anchors.fill: parent; z: -1; radius: 4; color: Theme.raised }
+                    }
+                    Label {
+                        visible: Theme.modern
+                        text: Ferrix.time(row.message.time)
+                        color: Theme.muted
+                        font.pixelSize: Theme.small
+                    }
+                }
+
+                // --- the text ---
+                TextEdit {
+                    id: body
+                    Layout.fillWidth: true
+                    readOnly: true
+                    selectByMouse: true
+                    // With the focus here, the shortcuts of the window would
+                    // not work, and typing would go nowhere.
+                    activeFocusOnPress: false
+                    persistentSelection: true
+                    onSelectedTextChanged: {
+                        if (selectedText !== "" && Ferrix.selected !== body) {
+                            if (Ferrix.selected)
+                                Ferrix.selected.deselect();
+                            Ferrix.selected = body;
+                        }
+                    }
+                    textFormat: TextEdit.RichText
+                    wrapMode: TextEdit.Wrap
+                    font.pixelSize: row.event && !Theme.classic ? Theme.small : Theme.fontSize
+                    font.family: Theme.classic ? "monospace" : Qt.application.font.family
+                    color: row.event || row.message.state === "sending" || row.message.state === "unknown" ? Theme.muted : Theme.text
+                    selectionColor: Theme.secondary
+                    selectedTextColor: Theme.background
+                    // The HTML comes from Ferrix: everything from outside in
+                    // it is escaped, and only http(s) addresses are links.
+                    text: "<style>a { color: " + Theme.secondary + "; }</style>" + row.prefix() + (row.event && row.message.event !== "info" ? row.escaped(row.eventText(row.message)) : row.message.html)
+                    onLinkActivated: link => Qt.openUrlExternally(link)
+                    HoverHandler {
+                        enabled: body.hoveredLink !== ""
+                        cursorShape: Qt.PointingHandCursor
+                    }
+                }
+
+                // --- what became of it ---
+                RowLayout {
+                    visible: row.failed || row.message.state === "sending" || row.message.state === "sent"
+                    spacing: 8
+                    Icon {
+                        name: row.failed ? "warning" : row.message.state === "sent" ? "check" : "clock"
+                        size: 14
+                        color: row.failed ? Theme.error : Theme.muted
+                    }
+                    Label {
+                        Layout.maximumWidth: content.width - 200
+                        text: {
+                            switch (row.message.state) {
+                            case "sending": return qsTr("Sending…");
+                            case "sent": return qsTr("Sent; this server does not confirm messages");
+                            case "unknown": return qsTr("The connection was lost. It is not known whether this arrived.");
+                            default: return qsTr("Not sent: %1").arg(row.message.reason);
+                            }
+                        }
+                        color: row.failed ? Theme.error : Theme.muted
+                        font.pixelSize: Theme.small
+                    }
+                    Repeater {
+                        model: row.failed ? [{ name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Discard"), ask: "discard" }] : []
+                        AbstractButton {
+                            id: choice
+                            required property var modelData
+                            text: modelData.name
+                            Accessible.name: text
+                            contentItem: Text {
+                                text: choice.text
+                                color: Theme.secondary
+                                font.pixelSize: Theme.small
+                                font.weight: Font.DemiBold
+                                font.underline: choice.hovered || choice.visualFocus
+                            }
+                            onClicked: Ferrix.ask(modelData.ask, { message: row.message.id })
+                        }
+                    }
+                }
+
+                // --- reactions ---
+                Flow {
+                    visible: row.message.reactions.length > 0
+                    Layout.fillWidth: true
+                    spacing: 6
+                    Repeater {
+                        model: row.message.reactions
+                        AbstractButton {
+                            id: reaction
+                            required property var modelData
+                            enabled: row.canReact
+                            Accessible.name: modelData.emoji + " " + modelData.nicks.join(", ")
+                            ToolTip.visible: hovered
+                            ToolTip.text: modelData.nicks.join(", ")
+                            onClicked: Ferrix.ask("react", { msgid: row.message.msgid, emoji: modelData.emoji, on: !modelData.own })
+                            background: Rectangle {
+                                radius: height / 2
+                                color: reaction.modelData.own ? Theme.tint(Theme.secondary, 0.25) : Theme.raised
+                                border.width: reaction.modelData.own || reaction.visualFocus ? 1 : 0
+                                border.color: Theme.secondary
+                            }
+                            padding: 3
+                            leftPadding: 8
+                            rightPadding: 8
+                            contentItem: Row {
+                                spacing: 5
+                                Text {
+                                    text: reaction.modelData.emoji
+                                    textFormat: Text.PlainText
+                                    color: Theme.text
+                                    font.family: Theme.emoji
+                                    font.pixelSize: Theme.small
+                                }
+                                Text {
+                                    text: reaction.modelData.count
+                                    color: Theme.text
+                                    font.pixelSize: Theme.small
+                                    font.weight: Font.DemiBold
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // --- what can be done with it ---
+            Rectangle {
+                visible: (hover.hovered || emojis.opened) && !row.event
+                anchors.right: parent.right
+                anchors.rightMargin: 14
+                y: -12
+                z: 2
+                width: tools.width + 6
+                height: tools.height + 4
+                radius: 9
+                color: Theme.raised
+                border.color: Theme.border
+                Row {
+                    id: tools
+                    anchors.centerIn: parent
+                    IconButton {
+                        visible: row.canReact
+                        symbol: "smile"
+                        size: 17
+                        text: qsTr("React")
+                        onClicked: emojis.open()
+                        EmojiMenu {
+                            id: emojis
+                            y: (parent ? parent.height : 0) + 4
+                            x: (parent ? parent.width : 0) - width
+                            onChosen: emoji => Ferrix.ask("react", { msgid: row.message.msgid, emoji: emoji, on: true })
+                        }
+                    }
+                    IconButton {
+                        visible: !!row.message.msgid && Ferrix.current.canWrite === true
+                        symbol: "reply"
+                        size: 17
+                        text: qsTr("Answer")
+                        onClicked: row.replyRequested()
+                    }
+                    IconButton {
+                        symbol: "copy"
+                        size: 17
+                        text: qsTr("Copy")
+                        onClicked: {
+                            clipboard.text = row.message.text;
+                            clipboard.selectAll();
+                            clipboard.copy();
+                            clipboard.clear();
+                        }
+                    }
+                    IconButton {
+                        visible: row.canRedact
+                        symbol: "trash"
+                        size: 17
+                        text: qsTr("Delete")
+                        onClicked: row.redactRequested()
+                    }
+                }
+            }
+        }
+    }
+
+    TextEdit { id: clipboard; visible: false; textFormat: TextEdit.PlainText }
+
+    function escaped(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    /// What stands before the text in the same line.
+    function prefix() {
+        const nick = "<font color=\"" + Theme.nameColor(message.color) + "\">" + escaped(message.nick) + "</font>";
+        if (Theme.classic) {
+            const time = "<font color=\"" + Theme.muted + "\">[" + Ferrix.time(message.time) + "]</font> ";
+            if (event)
+                return time + "— ";
+            return time + (message.kind === "action" ? "* " + nick + " " : message.kind === "notice" ? "-" + nick + "- " : "&lt;" + nick + "&gt; ");
+        }
+        return message.kind === "action" ? "<i>* " + nick + "</i> " : "";
+    }
+}

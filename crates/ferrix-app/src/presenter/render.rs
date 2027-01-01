@@ -1,0 +1,292 @@
+//! Single things as JSON.
+
+use std::sync::Arc;
+
+use ferrix_core::{
+    BufferKind, BufferView, ChatMessage, Delivery, EventKind, Hit, Member, MessageKind, NetworkView, Notice,
+    Phase, Problem,
+};
+use ferrix_irc::format;
+use ferrix_network::Distrust;
+use serde_json::{Value, json};
+
+use crate::rows::Row;
+
+/// Messages of the same person within this time belong together.
+const GROUP: i64 = 5 * 60_000;
+
+/// How many colors there are for names.
+const NAME_COLORS: u32 = 8;
+
+const PREVIEW: usize = 160;
+
+/// What a row takes from the other messages.
+#[derive(Debug, Clone)]
+pub(super) struct Around {
+    /// The time of the message before, for the change of the day.
+    pub(super) previous: i64,
+    /// Whether it starts a group, with the name above it.
+    pub(super) starts: bool,
+    pub(super) reply: Option<Arc<ChatMessage>>,
+    pub(super) first_unread: bool,
+    pub(super) nick: String,
+}
+
+impl Around {
+    pub(super) fn same(&self, other: &Self) -> bool {
+        let same_reply = match (&self.reply, &other.reply) {
+            (Some(a), Some(b)) => Arc::ptr_eq(a, b),
+            (None, None) => true,
+            _ => false,
+        };
+        same_reply
+            && (self.previous, self.starts, self.first_unread, &self.nick)
+                == (other.previous, other.starts, other.first_unread, &other.nick)
+    }
+}
+
+pub(super) fn starts_group(previous: &ChatMessage, message: &ChatMessage) -> bool {
+    let groups = |m: &ChatMessage| matches!(m.kind, MessageKind::Text | MessageKind::Notice);
+    !groups(previous)
+        || !groups(message)
+        || previous.kind != message.kind
+        || previous.nick != message.nick
+        || message.reply_to.is_some()
+        || message.time - previous.time > GROUP
+}
+
+/// Whether an event is one of the many that most people do not want to see.
+pub(super) const fn is_minor(kind: EventKind) -> bool {
+    matches!(kind, EventKind::Join | EventKind::Part | EventKind::Quit | EventKind::Nick)
+}
+
+fn preview(text: &str) -> String {
+    let plain = format::to_plain(text).replace('\n', " ");
+    match plain.char_indices().nth(PREVIEW) {
+        Some((at, _)) => format!("{}…", &plain[..at]),
+        None => plain,
+    }
+}
+
+/// The same color for the same person on every device and every day.
+fn name_color(name: &str) -> u32 {
+    let hash = name
+        .to_lowercase()
+        .bytes()
+        .fold(0x811c_9dc5_u32, |h, b| (h ^ u32::from(b)).wrapping_mul(0x0100_0193));
+    (hash ^ (hash >> 15)) % NAME_COLORS
+}
+
+const fn event(kind: EventKind) -> &'static str {
+    match kind {
+        EventKind::Join => "join",
+        EventKind::Part => "part",
+        EventKind::Quit => "quit",
+        EventKind::Kick => "kick",
+        EventKind::Nick => "nick",
+        EventKind::Topic => "topic",
+        EventKind::Mode => "mode",
+        EventKind::Rename => "rename",
+        EventKind::Info => "info",
+    }
+}
+
+pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
+    let (kind, event) = match message.kind {
+        MessageKind::Text => ("text", ""),
+        MessageKind::Notice => ("notice", ""),
+        MessageKind::Action => ("action", ""),
+        MessageKind::Event(kind) => ("event", event(kind)),
+    };
+    let (state, reason) = match &message.delivery {
+        Delivery::Confirmed => ("confirmed", ""),
+        Delivery::Sending => ("sending", ""),
+        Delivery::Sent => ("sent", ""),
+        Delivery::Unknown => ("unknown", ""),
+        Delivery::Failed(reason) => ("failed", reason.as_str()),
+    };
+    let reply = message.reply_to.as_ref().map(|id| match &around.reply {
+        Some(original) => json!({
+            "msgid": id,
+            "id": original.id,
+            "nick": format::clean(&original.nick),
+            "text": preview(&original.text),
+        }),
+        // Deleted, or older than what is loaded.
+        None => json!({ "msgid": id }),
+    });
+    let reactions = message.reactions.iter().map(|reaction| {
+        json!({
+            "emoji": reaction.emoji,
+            "count": reaction.nicks.len(),
+            "own": reaction.nicks.iter().any(|nick| nick.eq_ignore_ascii_case(&around.nick)),
+            "nicks": reaction.nicks.iter().map(|nick| format::clean(nick)).collect::<Vec<_>>(),
+        })
+    });
+    let color = name_color(message.account.as_deref().unwrap_or(&message.nick));
+    let mentions = !message.own
+        && !matches!(message.kind, MessageKind::Event(_))
+        && format::mentions(&message.text, &around.nick);
+    let value = json!({
+        "id": message.id,
+        "msgid": message.msgid,
+        "time": message.time,
+        "previous": around.previous,
+        "nick": format::clean(&message.nick),
+        "account": message.account.as_deref().map(format::clean),
+        "color": color,
+        "kind": kind,
+        "event": event,
+        "html": format::to_rich(&message.text).replace('\n', "<br>"),
+        "text": format::to_plain(&message.text),
+        "own": message.own,
+        "bot": message.bot,
+        "state": state,
+        "reason": reason,
+        "starts": around.starts,
+        "firstUnread": around.first_unread,
+        "mentions": mentions,
+        "reply": reply,
+        "reactions": reactions.collect::<Vec<_>>(),
+    });
+    Row::new(message.id.to_string(), &value)
+}
+
+pub(super) fn members(members: &[Member]) -> Vec<Row> {
+    let rank = |member: &Member| member.prefixes.chars().next().map(String::from).unwrap_or_default();
+    let mut before = None;
+    let rows = members.iter().map(|member| {
+        let own = rank(member);
+        let heads = before.as_ref() != Some(&own);
+        let count = if heads { members.iter().filter(|m| rank(m) == own).count() } else { 0 };
+        let value = json!({
+            "nick": format::clean(&member.nick),
+            "account": member.account.as_deref().map(format::clean),
+            "color": name_color(member.account.as_deref().unwrap_or(&member.nick)),
+            "away": member.away,
+            "rank": own,
+            "heads": heads,
+            "count": count,
+        });
+        before = Some(own);
+        Row::new(member.nick.clone(), &value)
+    });
+    rows.collect()
+}
+
+pub(super) fn hit(hit: &Hit, name: &str) -> Row {
+    let value = json!({
+        "id": hit.message.id,
+        "conversation": format!("{}/{}", hit.network, hit.buffer),
+        "name": name,
+        "nick": format::clean(&hit.message.nick),
+        "color": name_color(hit.message.account.as_deref().unwrap_or(&hit.message.nick)),
+        "time": hit.message.time,
+        "text": preview(&hit.message.text),
+    });
+    Row::new(hit.message.id.to_string(), &value)
+}
+
+pub(super) const fn kind(kind: BufferKind) -> &'static str {
+    match kind {
+        BufferKind::Server => "server",
+        BufferKind::Channel => "channel",
+        BufferKind::Direct => "direct",
+    }
+}
+
+pub(super) fn conversation(buffer: &BufferView) -> Value {
+    json!({
+        "id": format!("{}/{}", buffer.id.network, buffer.id.key),
+        "name": buffer.name,
+        "kind": kind(buffer.kind),
+        "joined": buffer.joined,
+        "unread": buffer.unread,
+        "mentions": buffer.mentions,
+    })
+}
+
+pub(super) fn notice(network: i64, notice: &Notice) -> Value {
+    match notice {
+        Notice::Refused(text) => {
+            json!({ "what": "refused", "network": network, "detail": format::to_plain(text) })
+        }
+        Notice::Invited { by, channel } => json!({
+            "what": "invited",
+            "network": network,
+            "by": format::clean(by),
+            "channel": format::clean(channel),
+        }),
+    }
+}
+
+fn problem(problem: &Problem) -> Value {
+    let (kind, detail) = match problem {
+        Problem::HostNotFound => ("host-not-found", ""),
+        Problem::Unreachable(text) => ("unreachable", text.as_str()),
+        Problem::Timeout => ("timeout", ""),
+        Problem::Certificate { reason, fingerprint } => {
+            let (reason, detail) = match reason {
+                Distrust::Changed => ("changed", ""),
+                Distrust::UnknownIssuer => ("unknown-issuer", ""),
+                Distrust::Expired => ("expired", ""),
+                Distrust::NotYetValid => ("not-yet-valid", ""),
+                Distrust::WrongHost => ("wrong-host", ""),
+                Distrust::Other(text) => ("other", text.as_str()),
+            };
+            return json!({
+                "kind": "certificate",
+                "reason": reason,
+                "detail": detail,
+                "fingerprint": fingerprint.map(|f| f.to_string()),
+                "permanent": true,
+            });
+        }
+        Problem::Tls(text) => ("tls", text.as_str()),
+        Problem::PlaintextForbidden => ("plaintext-forbidden", ""),
+        Problem::Settings(text) => ("settings", text.as_str()),
+        Problem::LoginRefused(text) => ("login-refused", text.as_str()),
+        Problem::LoginImpossible(text) => ("login-impossible", text.as_str()),
+        Problem::AccountRequired => ("account-required", ""),
+        Problem::Refused(text) => ("refused", text.as_str()),
+        Problem::Lost(text) => ("lost", text.as_str()),
+    };
+    json!({ "kind": kind, "detail": format::to_plain(detail), "permanent": problem.is_permanent() })
+}
+
+pub(super) fn network(network: &NetworkView) -> Value {
+    let phase = match network.phase {
+        Phase::Offline => "offline",
+        Phase::Connecting => "connecting",
+        Phase::Negotiating => "negotiating",
+        Phase::Authenticating => "authenticating",
+        Phase::Registering => "registering",
+        Phase::Online => "online",
+        Phase::Waiting => "waiting",
+    };
+    // What protects the way to the server. Nothing protects messages from the
+    // server itself yet, and the interface says so.
+    let security = match &network.tls {
+        Some(tls) if tls.hybrid => "hybrid",
+        Some(_) => "tls",
+        None if network.phase == Phase::Online => "none",
+        None => "unknown",
+    };
+    json!({
+        "id": network.id,
+        "name": format::clean(&network.name),
+        "config": network.config,
+        "phase": phase,
+        "nick": format::clean(&network.nick),
+        "account": network.account,
+        "security": security,
+        "tls": network.tls.as_ref().map(|tls| json!({
+            "version": tls.version,
+            "cipher": tls.cipher,
+            "group": tls.group,
+            "fingerprint": tls.fingerprint.map(|f| f.to_string()),
+        })),
+        "problem": network.problem.as_ref().map(problem),
+        "caps": network.caps,
+    })
+}
