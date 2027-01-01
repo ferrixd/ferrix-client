@@ -5,16 +5,24 @@
 //! It does no I/O. [`engine`] runs the sessions, the connections and the
 //! database. An interface only sends [`Command`]s and shows [`Update`]s.
 
+mod answer;
 mod batch;
+pub mod bots;
 mod buffer;
 mod config;
 pub mod engine;
 pub mod input;
+mod people;
 pub mod session;
 pub mod vault;
 
+pub use answer::{
+    Act, Answer, Ban, BotVerb, ChannelBot, ChannelInfo, Device, ListedChannel, ModeChange, Outcome, Person,
+    Question, Switch,
+};
 pub use buffer::{Buffer, BufferKind, Member};
 pub use config::{NetworkConfig, Problem};
-pub use engine::{BufferId, BufferView, Command, Engine, NetworkView, Update};
-pub use ferrix_storage::{ChatMessage, Delivery, EventKind, Hit, MessageKind, Reaction};
+pub use engine::{BufferId, BufferView, Command, Engine, Enroll, Enrolled, NetworkView, Terms, Update};
+pub use ferrix_storage::{ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction};
+pub use people::{PROFILE_KEYS, Profile, check_field};
 pub use session::{Notice, Phase};

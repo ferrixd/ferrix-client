@@ -68,6 +68,43 @@ ApplicationWindow {
             case "invited":
                 toast.show(qsTr("%1 invites you to %2").arg(event.by).arg(event.channel), qsTr("Join"), () => Ferrix.ask("send", { id: event.network + "/", text: "/join " + event.channel }));
                 break;
+            case "wallops":
+                toast.show(qsTr("%1 to everybody: %2").arg(event.by).arg(event.text));
+                break;
+            case "key-wanted":
+                if (Ferrix.network && event.network === Ferrix.network.id && Ferrix.dialogs === 0)
+                    joinDialog.begin(event.channel);
+                else
+                    toast.show(qsTr("%1 needs a key.").arg(event.channel));
+                break;
+            case "not-banned":
+                toast.show(event.mute ? qsTr("%1 is not muted in %2.").arg(event.who).arg(event.channel) : qsTr("%1 is not banned in %2.").arg(event.who).arg(event.channel));
+                break;
+            case "ban-cannot-end":
+                toast.show(qsTr("Nothing was done: bans cannot end by themselves on this server."));
+                break;
+            case "somebody-else":
+                toast.show(qsTr("Nothing was done: somebody else is called %1 now.").arg(event.nick));
+                break;
+            case "ignoring":
+                toast.show(event.on ? qsTr("You do not see any more what %1 writes.").arg(event.nick) : qsTr("You see again what %1 writes.").arg(event.nick), event.on ? qsTr("Undo") : "", () => Ferrix.question({ ask: "ignore", nick: event.nick, account: null, on: false }));
+                break;
+            case "bot":
+                if (event.code === "requested")
+                    toast.show(qsTr("%1 asks for the bot %2 in %3").arg(event.by || qsTr("Somebody")).arg(event.nick).arg(event.channel) + (event.text ? ": " + event.text : ""));
+                else if (event.code === "denied")
+                    toast.show(qsTr("The bot %1 was refused in %2.").arg(event.nick).arg(event.channel));
+                break;
+            case "show":
+                if (event.pane === "channels")
+                    channelsDialog.begin(event.text);
+                else if (event.pane === "channel")
+                    channelDialog.begin("bots");
+                else if (event.pane === "ignored")
+                    ignoredDialog.begin();
+                else
+                    helpDialog.open();
+                break;
             case "mentioned":
                 if (!window.active)
                     window.alert(0);
@@ -102,6 +139,11 @@ ApplicationWindow {
             onJoinRequested: joinDialog.begin()
             onSecurityRequested: securityDialog.open()
             onChosen: window.showsList = false
+            onProfileRequested: profileDialog.begin()
+            onAwayRequested: awayDialog.begin()
+            onAccountRequested: accountDialog.begin()
+            onIgnoredRequested: ignoredDialog.begin()
+            onChannelsRequested: channelsDialog.begin("")
         }
         Conversation {
             id: conversation
@@ -114,6 +156,7 @@ ApplicationWindow {
             onSideRequested: side => window.toggleSide(side)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
+            onChannelRequested: channelDialog.begin("settings")
         }
         ColumnLayout {
             visible: window.side === "search" || (window.side === "members" && Ferrix.current.kind === "channel")
@@ -170,11 +213,35 @@ ApplicationWindow {
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
     SettingsDialog { id: settingsDialog }
+    AccountDialog { id: accountDialog }
+    AwayDialog { id: awayDialog }
+    ChannelDialog { id: channelDialog }
+    ChannelsDialog { id: channelsDialog }
+    HelpDialog { id: helpDialog }
+    IgnoredDialog { id: ignoredDialog }
+    ModerationDialog { id: moderationDialog }
+    ProfileDialog { id: profileDialog }
+    PersonDialog {
+        id: personDialog
+        onModerationRequested: (what, nick, member) => moderationDialog.begin(what, nick, member)
+        onEditRequested: profileDialog.begin()
+    }
+    Connections {
+        target: Ferrix
+        function onPersonWanted(nick, member) { personDialog.begin(nick, member); }
+    }
     Switcher {
         id: switcher
         actions: [
             { name: qsTr("Add a network"), keys: "Ctrl+N", run: () => networkDialog.begin(null) },
             { name: qsTr("Join or write to somebody"), keys: "Ctrl+T", run: () => joinDialog.begin() },
+            { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
+            { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
+            { name: qsTr("My profile"), keys: "", run: () => profileDialog.begin() },
+            { name: qsTr("Account and devices"), keys: "", run: () => accountDialog.begin() },
+            { name: qsTr("Away"), keys: "", run: () => awayDialog.begin() },
+            { name: qsTr("Ignored people"), keys: "", run: () => ignoredDialog.begin() },
+            { name: qsTr("Keys and commands"), keys: "Ctrl+/", run: () => helpDialog.open() },
             { name: qsTr("Edit network"), keys: "", run: () => networkDialog.begin(Ferrix.network) },
             { name: qsTr("Connect again"), keys: "", run: () => Ferrix.ask("connect", { id: Ferrix.network.id }) },
             { name: qsTr("Disconnect"), keys: "", run: () => Ferrix.ask("disconnect", { id: Ferrix.network.id }) },
@@ -205,6 +272,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+Shift+F"; onActivated: window.begin("everywhere") }
     Key { sequence: "Ctrl+T"; onActivated: joinDialog.begin() }
     Key { sequence: "Ctrl+W"; onActivated: window.closeCurrent() }
+    Key { sequences: ["Ctrl+/", "Ctrl+Shift+7"]; onActivated: helpDialog.open() }
     Key { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
     Key { sequence: "Ctrl+N"; enabled: Ferrix.overview.stage === "ready" && Ferrix.dialogs === 0; onActivated: networkDialog.begin(null) }
     Key { sequences: ["Ctrl+Tab", "Alt+Down"]; onActivated: Ferrix.ask("step", { by: 1, unread: false }) }

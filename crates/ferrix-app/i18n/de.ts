@@ -2,6 +2,168 @@
 <!DOCTYPE TS>
 <TS version="2.1" language="de" sourcelanguage="en">
 <context>
+    <name>AccountDialog</name>
+    <message>
+        <source>Account %1</source>
+        <translation>Konto %1</translation>
+    </message>
+    <message>
+        <source>No account</source>
+        <translation>Kein Konto</translation>
+    </message>
+    <message>
+        <source>The password is changed. Ferrix has saved the new one.</source>
+        <translation>Das Passwort ist geändert. Ferrix hat das neue gespeichert.</translation>
+    </message>
+    <message>
+        <source>The server has sent a code to the new address.</source>
+        <translation>Der Server hat einen Code an die neue Adresse geschickt.</translation>
+    </message>
+    <message>
+        <source>The e-mail address is changed.</source>
+        <translation>Die E-Mail-Adresse ist geändert.</translation>
+    </message>
+    <message>
+        <source>Saved logins do not work any more. Devices that are connected stay connected until they leave.</source>
+        <translation>Gespeicherte Anmeldungen gelten nicht mehr. Verbundene Geräte bleiben verbunden, bis sie sich trennen.</translation>
+    </message>
+    <message>
+        <source>You are a guest here. With an account, nobody else can take your name, and messages reach you on all your devices. Edit the network to log in or to make an account.</source>
+        <translation>Du bist hier Gast. Mit einem Konto kann niemand sonst deinen Namen nehmen, und Nachrichten erreichen dich auf allen Geräten. Zum Anmelden oder für ein neues Konto bearbeite das Netzwerk.</translation>
+    </message>
+    <message>
+        <source>There is no connection to the server now.</source>
+        <translation>Gerade besteht keine Verbindung zum Server.</translation>
+    </message>
+    <message>
+        <source>Devices</source>
+        <translation>Geräte</translation>
+    </message>
+    <message>
+        <source>The server does not tell.</source>
+        <translation>Der Server verrät es nicht.</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Ein anderes Gerät</translation>
+    </message>
+    <message>
+        <source>since %1, last active %2</source>
+        <translation>seit %1, zuletzt aktiv %2</translation>
+    </message>
+    <message>
+        <source>End saved logins</source>
+        <translation>Gespeicherte Anmeldungen beenden</translation>
+    </message>
+    <message>
+        <source>Web browsers that stay logged in will need the password again. If somebody else may know your password, change it as well.</source>
+        <translation>Browser, die angemeldet bleiben, brauchen dann wieder das Passwort. Falls jemand dein Passwort kennen könnte, ändere es zusätzlich.</translation>
+    </message>
+    <message>
+        <source>E-mail</source>
+        <translation>E-Mail</translation>
+    </message>
+    <message>
+        <source>%1. Only needed if you forget the password.</source>
+        <translation>%1. Nur nötig, falls du das Passwort vergisst.</translation>
+    </message>
+    <message>
+        <source>None. Without one, a forgotten password cannot be replaced.</source>
+        <translation>Keine. Ohne sie lässt sich ein vergessenes Passwort nicht ersetzen.</translation>
+    </message>
+    <message>
+        <source>New address</source>
+        <translation>Neue Adresse</translation>
+    </message>
+    <message>
+        <source>Empty: none.</source>
+        <translation>Leer: keine.</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändern</translation>
+    </message>
+    <message>
+        <source>Code from the mail</source>
+        <translation>Code aus der E-Mail</translation>
+    </message>
+    <message>
+        <source>Confirm</source>
+        <translation>Bestätigen</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>Current password</source>
+        <translation>Aktuelles Passwort</translation>
+    </message>
+    <message>
+        <source>New password</source>
+        <translation>Neues Passwort</translation>
+    </message>
+    <message>
+        <source>No spaces, please.</source>
+        <translation>Bitte ohne Leerzeichen.</translation>
+    </message>
+    <message>
+        <source>The new password again</source>
+        <translation>Das neue Passwort noch einmal</translation>
+    </message>
+    <message>
+        <source>These are not the same.</source>
+        <translation>Die beiden sind nicht gleich.</translation>
+    </message>
+    <message>
+        <source>Change password</source>
+        <translation>Passwort ändern</translation>
+    </message>
+    <message>
+        <source>Delete the account</source>
+        <translation>Konto löschen</translation>
+    </message>
+    <message>
+        <source>The server forgets the account and what belongs to it. Nobody can undo this.</source>
+        <translation>Der Server vergisst das Konto und alles, was dazugehört. Niemand kann das rückgängig machen.</translation>
+    </message>
+    <message>
+        <source>Really delete for ever</source>
+        <translation>Wirklich für immer löschen</translation>
+    </message>
+</context>
+<context>
+    <name>AwayDialog</name>
+    <message>
+        <source>Away</source>
+        <translation>Abwesend</translation>
+    </message>
+    <message>
+        <source>Why, for everybody to read</source>
+        <translation>Warum (für alle lesbar)</translation>
+    </message>
+    <message>
+        <source>Back at 2 pm</source>
+        <translation>Um 14 Uhr zurück</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>I am back</source>
+        <translation>Ich bin wieder da</translation>
+    </message>
+</context>
+<context>
     <name>CertificateDialog</name>
     <message>
         <source>Is this the right server?</source>
@@ -41,6 +203,252 @@
     </message>
 </context>
 <context>
+    <name>ChannelDialog</name>
+    <message>
+        <source>Only with an invitation</source>
+        <translation>Nur mit Einladung</translation>
+    </message>
+    <message>
+        <source>Only operators and people with voice may write</source>
+        <translation>Nur Operatoren und Leute mit Stimme dürfen schreiben</translation>
+    </message>
+    <message>
+        <source>Only people with an account may write</source>
+        <translation>Nur Leute mit Konto dürfen schreiben</translation>
+    </message>
+    <message>
+        <source>Only members may write</source>
+        <translation>Nur Mitglieder dürfen schreiben</translation>
+    </message>
+    <message>
+        <source>Only operators may change the topic</source>
+        <translation>Nur Operatoren dürfen das Thema ändern</translation>
+    </message>
+    <message>
+        <source>Secret</source>
+        <translation>Geheim</translation>
+    </message>
+    <message>
+        <source>Not in the list of channels, and not in the profiles of its members.</source>
+        <translation>Nicht in der Channel-Liste und nicht in den Profilen der Mitglieder.</translation>
+    </message>
+    <message>
+        <source>Private</source>
+        <translation>Privat</translation>
+    </message>
+    <message>
+        <source>Not in the list of channels.</source>
+        <translation>Nicht in der Channel-Liste.</translation>
+    </message>
+    <message>
+        <source>No requests between programs (CTCP)</source>
+        <translation>Keine Anfragen zwischen Programmen (CTCP)</translation>
+    </message>
+    <message>
+        <source>No formatted messages</source>
+        <translation>Keine formatierten Nachrichten</translation>
+    </message>
+    <message>
+        <source>The server refuses messages with colors and other formatting.</source>
+        <translation>Der Server lehnt Nachrichten mit Farben und anderer Formatierung ab.</translation>
+    </message>
+    <message>
+        <source>End-to-end encrypted messages only</source>
+        <translation>Nur Ende-zu-Ende-verschlüsselte Nachrichten</translation>
+    </message>
+    <message>
+        <source>No previews of links</source>
+        <translation>Keine Linkvorschauen</translation>
+    </message>
+    <message>
+        <source>A setting of this server</source>
+        <translation>Eine Einstellung dieses Servers</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Bans</source>
+        <translation>Sperren</translation>
+    </message>
+    <message>
+        <source>Bots</source>
+        <translation>Bots</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>Only operators can change something here.</source>
+        <translation>Nur Operatoren können hier etwas ändern.</translation>
+    </message>
+    <message>
+        <source>Topic</source>
+        <translation>Thema</translation>
+    </message>
+    <message>
+        <source>Key</source>
+        <translation>Schlüssel</translation>
+    </message>
+    <message>
+        <source>Empty: nobody needs one.</source>
+        <translation>Leer: Niemand braucht einen.</translation>
+    </message>
+    <message>
+        <source>No spaces or commas.</source>
+        <translation>Keine Leerzeichen oder Kommas.</translation>
+    </message>
+    <message>
+        <source>Most members</source>
+        <translation>Höchstens Mitglieder</translation>
+    </message>
+    <message>
+        <source>Empty: any number.</source>
+        <translation>Leer: beliebig viele.</translation>
+    </message>
+    <message>
+        <source>Only a number.</source>
+        <translation>Nur eine Zahl.</translation>
+    </message>
+    <message>
+        <source>Nickname, account or address</source>
+        <translation>Nickname, Konto oder Adresse</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>Sperren</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Stummschalten</translation>
+    </message>
+    <message>
+        <source>Nobody is banned or muted.</source>
+        <translation>Niemand ist gesperrt oder stummgeschaltet.</translation>
+    </message>
+    <message>
+        <source>muted</source>
+        <translation>stumm</translation>
+    </message>
+    <message>
+        <source>banned</source>
+        <translation>gesperrt</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>von %1</translation>
+    </message>
+    <message>
+        <source>until %1</source>
+        <translation>bis %1</translation>
+    </message>
+    <message>
+        <source>Lift</source>
+        <translation>Aufheben</translation>
+    </message>
+    <message>
+        <source>Bots in this channel can read everything that is written here.</source>
+        <translation>Bots in diesem Channel können alles lesen, was hier geschrieben wird.</translation>
+    </message>
+    <message>
+        <source>You can ask the operators for a bot.</source>
+        <translation>Du kannst die Operatoren um einen Bot bitten.</translation>
+    </message>
+    <message>
+        <source>This server has no bots for channels.</source>
+        <translation>Dieser Server hat keine Bots für Channels.</translation>
+    </message>
+    <message>
+        <source>in the channel</source>
+        <translation>im Channel</translation>
+    </message>
+    <message>
+        <source>available</source>
+        <translation>verfügbar</translation>
+    </message>
+    <message>
+        <source>%1 asks for it</source>
+        <translation>%1 bittet darum</translation>
+    </message>
+    <message>
+        <source>asked for</source>
+        <translation>angefragt</translation>
+    </message>
+    <message>
+        <source>refused</source>
+        <translation>abgelehnt</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Ablehnen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Ask for it</source>
+        <translation>Darum bitten</translation>
+    </message>
+    <message>
+        <source>Why, for the operators</source>
+        <translation>Warum (für die Operatoren)</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+</context>
+<context>
+    <name>ChannelsDialog</name>
+    <message>
+        <source>Channels of %1</source>
+        <translation>Channels von %1</translation>
+    </message>
+    <message>
+        <source>Part of the name or the topic</source>
+        <translation>Teil des Namens oder des Themas</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>No public channel fits.</source>
+        <translation>Kein öffentlicher Channel passt.</translation>
+    </message>
+    <message>
+        <source>This network has very many channels. These are the largest ones; enter a word to find others.</source>
+        <translation>Dieses Netzwerk hat sehr viele Channels. Das sind die größten; gib ein Wort ein, um andere zu finden.</translation>
+    </message>
+    <message>
+        <source>The 200 largest channels:</source>
+        <translation>Die 200 größten Channels:</translation>
+    </message>
+    <message>
+        <source>Members: %1</source>
+        <translation>Mitglieder: %1</translation>
+    </message>
+    <message>
+        <source>joined</source>
+        <translation>beigetreten</translation>
+    </message>
+</context>
+<context>
     <name>Composer</name>
     <message>
         <source>Only commands can be sent here, such as /join.</source>
@@ -69,6 +477,14 @@
     <message>
         <source>Send</source>
         <translation>Senden</translation>
+    </message>
+    <message>
+        <source>To the bot %1</source>
+        <translation>An den Bot %1</translation>
+    </message>
+    <message>
+        <source>only for you</source>
+        <translation>nur für dich</translation>
     </message>
 </context>
 <context>
@@ -145,12 +561,127 @@
         <source>Delete</source>
         <translation>Löschen</translation>
     </message>
+    <message>
+        <source>Channel settings</source>
+        <translation>Channel-Einstellungen</translation>
+    </message>
 </context>
 <context>
     <name>Dialog</name>
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>EnrollDialog</name>
+    <message>
+        <source>Make an account on %1</source>
+        <translation>Konto auf %1 anlegen</translation>
+    </message>
+    <message>
+        <source>New password for %1</source>
+        <translation>Neues Passwort für %1</translation>
+    </message>
+    <message>
+        <source>This server does not let anybody make an account here. Ask its operator.</source>
+        <translation>Auf diesem Server kann man hier kein Konto anlegen. Frage den Betreiber.</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>The identity of the server is not confirmed</source>
+        <translation>Die Identität des Servers ist nicht bestätigt</translation>
+    </message>
+    <message>
+        <source>Ask the operator of the server for the fingerprint, in another way than over this connection, and compare it.</source>
+        <translation>Lass dir den Fingerabdruck vom Betreiber auf einem anderen Weg als über diese Verbindung geben und vergleiche ihn.</translation>
+    </message>
+    <message>
+        <source>It is the right one</source>
+        <translation>Es ist der richtige</translation>
+    </message>
+    <message>
+        <source>The server has sent a code to your e-mail address.</source>
+        <translation>Der Server hat einen Code an deine E-Mail-Adresse geschickt.</translation>
+    </message>
+    <message>
+        <source>The server sends a code to the e-mail address of the account, if it has one.</source>
+        <translation>Der Server schickt einen Code an die E-Mail-Adresse des Kontos, falls es eine hat.</translation>
+    </message>
+    <message>
+        <source>If the account has an e-mail address, a code is on its way.</source>
+        <translation>Falls das Konto eine E-Mail-Adresse hat, ist ein Code unterwegs.</translation>
+    </message>
+    <message>
+        <source>Account</source>
+        <translation>Konto</translation>
+    </message>
+    <message>
+        <source>Code from the mail</source>
+        <translation>Code aus der E-Mail</translation>
+    </message>
+    <message>
+        <source>E-mail</source>
+        <translation>E-Mail</translation>
+    </message>
+    <message>
+        <source>E-mail (optional)</source>
+        <translation>E-Mail (freiwillig)</translation>
+    </message>
+    <message>
+        <source>For a new password if you forget it. Only the operator of the server can see it.</source>
+        <translation>Für ein neues Passwort, falls du es vergisst. Nur der Betreiber des Servers kann sie sehen.</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>At least %1 characters</source>
+        <translation>Mindestens %1 Zeichen</translation>
+    </message>
+    <message>
+        <source>No spaces, please.</source>
+        <translation>Bitte ohne Leerzeichen.</translation>
+    </message>
+    <message>
+        <source>The same again</source>
+        <translation>Noch einmal dasselbe</translation>
+    </message>
+    <message>
+        <source>These are not the same.</source>
+        <translation>Die beiden sind nicht gleich.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Try again</source>
+        <translation>Noch einmal versuchen</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten …</translation>
+    </message>
+    <message>
+        <source>Send the code</source>
+        <translation>Code schicken</translation>
+    </message>
+    <message>
+        <source>Set the password</source>
+        <translation>Passwort setzen</translation>
+    </message>
+    <message>
+        <source>Confirm</source>
+        <translation>Bestätigen</translation>
+    </message>
+    <message>
+        <source>Make the account</source>
+        <translation>Konto anlegen</translation>
     </message>
 </context>
 <context>
@@ -351,6 +882,206 @@
         <source>There is no connection to the server now.</source>
         <translation>Zurzeit besteht keine Verbindung zum Server.</translation>
     </message>
+    <message>
+        <source>Several bots have this command: %1</source>
+        <translation>Mehrere Bots haben diesen Befehl: %1</translation>
+    </message>
+    <message>
+        <source>%1 can only be one of: %2</source>
+        <translation>%1 kann nur eines davon sein: %2</translation>
+    </message>
+    <message>
+        <source>Bot %1</source>
+        <translation>Bot %1</translation>
+    </message>
+    <message>
+        <source>Say that you are away, or back again</source>
+        <translation>Sagen, dass du abwesend oder wieder da bist</translation>
+    </message>
+    <message>
+        <source>Keep somebody out, for some time or for good</source>
+        <translation>Jemanden aussperren, auf Zeit oder für immer</translation>
+    </message>
+    <message>
+        <source>Show the bots and the settings of the channel</source>
+        <translation>Bots und Einstellungen des Channels zeigen</translation>
+    </message>
+    <message>
+        <source>Take operator rights</source>
+        <translation>Operatorrechte entziehen</translation>
+    </message>
+    <message>
+        <source>Take voice</source>
+        <translation>Stimme entziehen</translation>
+    </message>
+    <message>
+        <source>Show this overview</source>
+        <translation>Diese Übersicht zeigen</translation>
+    </message>
+    <message>
+        <source>Hide what somebody writes</source>
+        <translation>Verbergen, was jemand schreibt</translation>
+    </message>
+    <message>
+        <source>Invite somebody to this channel</source>
+        <translation>Jemanden in diesen Channel einladen</translation>
+    </message>
+    <message>
+        <source>Join a channel</source>
+        <translation>Einem Channel beitreten</translation>
+    </message>
+    <message>
+        <source>Remove somebody from this channel</source>
+        <translation>Jemanden aus diesem Channel entfernen</translation>
+    </message>
+    <message>
+        <source>Find public channels</source>
+        <translation>Öffentliche Channels finden</translation>
+    </message>
+    <message>
+        <source>Say what you do</source>
+        <translation>Sagen, was du tust</translation>
+    </message>
+    <message>
+        <source>Change modes, for experts</source>
+        <translation>Modi ändern, für Fachleute</translation>
+    </message>
+    <message>
+        <source>Write to somebody</source>
+        <translation>Jemandem schreiben</translation>
+    </message>
+    <message>
+        <source>Let somebody only read</source>
+        <translation>Jemanden nur mitlesen lassen</translation>
+    </message>
+    <message>
+        <source>Change your name</source>
+        <translation>Deinen Namen ändern</translation>
+    </message>
+    <message>
+        <source>Make somebody an operator</source>
+        <translation>Jemanden zum Operator machen</translation>
+    </message>
+    <message>
+        <source>Leave this channel</source>
+        <translation>Diesen Channel verlassen</translation>
+    </message>
+    <message>
+        <source>Send a line to the server as it is</source>
+        <translation>Eine Zeile unverändert an den Server schicken</translation>
+    </message>
+    <message>
+        <source>Change the topic</source>
+        <translation>Das Thema ändern</translation>
+    </message>
+    <message>
+        <source>Let somebody in again</source>
+        <translation>Jemanden wieder hereinlassen</translation>
+    </message>
+    <message>
+        <source>Show again what somebody writes</source>
+        <translation>Wieder zeigen, was jemand schreibt</translation>
+    </message>
+    <message>
+        <source>Let somebody write again</source>
+        <translation>Jemanden wieder schreiben lassen</translation>
+    </message>
+    <message>
+        <source>Give somebody voice</source>
+        <translation>Jemandem Stimme geben</translation>
+    </message>
+    <message>
+        <source>Show who somebody is</source>
+        <translation>Zeigen, wer jemand ist</translation>
+    </message>
+    <message>
+        <source>The server did not answer.</source>
+        <translation>Der Server hat nicht geantwortet.</translation>
+    </message>
+    <message>
+        <source>This cannot be sent. Passwords cannot have spaces here.</source>
+        <translation>Das lässt sich nicht senden. Passwörter dürfen hier keine Leerzeichen haben.</translation>
+    </message>
+    <message>
+        <source>This server does not let anybody make an account here. Ask its operator.</source>
+        <translation>Auf diesem Server kann man hier kein Konto anlegen. Frage den Betreiber.</translation>
+    </message>
+    <message>
+        <source>This server cannot do that.</source>
+        <translation>Dieser Server kann das nicht.</translation>
+    </message>
+    <message>
+        <source>The password is wrong.</source>
+        <translation>Das Passwort ist falsch.</translation>
+    </message>
+    <message>
+        <source>The password is too easy to guess, or too short.</source>
+        <translation>Das Passwort ist zu leicht zu erraten oder zu kurz.</translation>
+    </message>
+    <message>
+        <source>This e-mail address is not possible.</source>
+        <translation>Diese E-Mail-Adresse ist nicht möglich.</translation>
+    </message>
+    <message>
+        <source>The code is wrong or too old.</source>
+        <translation>Der Code ist falsch oder zu alt.</translation>
+    </message>
+    <message>
+        <source>There is already an account with this name.</source>
+        <translation>Es gibt schon ein Konto mit diesem Namen.</translation>
+    </message>
+    <message>
+        <source>The operator of the server manages this account. Only they can change it.</source>
+        <translation>Der Betreiber des Servers verwaltet dieses Konto. Nur er kann es ändern.</translation>
+    </message>
+    <message>
+        <source>This server cannot send a new password. Ask its operator.</source>
+        <translation>Dieser Server kann kein neues Passwort schicken. Frage den Betreiber.</translation>
+    </message>
+    <message>
+        <source>The mail could not be sent. Try again later.</source>
+        <translation>Die E-Mail konnte nicht gesendet werden. Versuche es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>less than a minute</source>
+        <translation>weniger als eine Minute</translation>
+    </message>
+    <message>
+        <source>%1 min</source>
+        <translation>%1 min</translation>
+    </message>
+    <message>
+        <source>%1 h</source>
+        <translation>%1 h</translation>
+    </message>
+    <message>
+        <source>%1 days</source>
+        <translation>%1 Tage</translation>
+    </message>
+    <message>
+        <source>%1 is missing.</source>
+        <translation>%1 fehlt.</translation>
+    </message>
+    <message>
+        <source>There is no place for “%1”.</source>
+        <translation>Für „%1“ ist kein Platz vorgesehen.</translation>
+    </message>
+    <message>
+        <source>%1 has to be a whole number.</source>
+        <translation>%1 muss eine ganze Zahl sein.</translation>
+    </message>
+    <message>
+        <source>%1 has to be yes or no.</source>
+        <translation>%1 muss ja oder nein sein (yes/no).</translation>
+    </message>
+    <message>
+        <source>%1 has to be a channel, such as #channel.</source>
+        <translation>%1 muss ein Channel sein, zum Beispiel #channel.</translation>
+    </message>
+    <message>
+        <source>This is too long.</source>
+        <translation>Das ist zu lang.</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -361,6 +1092,124 @@
     <message>
         <source>Show</source>
         <translation>Anzeigen</translation>
+    </message>
+</context>
+<context>
+    <name>HelpDialog</name>
+    <message>
+        <source>Keys and commands</source>
+        <translation>Tasten und Befehle</translation>
+    </message>
+    <message>
+        <source>Switch the conversation</source>
+        <translation>Unterhaltung wechseln</translation>
+    </message>
+    <message>
+        <source>All actions</source>
+        <translation>Alle Aktionen</translation>
+    </message>
+    <message>
+        <source>Search here</source>
+        <translation>Hier suchen</translation>
+    </message>
+    <message>
+        <source>Search everywhere</source>
+        <translation>Überall suchen</translation>
+    </message>
+    <message>
+        <source>Previous and next conversation</source>
+        <translation>Vorige und nächste Unterhaltung</translation>
+    </message>
+    <message>
+        <source>Previous and next unread conversation</source>
+        <translation>Vorige und nächste ungelesene Unterhaltung</translation>
+    </message>
+    <message>
+        <source>Join or write to somebody</source>
+        <translation>Beitreten oder jemandem schreiben</translation>
+    </message>
+    <message>
+        <source>Close conversation</source>
+        <translation>Unterhaltung schließen</translation>
+    </message>
+    <message>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>This overview</source>
+        <translation>Diese Übersicht</translation>
+    </message>
+    <message>
+        <source>Enter</source>
+        <translation>Enter</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Senden</translation>
+    </message>
+    <message>
+        <source>Shift+Enter</source>
+        <translation>Umschalt+Enter</translation>
+    </message>
+    <message>
+        <source>New line</source>
+        <translation>Neue Zeile</translation>
+    </message>
+    <message>
+        <source>Complete a name or a command</source>
+        <translation>Namen oder Befehl vervollständigen</translation>
+    </message>
+    <message>
+        <source>Last own text, in an empty field</source>
+        <translation>Letzter eigener Text, im leeren Feld</translation>
+    </message>
+    <message>
+        <source>Bold, italic</source>
+        <translation>Fett, kursiv</translation>
+    </message>
+    <message>
+        <source>Scroll the messages</source>
+        <translation>Nachrichten blättern</translation>
+    </message>
+    <message>
+        <source>Close what is open</source>
+        <translation>Offenes schließen</translation>
+    </message>
+    <message>
+        <source>Commands</source>
+        <translation>Befehle</translation>
+    </message>
+</context>
+<context>
+    <name>IgnoredDialog</name>
+    <message>
+        <source>Ignored people on %1</source>
+        <translation>Ignorierte Leute auf %1</translation>
+    </message>
+    <message>
+        <source>You do not see what they write. They are not told. Somebody with an account stays ignored with another name, too.</source>
+        <translation>Du siehst nicht, was sie schreiben. Sie erfahren es nicht. Wer ein Konto hat, bleibt auch unter anderem Namen ignoriert.</translation>
+    </message>
+    <message>
+        <source>Nickname</source>
+        <translation>Nickname</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Ignorieren</translation>
+    </message>
+    <message>
+        <source>You ignore nobody.</source>
+        <translation>Du ignorierst niemanden.</translation>
+    </message>
+    <message>
+        <source>Stop ignoring</source>
+        <translation>Nicht mehr ignorieren</translation>
     </message>
 </context>
 <context>
@@ -392,6 +1241,10 @@
     <message>
         <source>Write</source>
         <translation>Schreiben</translation>
+    </message>
+    <message>
+        <source>The server wants the right key for this channel.</source>
+        <translation>Der Server will den richtigen Schlüssel für diesen Channel.</translation>
     </message>
 </context>
 <context>
@@ -472,6 +1325,82 @@
         <source>Light theme</source>
         <translation>Helles Design</translation>
     </message>
+    <message>
+        <source>%1 to everybody: %2</source>
+        <translation>%1 an alle: %2</translation>
+    </message>
+    <message>
+        <source>%1 needs a key.</source>
+        <translation>%1 braucht einen Schlüssel.</translation>
+    </message>
+    <message>
+        <source>%1 is not muted in %2.</source>
+        <translation>%1 ist in %2 nicht stummgeschaltet.</translation>
+    </message>
+    <message>
+        <source>%1 is not banned in %2.</source>
+        <translation>%1 ist in %2 nicht gesperrt.</translation>
+    </message>
+    <message>
+        <source>Nothing was done: bans cannot end by themselves on this server.</source>
+        <translation>Nichts geschehen: Sperren können auf diesem Server nicht von selbst enden.</translation>
+    </message>
+    <message>
+        <source>Nothing was done: somebody else is called %1 now.</source>
+        <translation>Nichts geschehen: %1 heißt jetzt jemand anderes.</translation>
+    </message>
+    <message>
+        <source>You do not see any more what %1 writes.</source>
+        <translation>Du siehst nicht mehr, was %1 schreibt.</translation>
+    </message>
+    <message>
+        <source>You see again what %1 writes.</source>
+        <translation>Du siehst wieder, was %1 schreibt.</translation>
+    </message>
+    <message>
+        <source>Undo</source>
+        <translation>Rückgängig</translation>
+    </message>
+    <message>
+        <source>%1 asks for the bot %2 in %3</source>
+        <translation>%1 bittet um den Bot %2 in %3</translation>
+    </message>
+    <message>
+        <source>Somebody</source>
+        <translation>Jemand</translation>
+    </message>
+    <message>
+        <source>The bot %1 was refused in %2.</source>
+        <translation>Der Bot %1 wurde in %2 abgelehnt.</translation>
+    </message>
+    <message>
+        <source>Find channels</source>
+        <translation>Channels finden</translation>
+    </message>
+    <message>
+        <source>Channel settings</source>
+        <translation>Channel-Einstellungen</translation>
+    </message>
+    <message>
+        <source>My profile</source>
+        <translation>Mein Profil</translation>
+    </message>
+    <message>
+        <source>Account and devices</source>
+        <translation>Konto und Geräte</translation>
+    </message>
+    <message>
+        <source>Away</source>
+        <translation>Abwesend</translation>
+    </message>
+    <message>
+        <source>Ignored people</source>
+        <translation>Ignorierte Leute</translation>
+    </message>
+    <message>
+        <source>Keys and commands</source>
+        <translation>Tasten und Befehle</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -512,12 +1441,12 @@
         <translation>Nicht angemeldet</translation>
     </message>
     <message>
-        <source>Write to %1</source>
-        <translation>%1 schreiben</translation>
+        <source>Find a member</source>
+        <translation>Mitglied finden</translation>
     </message>
     <message>
-        <source>Who is this?</source>
-        <translation>Wer ist das?</translation>
+        <source>Bot</source>
+        <translation>Bot</translation>
     </message>
 </context>
 <context>
@@ -626,6 +1555,101 @@
         <source>Delete</source>
         <translation>Löschen</translation>
     </message>
+    <message>
+        <source>%1 invited %2</source>
+        <translation>%1 hat %2 eingeladen</translation>
+    </message>
+    <message>
+        <source>%1 to everybody: %2</source>
+        <translation>%1 an alle: %2</translation>
+    </message>
+    <message>
+        <source>only for you</source>
+        <translation>nur für dich</translation>
+    </message>
+    <message>
+        <source>Edit</source>
+        <translation>Bearbeiten</translation>
+    </message>
+</context>
+<context>
+    <name>ModerationDialog</name>
+    <message>
+        <source>Remove %1</source>
+        <translation>%1 entfernen</translation>
+    </message>
+    <message>
+        <source>Ban %1</source>
+        <translation>%1 sperren</translation>
+    </message>
+    <message>
+        <source>Mute %1</source>
+        <translation>%1 stummschalten</translation>
+    </message>
+    <message>
+        <source>They can come back at once.</source>
+        <translation>Die Person kann sofort wiederkommen.</translation>
+    </message>
+    <message>
+        <source>They cannot come back. The ban is for their account if they have one, otherwise for their address.</source>
+        <translation>Die Person kann nicht wiederkommen. Die Sperre gilt für ihr Konto, falls sie eines hat, sonst für ihre Adresse.</translation>
+    </message>
+    <message>
+        <source>They can read along, but not write.</source>
+        <translation>Die Person kann mitlesen, aber nicht schreiben.</translation>
+    </message>
+    <message>
+        <source>Reason, for everybody to read</source>
+        <translation>Grund (für alle lesbar)</translation>
+    </message>
+    <message>
+        <source>How long</source>
+        <translation>Wie lange</translation>
+    </message>
+    <message>
+        <source>10 minutes</source>
+        <translation>10 Minuten</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 Stunde</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 Tag</translation>
+    </message>
+    <message>
+        <source>1 week</source>
+        <translation>1 Woche</translation>
+    </message>
+    <message>
+        <source>30 days</source>
+        <translation>30 Tage</translation>
+    </message>
+    <message>
+        <source>Until somebody lifts it</source>
+        <translation>Bis jemand sie aufhebt</translation>
+    </message>
+    <message>
+        <source>Also remove them now</source>
+        <translation>Auch gleich entfernen</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>Sperren</translation>
+    </message>
+    <message>
+        <source>Mute</source>
+        <translation>Stummschalten</translation>
+    </message>
 </context>
 <context>
     <name>Navigation</name>
@@ -688,6 +1712,46 @@
     <message>
         <source>Guest</source>
         <translation>Gast</translation>
+    </message>
+    <message>
+        <source>Find channels…</source>
+        <translation>Channels finden …</translation>
+    </message>
+    <message>
+        <source>away</source>
+        <translation>abwesend</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>Who is this?</source>
+        <translation>Wer ist das?</translation>
+    </message>
+    <message>
+        <source>My profile…</source>
+        <translation>Mein Profil …</translation>
+    </message>
+    <message>
+        <source>Away: %1</source>
+        <translation>Abwesend: %1</translation>
+    </message>
+    <message>
+        <source>Away…</source>
+        <translation>Abwesend …</translation>
+    </message>
+    <message>
+        <source>Account and devices…</source>
+        <translation>Konto und Geräte …</translation>
+    </message>
+    <message>
+        <source>Ignored people…</source>
+        <translation>Ignorierte Leute …</translation>
+    </message>
+    <message>
+        <source>Away</source>
+        <translation>Abwesend</translation>
     </message>
 </context>
 <context>
@@ -779,6 +1843,248 @@
     <message>
         <source>Connect</source>
         <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>Make an account…</source>
+        <translation>Konto anlegen …</translation>
+    </message>
+    <message>
+        <source>Forgot the password?</source>
+        <translation>Passwort vergessen?</translation>
+    </message>
+</context>
+<context>
+    <name>PersonDialog</name>
+    <message>
+        <source>Person</source>
+        <translation>Person</translation>
+    </message>
+    <message>
+        <source>Account %1</source>
+        <translation>Konto %1</translation>
+    </message>
+    <message>
+        <source>Not logged in</source>
+        <translation>Nicht angemeldet</translation>
+    </message>
+    <message>
+        <source>Nobody with this name is online now.</source>
+        <translation>Gerade ist niemand mit diesem Namen online.</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>Away</source>
+        <translation>Abwesend</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>ja</translation>
+    </message>
+    <message>
+        <source>Local time</source>
+        <translation>Ortszeit</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Ort</translation>
+    </message>
+    <message>
+        <source>Web page</source>
+        <translation>Webseite</translation>
+    </message>
+    <message>
+        <source>Inactive for</source>
+        <translation>Inaktiv seit</translation>
+    </message>
+    <message>
+        <source>Online since</source>
+        <translation>Online seit</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Channels</translation>
+    </message>
+    <message>
+        <source>Real name</source>
+        <translation>Echter Name</translation>
+    </message>
+    <message>
+        <source>Address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>encrypted to the server</source>
+        <translation>zum Server verschlüsselt</translation>
+    </message>
+    <message>
+        <source>not known to be encrypted</source>
+        <translation>nicht als verschlüsselt bekannt</translation>
+    </message>
+    <message>
+        <source>Role</source>
+        <translation>Rolle</translation>
+    </message>
+    <message>
+        <source>Operator of the server</source>
+        <translation>Betreiber des Servers</translation>
+    </message>
+    <message>
+        <source>Bot</source>
+        <translation>Bot</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Take operator rights</source>
+        <translation>Operatorrechte entziehen</translation>
+    </message>
+    <message>
+        <source>Make operator</source>
+        <translation>Zum Operator machen</translation>
+    </message>
+    <message>
+        <source>Take voice</source>
+        <translation>Stimme entziehen</translation>
+    </message>
+    <message>
+        <source>Give voice</source>
+        <translation>Stimme geben</translation>
+    </message>
+    <message>
+        <source>Mute…</source>
+        <translation>Stummschalten …</translation>
+    </message>
+    <message>
+        <source>Remove…</source>
+        <translation>Entfernen …</translation>
+    </message>
+    <message>
+        <source>Ban…</source>
+        <translation>Sperren …</translation>
+    </message>
+    <message>
+        <source>Stop ignoring</source>
+        <translation>Nicht mehr ignorieren</translation>
+    </message>
+    <message>
+        <source>Ignore</source>
+        <translation>Ignorieren</translation>
+    </message>
+    <message>
+        <source>Edit profile…</source>
+        <translation>Profil bearbeiten …</translation>
+    </message>
+    <message>
+        <source>Write</source>
+        <translation>Schreiben</translation>
+    </message>
+</context>
+<context>
+    <name>ProfileDialog</name>
+    <message>
+        <source>My profile on %1</source>
+        <translation>Mein Profil auf %1</translation>
+    </message>
+    <message>
+        <source>This is too long.</source>
+        <translation>Das ist zu lang.</translation>
+    </message>
+    <message>
+        <source>The address has to start with https://.</source>
+        <translation>Die Adresse muss mit https:// beginnen.</translation>
+    </message>
+    <message>
+        <source>The address has to start with http:// or https://.</source>
+        <translation>Die Adresse muss mit http:// oder https:// beginnen.</translation>
+    </message>
+    <message>
+        <source>Like #3366cc.</source>
+        <translation>Wie #3366cc.</translation>
+    </message>
+    <message>
+        <source>There is no such time zone.</source>
+        <translation>Diese Zeitzone gibt es nicht.</translation>
+    </message>
+    <message>
+        <source>This is not possible.</source>
+        <translation>Das ist nicht möglich.</translation>
+    </message>
+    <message>
+        <source>Everybody on this server can see this. All of it is optional.</source>
+        <translation>Alle auf diesem Server können das sehen. Alles ist freiwillig.</translation>
+    </message>
+    <message>
+        <source>This server has no profiles.</source>
+        <translation>Dieser Server hat keine Profile.</translation>
+    </message>
+    <message>
+        <source>Display name</source>
+        <translation>Anzeigename</translation>
+    </message>
+    <message>
+        <source>Pronouns</source>
+        <translation>Pronomen</translation>
+    </message>
+    <message>
+        <source>Status</source>
+        <translation>Status</translation>
+    </message>
+    <message>
+        <source>What you are doing</source>
+        <translation>Was du gerade machst</translation>
+    </message>
+    <message>
+        <source>About me</source>
+        <translation>Über mich</translation>
+    </message>
+    <message>
+        <source>Web page</source>
+        <translation>Webseite</translation>
+    </message>
+    <message>
+        <source>Location</source>
+        <translation>Ort</translation>
+    </message>
+    <message>
+        <source>Time zone</source>
+        <translation>Zeitzone</translation>
+    </message>
+    <message>
+        <source>Others see your local time.</source>
+        <translation>Andere sehen deine Ortszeit.</translation>
+    </message>
+    <message>
+        <source>Address of a picture</source>
+        <translation>Adresse eines Bildes</translation>
+    </message>
+    <message>
+        <source>Color</source>
+        <translation>Farbe</translation>
+    </message>
+    <message>
+        <source>Color %1</source>
+        <translation>Farbe %1</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Saving…</source>
+        <translation>Wird gespeichert …</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
     </message>
 </context>
 <context>
@@ -1100,6 +2406,81 @@
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>WorkView</name>
+    <message>
+        <source>begins</source>
+        <translation>beginnt</translation>
+    </message>
+    <message>
+        <source>thinks</source>
+        <translation>denkt nach</translation>
+    </message>
+    <message>
+        <source>works</source>
+        <translation>arbeitet</translation>
+    </message>
+    <message>
+        <source>asks for your permission</source>
+        <translation>bittet um Erlaubnis</translation>
+    </message>
+    <message>
+        <source>done</source>
+        <translation>fertig</translation>
+    </message>
+    <message>
+        <source>failed</source>
+        <translation>fehlgeschlagen</translation>
+    </message>
+    <message>
+        <source>cancelled</source>
+        <translation>abgebrochen</translation>
+    </message>
+    <message>
+        <source>does not answer any more</source>
+        <translation>antwortet nicht mehr</translation>
+    </message>
+    <message>
+        <source>Hide the steps</source>
+        <translation>Schritte verbergen</translation>
+    </message>
+    <message>
+        <source>Show the steps</source>
+        <translation>Schritte zeigen</translation>
+    </message>
+    <message>
+        <source>Thoughts</source>
+        <translation>Gedanken</translation>
+    </message>
+    <message>
+        <source>Tool</source>
+        <translation>Werkzeug</translation>
+    </message>
+    <message>
+        <source>Result</source>
+        <translation>Ergebnis</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Allow</source>
+        <translation>Erlauben</translation>
+    </message>
+    <message>
+        <source>Refuse</source>
+        <translation>Ablehnen</translation>
+    </message>
+    <message>
+        <source>Tell the bot something</source>
+        <translation>Dem Bot etwas sagen</translation>
+    </message>
+    <message>
+        <source>Stop</source>
+        <translation>Anhalten</translation>
     </message>
 </context>
 </TS>

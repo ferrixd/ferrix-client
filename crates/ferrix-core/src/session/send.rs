@@ -6,7 +6,8 @@ use ferrix_irc::message::{MAX_BODY, split_text};
 use ferrix_irc::{Message, time};
 use ferrix_storage::{ChatMessage, Delivery, MessageKind};
 
-use super::{Notice, Phase, SERVER, Session, StoreOp};
+use super::{Notice, Phase, Session, StoreOp};
+use crate::answer::{Act, Question};
 use crate::buffer::BufferKind;
 use crate::input::Input;
 
@@ -26,6 +27,23 @@ impl Session {
         }
         let Some(buffer) = self.buffers.get(key) else { return false };
         let (kind, name, joined) = (buffer.kind, buffer.name.clone(), buffer.joined);
+        let act = match &input {
+            Input::Kick(nick, reason) => {
+                Some(Act::Kick { nick: nick.clone(), reason: reason.clone(), member: None })
+            }
+            Input::Ban { who, mute, minutes } => {
+                Some(Act::Ban { who: who.clone(), mute: *mute, minutes: *minutes, kick: false, member: None })
+            }
+            Input::Unban { who, mute } => Some(Act::Unban { who: who.clone(), mute: *mute }),
+            Input::Rank { mode, on, nicks } => {
+                Some(Act::Rank { nicks: nicks.clone(), mode: *mode, on: *on, member: None })
+            }
+            _ => None,
+        };
+        if let Some(act) = act {
+            self.act(key, act);
+            return kind == BufferKind::Channel;
+        }
         let can_talk = kind == BufferKind::Direct || joined;
         let in_channel = kind == BufferKind::Channel;
         match input {
@@ -33,6 +51,12 @@ impl Session {
             Input::Action(text) if can_talk => self.say(key, &text, MessageKind::Action, reply_to),
             Input::Join(channels, channel_key) => {
                 self.changes.show = channels.split(',').next().map(|name| self.fold(name));
+                // Kept once the server has let us in with them.
+                for (name, key) in
+                    channels.split(',').zip(channel_key.iter().flat_map(|keys| keys.split(',')))
+                {
+                    self.joining.insert(self.fold(name), key.to_owned());
+                }
                 self.send(&Message::new("JOIN", std::iter::once(channels).chain(channel_key)));
             }
             Input::Part(reason) if kind != BufferKind::Server => self.close(key, &reason),
@@ -46,24 +70,18 @@ impl Session {
             Input::Nick(nick) => self.send(&Message::new("NICK", [nick])),
             Input::Topic(text) if in_channel => self.send(&Message::new("TOPIC", [name, text])),
             Input::Invite(nick) if in_channel => self.send(&Message::new("INVITE", [nick, name])),
-            Input::Kick(nick, reason) if in_channel => {
-                let reason = (!reason.is_empty()).then_some(reason);
-                self.send(&Message::new("KICK", [name, nick].into_iter().chain(reason)));
-            }
             Input::Mode(modes) if in_channel => {
                 self.send(&Message::new("MODE", std::iter::once(name).chain(modes)));
             }
-            Input::Ban(mask) if in_channel => {
-                let mask = if mask.contains(['!', '@', '~', '*']) { mask } else { format!("{mask}!*@*") };
-                self.send(&Message::new("MODE", [name, "+b".into(), mask]));
+            Input::Away(reason) => self.set_away(&reason),
+            Input::Whois(nick) => self.question(Question::Person { nick }),
+            Input::Ignore { nick: Some(nick), on } => {
+                self.question(Question::Ignore { nick, account: None, on });
             }
-            Input::Away(reason) => {
-                self.send(&Message::new("AWAY", (!reason.is_empty()).then_some(reason)));
-            }
-            Input::Whois(nick) => {
-                self.changes.show = Some(SERVER.to_owned());
-                self.send(&Message::new("WHOIS", [nick]));
-            }
+            Input::Ignore { nick: None, .. } => self.show_pane("ignored", String::new()),
+            Input::List(text) => self.show_pane("channels", text),
+            Input::Channel if in_channel => self.show_pane("channel", String::new()),
+            Input::Help => self.show_pane("help", String::new()),
             Input::Raw(line) => match Message::parse(line.as_bytes()) {
                 Ok(message) => self.send(&Message { source: None, ..message }),
                 Err(error) => {
@@ -76,12 +94,20 @@ impl Session {
         true
     }
 
+    fn show_pane(&mut self, what: &'static str, text: String) {
+        self.tell(Notice::Show { what, text });
+    }
+
     /// Takes a conversation off the list, and leaves the channel.
     pub fn close(&mut self, key: &str, reason: &str) {
         let Some(buffer) = self.buffers.get(key).filter(|b| b.kind != BufferKind::Server) else { return };
+        let (kind, name) = (buffer.kind, buffer.name.clone());
         if buffer.joined {
             let reason = (!reason.is_empty()).then(|| reason.to_owned());
-            self.send(&Message::new("PART", std::iter::once(buffer.name.clone()).chain(reason)));
+            self.send(&Message::new("PART", std::iter::once(name.clone()).chain(reason)));
+        }
+        if kind == BufferKind::Direct {
+            self.monitor('-', &[name]);
         }
         self.buffers.remove(key);
         self.typing.remove(key);

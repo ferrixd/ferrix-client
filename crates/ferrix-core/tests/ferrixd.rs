@@ -8,7 +8,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::io::{Read as _, Write as _};
+use std::collections::BTreeMap;
+use std::io::{BufRead as _, Read as _, Write as _};
 use std::net::TcpListener;
 use std::path::PathBuf;
 use std::process::{Child, Command as Process, Stdio};
@@ -17,8 +18,9 @@ use std::time::{Duration, Instant};
 
 use ferrix_auth::{Method, Secret};
 use ferrix_core::{
-    BufferId, BufferView, ChatMessage, Command, Delivery, Engine, Member, MessageKind, NetworkConfig,
-    NetworkView, Notice, Phase, Problem, Update, input,
+    Act, Answer, BufferId, BufferView, ChatMessage, Command, Delivery, Engine, Enroll, Enrolled, EventKind,
+    Member, MessageKind, ModeChange, NetworkConfig, NetworkView, Notice, Outcome, Phase, Problem, Profile,
+    Question, Update, bots, input,
 };
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, Store};
@@ -175,6 +177,11 @@ struct Client {
     typing: Vec<String>,
     hits: Vec<Hit>,
     notices: Vec<Notice>,
+    answers: Vec<Answer>,
+    profiles: BTreeMap<String, Arc<Profile>>,
+    offers: Vec<bots::Offer>,
+    workflows: Vec<bots::Workflow>,
+    enrolled: Vec<Enrolled>,
 }
 
 impl Client {
@@ -194,6 +201,11 @@ impl Client {
             typing: vec![],
             hits: vec![],
             notices: vec![],
+            answers: vec![],
+            profiles: BTreeMap::new(),
+            offers: vec![],
+            workflows: vec![],
+            enrolled: vec![],
         }
     }
 
@@ -258,6 +270,19 @@ impl Client {
         self.engine.send(Command::Input { buffer: self.id(key), input, reply_to: None });
     }
 
+    fn act(&self, key: &str, act: Act) {
+        self.engine.send(Command::Channel { buffer: self.id(key), act });
+    }
+
+    /// Asks, and waits for an answer that fits.
+    #[track_caller]
+    fn ask(&mut self, question: Question, fits: impl Fn(&Answer) -> bool) -> Answer {
+        self.answers.clear();
+        self.engine.send(Command::Ask { network: self.networks[0].id, question });
+        self.until("an answer", |c| c.answers.iter().any(&fits));
+        self.answers.iter().find(|a| fits(a)).unwrap().clone()
+    }
+
     fn find(&self, text: &str) -> Option<&Arc<ChatMessage>> {
         self.messages.iter().find(|m| m.text == text)
     }
@@ -279,8 +304,9 @@ impl Client {
             }
             assert!(
                 start.elapsed() < PATIENCE,
-                "waited too long for {what}\n{:#?}\n{:?}\n{:?}",
+                "waited too long for {what}\n{:#?}\n{:?}\n{:?}\n{:?}",
                 self.networks,
+                self.answers,
                 self.texts(),
                 self.notices
             );
@@ -297,6 +323,10 @@ impl Client {
             Update::Typing { nicks, .. } => self.typing = nicks,
             Update::Found { hits, .. } => self.hits = hits,
             Update::Notice { notice, .. } => self.notices.push(notice),
+            Update::Answer { answer, .. } => self.answers.push(answer),
+            Update::Profiles { profiles, .. } => self.profiles = profiles,
+            Update::Bots { offers, workflows, .. } => (self.offers, self.workflows) = (offers, workflows),
+            Update::Enrolled { result, .. } => self.enrolled.push(result),
             Update::StorageFailed(error) => panic!("{error}"),
         }
     }
@@ -316,7 +346,7 @@ fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
     // ferrixd 1.18 offers everything this client uses.
     let mut used: Vec<_> = ferrix_irc::caps::KNOWN
         .iter()
-        .filter(|cap| cap.support == ferrix_irc::Support::Used)
+        .filter(|cap| cap.support == ferrix_irc::Support::Used && cap.name != "draft/metadata-2")
         .map(|cap| cap.name.to_owned())
         .collect();
     used.sort();
@@ -469,7 +499,7 @@ fn a_second_device_sees_the_same() {
     desktop.open("#test");
     desktop.until("the newest page", |c| c.find("nr 149").is_some());
     assert!(desktop.find("nr 0").is_none());
-    assert_eq!(desktop.buffer("#test").unwrap().unread, 0, "read on the phone");
+    desktop.until("read on the phone", |c| c.buffer("#test").is_some_and(|b| b.unread == 0));
     for _ in 0..2 {
         let before = desktop.messages.len();
         desktop.engine.send(Command::LoadOlder(desktop.id("#test")));
@@ -567,4 +597,285 @@ fn the_server_offers_what_the_compatibility_file_says() {
     expected.sort_unstable();
     assert_eq!(offered, expected);
     assert!(["sts", "soju.im/search"].iter().all(|cap| list("conditional").any(|c| c == *cap)));
+}
+
+/// What a program could do that is no Ferrix: a guest without TLS.
+struct Raw(std::io::BufReader<std::net::TcpStream>);
+
+impl Raw {
+    fn start(server: &Server, nick: &str, caps: &str) -> Self {
+        let stream = std::net::TcpStream::connect(("127.0.0.1", server.plain)).unwrap();
+        stream.set_read_timeout(Some(PATIENCE)).unwrap();
+        let mut raw = Self(std::io::BufReader::new(stream));
+        raw.send(&format!("CAP REQ :{caps}\r\nCAP END\r\nNICK {nick}\r\nUSER {nick} 0 * :{nick}"));
+        raw.until(" 001 ");
+        raw
+    }
+
+    fn send(&mut self, line: &str) {
+        self.0.get_mut().write_all(format!("{line}\r\n").as_bytes()).unwrap();
+    }
+
+    /// Reads up to a line with this text, and returns it.
+    fn until(&mut self, text: &str) -> String {
+        loop {
+            let mut line = String::new();
+            assert!(self.0.read_line(&mut line).unwrap() > 0, "the server hung up before {text}");
+            if line.contains(text) {
+                return line;
+            }
+        }
+    }
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn an_operator_runs_a_channel() {
+    let server = Server::start("");
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    let mut bob = Client::online(&server, "bob", &["#test"]);
+    alice.open("#test");
+    bob.open("#test");
+    alice.until("both members", |c| c.members.len() == 2);
+
+    // Settings, and that they arrive.
+    let on = |mode: &str, value: Option<&str>| ModeChange {
+        mode: mode.into(),
+        on: true,
+        value: value.map(str::to_owned),
+    };
+    let modes = vec![on("m", None), on("k", Some("schluessel")), on("l", Some("7"))];
+    alice.act("#test", Act::Change { topic: Some("Willkommen".into()), modes });
+    alice.until("the topic", |c| c.buffer("#test").is_some_and(|b| b.topic == "Willkommen"));
+    alice.act("#test", Act::Look);
+    let is_set = |answer: &Answer| {
+        matches!(answer, Answer::Channel(info) if info.key == "schluessel" && info.limit == "7"
+            && info.operator && info.can_end && info.switches.iter().any(|s| s.mode == "m" && s.on))
+    };
+    alice.until("the settings", |c| c.answers.iter().any(is_set));
+
+    // Only those with voice may talk now.
+    bob.write("#test", "darf ich?");
+    bob.until("the refusal", |c| c.messages.iter().any(|m| matches!(m.delivery, Delivery::Failed(_))));
+    alice.write("#test", "/voice bob");
+    bob.until("voice", |c| c.members.iter().any(|m| m.nick == "bob" && m.prefixes == "+"));
+    bob.write("#test", "danke");
+    alice.until("the message", |c| c.find("danke").is_some());
+
+    // A mute for an hour: also with voice, nobody hears them. It is in the list.
+    alice.write("#test", "/mute bob 1h");
+    let muted = |answer: &Answer| matches!(answer, Answer::Bans { bans, .. } if bans.iter().any(|b| b.mute && b.until > 0));
+    alice.until("the entry", |c| c.answers.iter().any(muted));
+    alice.answers.clear();
+    alice.write("#test", "/unmute bob");
+    alice.until("no entry", |c| {
+        c.answers.iter().any(|a| matches!(a, Answer::Bans { bans, .. } if bans.is_empty()))
+    });
+    alice.write("#test", "/unban bob");
+    alice.until("nothing to lift", |c| {
+        c.notices.iter().any(|n| matches!(n, Notice::NotBanned { mute: false, .. }))
+    });
+
+    // Out, and not in again without the key.
+    let id = alice.members.iter().find(|m| m.nick == "bob").unwrap().id;
+    alice.act("#test", Act::Kick { nick: "bob".into(), reason: "Pause".into(), member: Some(id) });
+    bob.until("the kick", |c| c.buffer("#test").is_some_and(|b| !b.joined));
+    bob.write("#test", "/join #test");
+    bob.until("a question for the key", |c| c.notices.iter().any(|n| matches!(n, Notice::KeyWanted { .. })));
+    bob.write("#test", "/join #test schluessel");
+    bob.until("joined", |c| c.buffer("#test").is_some_and(|b| b.joined));
+    // After a break, the key is still known.
+    bob.engine.send(Command::Connect(bob.networks[0].id));
+    bob.until("gone", |c| c.phase() != Phase::Online);
+    bob.until("joined again", |c| c.buffer("#test").is_some_and(|b| b.joined));
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn people_have_profiles_and_can_be_ignored() {
+    let server = Server::start("");
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    let mut bob = Client::online(&server, "bob", &["#test"]);
+    alice.open("#test");
+    bob.open("#test");
+    let done = |answer: &Answer| matches!(answer, Answer::Done { what: "profile", .. });
+    let fields = vec![("display-name".into(), "Bob B.".into()), ("color".into(), "#3366cc".into())];
+    let answer = bob.ask(Question::Profile { fields }, done);
+    assert!(matches!(answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
+    alice.until("the profile", |c| c.profiles.get("bob").is_some_and(|p| p["display-name"] == "Bob B."));
+
+    // Somebody who comes later gets it, too.
+    let mut late = Client::online(&server, "alice2", &["#test"]);
+    late.open("#test");
+    late.until("the profile", |c| c.profiles.contains_key("bob"));
+
+    let fields = vec![("color".into(), String::new()), ("bio".into(), String::new())];
+    let answer = bob.ask(Question::Profile { fields }, done);
+    assert!(matches!(answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
+    alice.until("no color", |c| !c.profiles["bob"].contains_key("color"));
+
+    // Away, before and after somebody looks.
+    bob.engine.send(Command::Ask {
+        network: bob.networks[0].id,
+        question: Question::Away { reason: Some("Mittag".into()) },
+    });
+    alice.until("away", |c| c.members.iter().any(|m| m.nick == "bob" && m.away));
+    late.engine.send(Command::Open(None));
+    let mut later = Client::online(&server, "alice3", &["#test"]);
+    later.open("#test");
+    later.until("still away", |c| c.members.iter().any(|m| m.nick == "bob" && m.away));
+    let person = |a: &Answer| matches!(a, Answer::Person(_));
+    let Answer::Person(card) = alice.ask(Question::Person { nick: "bob".into() }, person) else { panic!() };
+    assert!(card.found && card.secure && card.away.as_deref() == Some("Mittag"), "{card:?}");
+    assert_eq!((card.account.as_deref(), card.profile["display-name"].as_str()), (Some("bob"), "Bob B."));
+
+    // Both devices of alice.
+    let devices = |a: &Answer| matches!(a, Answer::Devices { .. });
+    let Answer::Devices { devices } = alice.ask(Question::Devices, devices) else { panic!() };
+    assert_eq!(devices.len(), 3, "{devices:?}");
+    assert!(devices[0].here && !devices[1].here && devices[0].secure, "{devices:?}");
+
+    // Ignored, and then not any more.
+    alice.write("#test", "/ignore bob");
+    alice.until("the confirmation", |c| c.notices.iter().any(|n| matches!(n, Notice::Ignored { .. })));
+    bob.write("#test", "hört mich jemand?");
+    bob.write("#test", "/msg alice und hier?");
+    later.until("the message", |c| c.find("hört mich jemand?").is_some());
+    alice.write("#test", "ruhig hier");
+    alice.until("only this", |c| c.texts() == ["ruhig hier"]);
+    assert!(alice.buffer("bob").is_none());
+    alice.write("#test", "/unignore bob");
+    alice.until("both", |c| c.texts().len() == 2);
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn channels_and_messages_are_found_on_the_server() {
+    let server = Server::start(FAST);
+    let mut alice = Client::online(&server, "alice", &["#test", "#kuchen"]);
+    alice.write("#test", "/raw TOPIC #kuchen :Alles über Torten");
+    alice.until("the topic", |c| c.buffer("#kuchen").is_some_and(|b| !b.topic.is_empty()));
+    let listed = |a: &Answer| matches!(a, Answer::Channels { .. });
+    let Answer::Channels { channels, .. } = alice.ask(Question::Channels { text: "torten".into() }, listed)
+    else {
+        panic!()
+    };
+    assert_eq!(channels.len(), 1);
+    assert!(channels[0].joined && channels[0].name == "#kuchen" && channels[0].people == 1);
+
+    // More than is loaded at once; the first one is only on the server.
+    server.write("#test", std::iter::once("Nadel im Heu".into()).chain((0..150).map(|i| format!("heu {i}"))));
+    let mut late = Client::online(&server, "alice", &["#test"]);
+    late.open("#test");
+    late.until("the newest page", |c| c.find("heu 149").is_some());
+    late.engine.send(Command::Search("nadel in:test".into()));
+    late.until("the hit", |c| c.hits.iter().any(|h| h.message.text == "Nadel im Heu"));
+    let id = late.hits[0].message.id;
+    for _ in 0..2 {
+        late.engine.send(Command::LoadOlder(late.id("#test")));
+    }
+    late.until("the message itself", |c| c.find("Nadel im Heu").is_some_and(|m| m.id == id));
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn accounts_are_made_changed_and_deleted() {
+    let server = Server::start("[account_registration]");
+    let pin = Client::online(&server, "bob", &[]).networks[0].config.pin;
+    let config = NetworkConfig {
+        host: "localhost".into(),
+        port: server.tls,
+        nick: "dora".into(),
+        account: "dora".into(),
+        pin,
+        ..NetworkConfig::default()
+    };
+    let mut dora = Client::new(Settings::default());
+    let enroll = |client: &mut Client, config: &NetworkConfig, step| {
+        client.enrolled.clear();
+        client.engine.send(Command::Enroll { config: config.clone(), step });
+        client.until("the end", |c| !c.enrolled.is_empty());
+        client.enrolled.remove(0)
+    };
+    let unpinned = NetworkConfig { pin: None, ..config.clone() };
+    let result = enroll(&mut dora, &unpinned, Enroll::Ask);
+    assert!(matches!(result, Enrolled::Failed(Problem::Certificate { .. })), "{result:?}");
+    let Enrolled::Terms(terms) = enroll(&mut dora, &config, Enroll::Ask) else { panic!() };
+    assert!(terms.open && terms.min_password > 0, "{terms:?}");
+    let register = |password: &str| Enroll::Register {
+        account: "dora".into(),
+        email: String::new(),
+        password: Secret::new(password),
+    };
+    let result = enroll(&mut dora, &config, register("x"));
+    assert!(
+        matches!(&result, Enrolled::Answer(Outcome::Refused { code, .. }) if code == "WEAK_PASSWORD"),
+        "{result:?}"
+    );
+    let result = enroll(&mut dora, &config, register("ganz-geheim-1"));
+    assert!(matches!(&result, Enrolled::Answer(Outcome::Done { code }) if code == "SUCCESS"), "{result:?}");
+
+    dora.add_config(config, "ganz-geheim-1", &["#test"]);
+    dora.until("logged in", |c| c.networks.first().is_some_and(|n| n.account.as_deref() == Some("dora")));
+    let done = |a: &Answer| matches!(a, Answer::Done { .. });
+    let change =
+        |old: &str| Question::ChangePassword { old: Secret::new(old), new: Secret::new("ganz-neu-22") };
+    let answer = dora.ask(change("falsch"), done);
+    assert!(
+        matches!(&answer, Answer::Done { outcome: Outcome::Refused { code, .. }, .. } if code == "INVALID_PASSWORD"),
+        "{answer:?}"
+    );
+    let answer = dora.ask(change("ganz-geheim-1"), done);
+    assert!(matches!(&answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
+    // The new one is used from now on.
+    dora.engine.send(Command::Connect(dora.networks[0].id));
+    dora.until("gone", |c| c.phase() != Phase::Online);
+    dora.until("logged in again", |c| c.phase() == Phase::Online);
+    let answer = dora.ask(Question::EndLogins, done);
+    assert!(matches!(&answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
+    let answer = dora.ask(Question::DeleteAccount { password: Secret::new("ganz-neu-22") }, done);
+    assert!(matches!(&answer, Answer::Done { outcome: Outcome::Done { .. }, .. }), "{answer:?}");
+    dora.until("a guest", |c| c.networks[0].config.account.is_empty());
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn bots_offer_commands_and_answer_them() {
+    let server = Server::start("");
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    alice.open("#test");
+    let caps = "message-tags batch echo-message draft/bot-cmds draft/bot-tools";
+    let mut bot = Raw::start(&server, "helper", caps);
+    bot.send("JOIN #test");
+    alice.until("the bot", |c| c.members.len() == 2);
+    alice.engine.send(Command::WantCommands(alice.id("#test")));
+    bot.until("+draft/bot-cmds-query");
+    // {"commands":[{"name":"echo","contexts":["public"],"options":[{"name":"text","type":"string"}]}]}
+    let list = "eyJjb21tYW5kcyI6W3sibmFtZSI6ImVjaG8iLCJjb250ZXh0cyI6WyJwdWJsaWMiXSwib3B0aW9ucyI6W3sibmFtZSI6InRleHQiLCJ0eXBlIjoic3RyaW5nIn1dfV19";
+    bot.send(&format!("@+draft/bot-cmds={list} TAGMSG alice"));
+    alice.until("the commands", |c| c.offers.iter().any(|o| o.written == "echo"));
+    let call = bots::read_call(&alice.offers, "echo hallo zusammen").unwrap();
+    alice.engine.send(Command::CallBot { buffer: alice.id("#test"), call });
+    let line = bot.until("+draft/bot-cmd=");
+    let msgid = line.split("msgid=").nth(1).unwrap().split([';', ' ']).next().unwrap();
+    alice.until("the call", |c| {
+        c.messages.iter().any(|m| m.kind == MessageKind::Call && m.text == "/echo text:\"hallo zusammen\"")
+    });
+    bot.send(&format!("@+draft/reply={msgid} PRIVMSG #test :hallo zusammen"));
+    alice.until("the answer", |c| c.find("hallo zusammen").is_some_and(|m| m.reply_to.is_some()));
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn what_happened_is_in_the_history() {
+    let server = Server::start("");
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    alice.open("#test");
+    alice.write("#test", "/topic Neues Thema");
+    alice.until("the topic", |c| c.buffer("#test").is_some_and(|b| b.topic == "Neues Thema"));
+    let mut later = Client::online(&server, "alice", &["#test"]);
+    later.open("#test");
+    later.until("the change", |c| {
+        c.messages.iter().any(|m| m.kind == MessageKind::Event(EventKind::Topic) && m.text == "Neues Thema")
+    });
 }

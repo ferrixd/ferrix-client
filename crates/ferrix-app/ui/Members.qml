@@ -21,8 +21,29 @@ Rectangle {
         }
     }
 
+    /// What was typed to find somebody.
+    readonly property string wanted: filter.visible ? filter.text.trim().toLowerCase() : ""
+    function fits(member) {
+        const name = member.profile && member.profile["display-name"] || "";
+        return !wanted || [member.nick, member.account || "", name].some(text => text.toLowerCase().includes(wanted));
+    }
+    Connections {
+        target: Ferrix
+        function onHappened(event) {
+            if (event.what === "opened")
+                filter.text = "";
+        }
+    }
+
+    Field {
+        id: filter
+        visible: list.count > 12
+        anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
+        label: qsTr("Find a member")
+    }
     ListView {
-        anchors.fill: parent
+        id: list
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: filter.visible ? filter.bottom : parent.top }
         topMargin: 6
         bottomMargin: 10
         clip: true
@@ -36,9 +57,13 @@ Rectangle {
             required property string json
             readonly property var member: JSON.parse(json)
 
+            readonly property string name: entry.member.profile && entry.member.profile["display-name"] || entry.member.nick
+
             width: ListView.view.width
+            visible: members.fits(entry.member)
+            height: visible ? implicitHeight : 0
             Label {
-                visible: entry.member.heads
+                visible: entry.member.heads && !members.wanted
                 leftPadding: 14
                 topPadding: 10
                 bottomPadding: 4
@@ -51,13 +76,13 @@ Rectangle {
                 id: button
                 x: 8
                 width: parent.width - 16
-                height: Theme.fontSize + (Theme.modern ? 21 : 10)
+                height: Math.max(Theme.fontSize + (Theme.modern ? 21 : 10), implicitContentHeight + 6)
                 Accessible.role: Accessible.ListItem
-                Accessible.name: entry.member.nick + (entry.member.away ? ", " + qsTr("away") : "")
+                Accessible.name: entry.name + (entry.name !== entry.member.nick ? " (" + entry.member.nick + ")" : "") + (entry.member.away ? ", " + qsTr("away") : "")
                 ToolTip.visible: hovered && ToolTip.text !== ""
                 ToolTip.delay: 500
-                ToolTip.text: entry.member.account ? qsTr("Account %1").arg(entry.member.account) : qsTr("Not logged in")
-                onClicked: menu.popup()
+                ToolTip.text: entry.member.nick + ", " + (entry.member.account ? qsTr("Account %1").arg(entry.member.account) : qsTr("Not logged in"))
+                onClicked: Ferrix.personWanted(entry.member.nick, entry.member)
                 background: Rectangle {
                     radius: 8
                     color: button.hovered ? Theme.tint(Theme.text, 0.06) : "transparent"
@@ -74,25 +99,29 @@ Rectangle {
                         Layout.preferredHeight: 24
                         name: entry.member.nick
                         colorIndex: entry.member.color
+                        accent: entry.member.profile && entry.member.profile.color || ""
                     }
-                    Label {
-                        Layout.fillWidth: true
-                        text: entry.member.nick
-                        color: Theme.modern ? Theme.text : Theme.nameColor(entry.member.color)
-                        elide: Text.ElideRight
-                        wrapMode: Text.NoWrap
+                    ColumnLayout {
+                        spacing: 0
+                        Label {
+                            Layout.fillWidth: true
+                            text: entry.name
+                            color: Theme.modern ? Theme.text : Theme.nameColor(entry.member.color)
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                        }
+                        Label {
+                            visible: Theme.modern && text !== ""
+                            Layout.fillWidth: true
+                            text: entry.member.profile && entry.member.profile.status || ""
+                            color: Theme.muted
+                            font.pixelSize: Theme.small - 1
+                            elide: Text.ElideRight
+                            wrapMode: Text.NoWrap
+                            maximumLineCount: 1
+                        }
                     }
-                }
-                Menu {
-                    id: menu
-                    MenuItem {
-                        text: qsTr("Write to %1").arg(entry.member.nick)
-                        onTriggered: Ferrix.ask("send", { id: Ferrix.current.id, text: "/msg " + entry.member.nick })
-                    }
-                    MenuItem {
-                        text: qsTr("Who is this?")
-                        onTriggered: Ferrix.ask("send", { id: Ferrix.current.id, text: "/whois " + entry.member.nick })
-                    }
+                    Label { visible: entry.member.bot; text: qsTr("Bot"); color: Theme.muted; font.pixelSize: Theme.small - 1 }
                 }
             }
         }

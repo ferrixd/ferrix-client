@@ -17,7 +17,32 @@ pub enum Input {
     Kick(String, String),
     /// Mode letters with their parameters, for this channel.
     Mode(Vec<String>),
-    Ban(String),
+    Ban {
+        who: String,
+        mute: bool,
+        minutes: Option<u32>,
+    },
+    Unban {
+        who: String,
+        mute: bool,
+    },
+    /// Gives or takes a rank: its letter, and to whom.
+    Rank {
+        mode: char,
+        on: bool,
+        nicks: Vec<String>,
+    },
+    /// Hides what somebody writes, or shows it again. Without a name, tells
+    /// who is ignored.
+    Ignore {
+        nick: Option<String>,
+        on: bool,
+    },
+    /// Shows the channels of the network.
+    List(String),
+    /// Shows the settings of the channel, with its bots.
+    Channel,
+    Help,
     Away(String),
     Whois(String),
     /// A line for the server as it is.
@@ -39,19 +64,54 @@ pub enum InputError {
 /// The commands with their parameters, for the completion.
 pub const COMMANDS: &[(&str, &str)] = &[
     ("away", "[reason]"),
-    ("ban", "<mask>"),
+    ("ban", "<nick|mask> [2h|1d|1w]"),
+    ("bots", ""),
+    ("deop", "<nick>…"),
+    ("devoice", "<nick>…"),
+    ("help", ""),
+    ("ignore", "[nick]"),
     ("invite", "<nick>"),
     ("join", "<channel> [key]"),
     ("kick", "<nick> [reason]"),
+    ("list", "[words]"),
     ("me", "<text>"),
     ("mode", "<modes> [parameters]"),
     ("msg", "<nick> [text]"),
+    ("mute", "<nick|mask> [2h|1d|1w]"),
     ("nick", "<name>"),
+    ("op", "<nick>…"),
     ("part", "[reason]"),
     ("raw", "<line>"),
     ("topic", "<text>"),
+    ("unban", "<nick|mask>"),
+    ("unignore", "<nick>"),
+    ("unmute", "<nick|mask>"),
+    ("voice", "<nick>…"),
     ("whois", "<nick>"),
 ];
+
+/// Whether Ferrix has a command of this name itself.
+#[must_use]
+pub fn is_command(name: &str) -> bool {
+    !matches!(parse(&format!("/{name}")), Err(InputError::UnknownCommand(_)))
+}
+
+/// The minutes in `90`, `30m`, `2h`, `1d` or `1w`.
+#[must_use]
+pub fn minutes_of(word: &str) -> Option<u32> {
+    let digits = word.trim_end_matches(['m', 'h', 'd', 'w']);
+    let unit = match &word[digits.len()..] {
+        "" | "m" => 1,
+        "h" => 60,
+        "d" => 24 * 60,
+        "w" => 7 * 24 * 60,
+        _ => return None,
+    };
+    if digits.len() > 7 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    digits.parse::<u32>().ok()?.checked_mul(unit).filter(|&minutes| minutes > 0)
+}
 
 /// Reads the input. A text that starts with `//` is sent with one slash.
 ///
@@ -86,7 +146,30 @@ pub fn parse(text: &str) -> Result<Input, InputError> {
         "invite" => need("invite").map(|()| Input::Invite(own(first)))?,
         "kick" => need("kick").map(|()| Input::Kick(own(first), own(more)))?,
         "mode" => need("mode").map(|()| Input::Mode(rest.split_whitespace().map(own).collect()))?,
-        "ban" => need("ban").map(|()| Input::Ban(own(first)))?,
+        name @ ("ban" | "mute") => {
+            need(if name == "ban" { "ban" } else { "mute" })?;
+            // (Anything else than a length is a reason, which bans do not have.)
+            let minutes = more.split(' ').next().and_then(minutes_of);
+            Input::Ban { who: own(first), mute: name == "mute", minutes }
+        }
+        name @ ("unban" | "unmute") => {
+            need(if name == "unban" { "unban" } else { "unmute" })?;
+            Input::Unban { who: own(first), mute: name == "unmute" }
+        }
+        name @ ("op" | "deop" | "voice" | "devoice") => {
+            need(COMMANDS.iter().find(|(known, _)| *known == name).map_or("op", |(known, _)| known))?;
+            Input::Rank {
+                mode: if name.ends_with("op") { 'o' } else { 'v' },
+                on: !name.starts_with("de"),
+                nicks: rest.split_whitespace().map(own).collect(),
+            }
+        }
+        "ignore" => Input::Ignore { nick: (!first.is_empty()).then(|| own(first)), on: true },
+        "unignore" => need("unignore").map(|()| Input::Ignore { nick: Some(own(first)), on: false })?,
+        "list" => Input::List(own(rest)),
+        "bots" | "channel" => Input::Channel,
+        "help" => Input::Help,
+        "back" => Input::Away(String::new()),
         "away" => Input::Away(own(rest)),
         "whois" => need("whois").map(|()| Input::Whois(own(first)))?,
         "raw" | "quote" => need("raw").map(|()| Input::Raw(own(rest)))?,
@@ -106,6 +189,32 @@ mod tests {
         assert_eq!(parse("/join #a key"), Ok(Input::Join("#a".into(), Some("key".into()))));
         assert_eq!(parse("/kick bob too loud"), Ok(Input::Kick("bob".into(), "too loud".into())));
         assert_eq!(parse("/join"), Err(InputError::Incomplete("join")));
+    }
+
+    #[test]
+    fn reads_what_operators_do() {
+        let ban = |who: &str, mute, minutes| Ok(Input::Ban { who: who.into(), mute, minutes });
+        assert_eq!(parse("/ban bob 2h"), ban("bob", false, Some(120)));
+        assert_eq!(parse("/mute *!*@x nerves"), ban("*!*@x", true, None));
+        assert_eq!(
+            parse("/devoice a b"),
+            Ok(Input::Rank { mode: 'v', on: false, nicks: vec!["a".into(), "b".into()] })
+        );
+        assert_eq!(parse("/unignore"), Err(InputError::Incomplete("unignore")));
+        for (word, minutes) in [
+            ("90", Some(90)),
+            ("1w", Some(10_080)),
+            ("0m", None),
+            ("h", None),
+            ("2y", None),
+            ("9999999w", None),
+        ] {
+            assert_eq!(minutes_of(word), minutes, "{word}");
+        }
+        for (name, _) in COMMANDS {
+            assert!(is_command(name), "{name}");
+        }
+        assert!(!is_command("weather"));
     }
 
     #[test]

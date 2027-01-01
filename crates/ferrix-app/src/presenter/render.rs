@@ -2,14 +2,16 @@
 
 use std::sync::Arc;
 
+use ferrix_core::bots::Workflow;
 use ferrix_core::{
-    BufferKind, BufferView, ChatMessage, Delivery, EventKind, Hit, Member, MessageKind, NetworkView, Notice,
-    Phase, Problem,
+    Answer, BufferKind, BufferView, ChatMessage, Delivery, Enrolled, EventKind, Hit, Member, MessageKind,
+    NetworkView, Notice, Phase, Problem, Profile,
 };
 use ferrix_irc::format;
 use ferrix_network::Distrust;
 use serde_json::{Value, json};
 
+use crate::clock;
 use crate::rows::Row;
 
 /// Messages of the same person within this time belong together.
@@ -30,6 +32,9 @@ pub(super) struct Around {
     pub(super) reply: Option<Arc<ChatMessage>>,
     pub(super) first_unread: bool,
     pub(super) nick: String,
+    pub(super) profile: Option<Arc<Profile>>,
+    /// What a bot does because of it.
+    pub(super) work: Vec<Workflow>,
 }
 
 impl Around {
@@ -40,6 +45,8 @@ impl Around {
             _ => false,
         };
         same_reply
+            && self.profile == other.profile
+            && self.work == other.work
             && (self.previous, self.starts, self.first_unread, &self.nick)
                 == (other.previous, other.starts, other.first_unread, &other.nick)
     }
@@ -88,6 +95,9 @@ const fn event(kind: EventKind) -> &'static str {
         EventKind::Mode => "mode",
         EventKind::Rename => "rename",
         EventKind::Info => "info",
+        EventKind::Invite => "invite",
+        EventKind::Wallops => "wallops",
+        EventKind::Work => "work",
     }
 }
 
@@ -96,6 +106,7 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         MessageKind::Text => ("text", ""),
         MessageKind::Notice => ("notice", ""),
         MessageKind::Action => ("action", ""),
+        MessageKind::Call => ("call", ""),
         MessageKind::Event(kind) => ("event", event(kind)),
     };
     let (state, reason) = match &message.delivery {
@@ -139,6 +150,8 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "event": event,
         "html": format::to_rich(&message.text).replace('\n', "<br>"),
         "text": format::to_plain(&message.text),
+        // Only for what did not get through: it can be written anew.
+        "source": matches!(message.delivery, Delivery::Failed(_) | Delivery::Unknown).then_some(&message.text),
         "own": message.own,
         "bot": message.bot,
         "state": state,
@@ -148,11 +161,14 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "mentions": mentions,
         "reply": reply,
         "reactions": reactions.collect::<Vec<_>>(),
+        "aside": message.aside,
+        "profile": around.profile,
+        "work": around.work,
     });
     Row::new(message.id.to_string(), &value)
 }
 
-pub(super) fn members(members: &[Member]) -> Vec<Row> {
+pub(super) fn members(members: &[Member], profile: impl Fn(&str) -> Option<Arc<Profile>>) -> Vec<Row> {
     let rank = |member: &Member| member.prefixes.chars().next().map(String::from).unwrap_or_default();
     let mut before = None;
     let rows = members.iter().map(|member| {
@@ -163,7 +179,10 @@ pub(super) fn members(members: &[Member]) -> Vec<Row> {
             "nick": format::clean(&member.nick),
             "account": member.account.as_deref().map(format::clean),
             "color": name_color(member.account.as_deref().unwrap_or(&member.nick)),
+            "id": member.id,
             "away": member.away,
+            "bot": member.bot,
+            "profile": profile(&member.nick),
             "rank": own,
             "heads": heads,
             "count": count,
@@ -203,6 +222,9 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
         "joined": buffer.joined,
         "unread": buffer.unread,
         "mentions": buffer.mentions,
+        "online": buffer.online,
+        "away": buffer.away,
+        "color": name_color(&buffer.name),
     })
 }
 
@@ -217,7 +239,56 @@ pub(super) fn notice(network: i64, notice: &Notice) -> Value {
             "by": format::clean(by),
             "channel": format::clean(channel),
         }),
+        Notice::Wallops { by, text } => json!({ "what": "wallops", "by": by, "text": text }),
+        Notice::KeyWanted { channel } => {
+            json!({ "what": "key-wanted", "network": network, "channel": format::clean(channel) })
+        }
+        Notice::NotBanned { who, channel, mute } => {
+            json!({ "what": "not-banned", "who": who, "channel": format::clean(channel), "mute": mute })
+        }
+        Notice::BanCannotEnd => json!({ "what": "ban-cannot-end" }),
+        Notice::SomebodyElse { nick } => json!({ "what": "somebody-else", "nick": format::clean(nick) }),
+        Notice::Ignored { nick, on } => json!({ "what": "ignoring", "nick": format::clean(nick), "on": on }),
+        Notice::Bot { code, channel, nick, by, text } => json!({
+            "what": "bot", "network": network, "code": code, "channel": channel,
+            "nick": nick, "by": by, "text": text,
+        }),
+        Notice::Show { what, text } => {
+            json!({ "what": "show", "network": network, "pane": what, "text": text })
+        }
     }
+}
+
+/// An answer as an event; its own field `answer` says what it is.
+pub(super) fn answer(network: i64, answer: &Answer) -> Option<Value> {
+    let mut value = match serde_json::to_value(answer) {
+        Ok(value) => value,
+        Err(error) => {
+            tracing::error!("an answer: {error}");
+            return None;
+        }
+    };
+    value["what"] = json!("answer");
+    value["network"] = json!(network);
+    if let Answer::Done { what, .. } = answer {
+        value["about"] = json!(what);
+    }
+    if let Answer::Person(person) = answer {
+        value["color"] = json!(name_color(person.account.as_deref().unwrap_or(&person.nick)));
+        value["offset"] = json!(person.profile.get("timezone").and_then(|zone| clock::offset(zone)));
+    }
+    Some(value)
+}
+
+pub(super) fn enrolled(host: &str, result: &Enrolled) -> Value {
+    let mut value = match result {
+        Enrolled::Terms(terms) => json!({ "terms": terms }),
+        Enrolled::Answer(outcome) => json!({ "result": outcome }),
+        Enrolled::Failed(why) => json!({ "problem": problem(why) }),
+    };
+    value["what"] = json!("enrolled");
+    value["host"] = json!(host);
+    value
 }
 
 fn problem(problem: &Problem) -> Value {
@@ -288,5 +359,7 @@ pub(super) fn network(network: &NetworkView) -> Value {
         })),
         "problem": network.problem.as_ref().map(problem),
         "caps": network.caps,
+        "away": network.away,
+        "commands": network.commands,
     })
 }

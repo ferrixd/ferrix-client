@@ -60,23 +60,23 @@ pub const KNOWN: &[Known] = &[
     used("draft/message-redaction", &["message-tags"]),
     used("draft/channel-rename", &[]),
     used("draft/extended-isupport", &["batch"]),
-    not_yet("extended-monitor"),
+    used("extended-monitor", &[]),
     not_yet("no-implicit-names"),
-    not_yet("draft/metadata-3"),
-    not_yet("draft/metadata-2"),
+    used("draft/metadata-3", &["batch"]),
+    used("draft/metadata-2", &["batch"]),
     not_yet("draft/account-registration"),
-    not_yet("draft/event-playback"),
-    not_yet("draft/pre-away"),
+    used("draft/event-playback", &["draft/chathistory"]),
+    used("draft/pre-away", &[]),
     not_yet("draft/oper-tag"),
-    not_yet("draft/named-modes"),
+    used("draft/named-modes", &[]),
     not_yet("draft/webpush"),
     not_yet("soju.im/webpush"),
-    not_yet("soju.im/search"),
-    not_yet("draft/bot-cmds"),
-    not_yet("draft/bot-tools"),
-    not_yet("obby.world/channel-bots"),
-    not_yet("obby.world/whois"),
-    not_yet("obsidianirc/cmdslist"),
+    used("soju.im/search", &["batch", "labeled-response"]),
+    used("draft/bot-cmds", &["batch", "message-tags", "echo-message"]),
+    used("draft/bot-tools", &["message-tags"]),
+    used("obby.world/channel-bots", &["labeled-response"]),
+    used("obby.world/whois", &["batch", "labeled-response"]),
+    used("obsidianirc/cmdslist", &[]),
     not_yet("ferrix.chat/calls"),
     not_yet("ferrix.chat/e2ee"),
     Known { name: "sts", support: Support::Advisory, needs: &[] },
@@ -152,6 +152,8 @@ impl CapSet {
             .iter()
             .filter(|cap| cap.support == Support::Used)
             .filter(|cap| self.offered.contains_key(cap.name) && !self.has(cap.name))
+            // The older draft only where there is no newer one.
+            .filter(|cap| cap.name != "draft/metadata-2" || !self.offered.contains_key("draft/metadata-3"))
             .filter(|cap| cap.needs.iter().all(|need| self.offered.contains_key(*need)))
             .map(|cap| cap.name)
             .collect()
@@ -165,13 +167,17 @@ mod tests {
     #[test]
     fn asks_for_what_is_offered_and_usable() {
         let mut caps = CapSet::default();
-        caps.offer("sasl=PLAIN labeled-response draft/chathistory vendor/unknown soju.im/search");
+        caps.offer(
+            "sasl=PLAIN labeled-response draft/chathistory vendor/unknown soju.im/search draft/metadata-2",
+        );
         // Without `batch`, a labeled response or a history page cannot arrive.
         assert_eq!(caps.wanted(), ["sasl"]);
-        caps.offer("batch message-tags server-time draft/multiline=max-bytes=4096,max-lines=100");
+        caps.offer(
+            "batch draft/metadata-3 message-tags server-time draft/multiline=max-bytes=4096,max-lines=100",
+        );
         let wanted = caps.wanted();
         assert!(wanted.contains(&"draft/chathistory") && wanted.contains(&"labeled-response"));
-        assert!(!wanted.contains(&"soju.im/search"));
+        assert!(!wanted.contains(&"draft/metadata-2"));
         assert_eq!(caps.number("draft/multiline", "max-lines"), Some(100));
         caps.acknowledge(&wanted.join(" "));
         assert!(caps.wanted().is_empty());

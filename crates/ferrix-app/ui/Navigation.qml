@@ -11,6 +11,11 @@ Rectangle {
     signal editRequested
     signal joinRequested
     signal securityRequested
+    signal profileRequested
+    signal awayRequested
+    signal accountRequested
+    signal ignoredRequested
+    signal channelsRequested
     /// Something was chosen: in a narrow window, the conversation comes up.
     signal chosen
 
@@ -59,6 +64,11 @@ Rectangle {
                         readonly property bool on: !!navigation.network && navigation.network.phase !== "offline"
                         text: on ? qsTr("Disconnect") : qsTr("Connect")
                         onTriggered: Ferrix.ask(on ? "disconnect" : "connect", { id: navigation.network.id })
+                    }
+                    MenuItem {
+                        text: qsTr("Find channels…")
+                        enabled: !!navigation.network && navigation.network.phase === "online"
+                        onTriggered: navigation.channelsRequested()
                     }
                     MenuItem {
                         text: qsTr("Edit network…")
@@ -135,12 +145,21 @@ Rectangle {
                         }
                         Label {
                             Layout.fillWidth: true
-                            text: entry.conversation.kind === "channel" ? button.text.replace(/^#/, "") : button.text
+                            text: entry.conversation.kind === "channel" ? button.text.replace(/^#/, "") : entry.conversation.profile && entry.conversation.profile["display-name"] || button.text
                             color: entry.conversation.current || entry.conversation.unread > 0 ? Theme.text : Theme.muted
                             font.weight: entry.conversation.unread > 0 ? Font.Bold : Font.Normal
                             font.italic: entry.conversation.kind === "channel" && !entry.conversation.joined
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
+                        }
+                        Rectangle {
+                            visible: entry.conversation.kind === "direct" && entry.conversation.online === true
+                            implicitWidth: 8
+                            implicitHeight: 8
+                            radius: 4
+                            color: entry.conversation.away ? Theme.warning : Theme.ok
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: entry.conversation.away ? qsTr("away") : qsTr("online")
                         }
                         Badge {
                             count: entry.conversation.mentions || entry.conversation.unread
@@ -154,6 +173,12 @@ Rectangle {
                     Menu {
                         id: leave
                         MenuItem {
+                            visible: entry.conversation.kind === "direct"
+                            height: visible ? implicitHeight : 0
+                            text: qsTr("Who is this?")
+                            onTriggered: Ferrix.personWanted(entry.conversation.name, null)
+                        }
+                        MenuItem {
                             text: entry.conversation.kind === "channel" ? qsTr("Leave channel") : qsTr("Close conversation")
                             onTriggered: Ferrix.ask("close", { id: entry.conversation.id })
                         }
@@ -165,7 +190,10 @@ Rectangle {
         // Who one is here, and how the way to the server is protected.
         AbstractButton {
             id: profile
+            focusPolicy: Qt.TabFocus
             readonly property var security: Ferrix.security(navigation.network)
+            readonly property var mineToo: navigation.network && navigation.network.profile || ({})
+            readonly property bool away: !!navigation.network && typeof navigation.network.away === "string"
 
             visible: !!navigation.network
             Layout.fillWidth: true
@@ -173,7 +201,15 @@ Rectangle {
             implicitHeight: 48
             Accessible.role: Accessible.Button
             Accessible.name: navigation.network ? navigation.network.nick + ". " + security.name : ""
-            onClicked: navigation.securityRequested()
+            onClicked: mine.popup(0, -mine.height)
+            Menu {
+                id: mine
+                MenuItem { text: qsTr("My profile…"); onTriggered: navigation.profileRequested() }
+                MenuItem { text: profile.away ? qsTr("Away: %1").arg(navigation.network.away) : qsTr("Away…"); onTriggered: navigation.awayRequested() }
+                MenuItem { text: qsTr("Account and devices…"); onTriggered: navigation.accountRequested() }
+                MenuItem { text: qsTr("Ignored people…"); onTriggered: navigation.ignoredRequested() }
+                MenuItem { text: qsTr("Security…"); onTriggered: navigation.securityRequested() }
+            }
 
             background: Rectangle {
                 radius: 10
@@ -189,14 +225,14 @@ Rectangle {
                     spacing: 0
                     Label {
                         Layout.fillWidth: true
-                        text: navigation.network ? navigation.network.nick : ""
+                        text: profile.mineToo["display-name"] || (navigation.network ? navigation.network.nick : "")
                         font.weight: Font.DemiBold
                         elide: Text.ElideRight
                         wrapMode: Text.NoWrap
                     }
                     Label {
                         Layout.fillWidth: true
-                        text: Ferrix.account(navigation.network) ? qsTr("Account %1").arg(Ferrix.account(navigation.network)) : qsTr("Guest")
+                        text: profile.away ? qsTr("Away") : profile.mineToo.status ? profile.mineToo.status : Ferrix.account(navigation.network) ? qsTr("Account %1").arg(Ferrix.account(navigation.network)) : qsTr("Guest")
                         color: Theme.muted
                         font.pixelSize: Theme.small
                         elide: Text.ElideRight

@@ -3,21 +3,30 @@
 //! The conversations outlive a connection; what was negotiated does not and is
 //! in [`Link`].
 
+mod ask;
+mod bots;
+mod channel;
 mod login;
+mod person;
 mod receive;
+mod search;
 mod send;
+
+pub(crate) use ask::outcome;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
 
-use ferrix_auth::{Credentials, Exchange};
+use ferrix_auth::{Credentials, Exchange, Secret};
 use ferrix_irc::{CapSet, Isupport, Message, format, time};
-use ferrix_storage::{ChatMessage, Delivery, EventKind, MessageKind, SavedBuffer};
+use ferrix_storage::{ChatMessage, Delivery, EventKind, Ignored, MessageKind, SavedBuffer};
 
+use crate::answer::Answer;
 use crate::batch::Batches;
 use crate::buffer::{Buffer, BufferKind, IDLE_WINDOW, Member};
 use crate::config::Problem;
+use crate::people::{IgnoreList, Profile};
 
 /// The key of the conversation with the server itself.
 pub const SERVER: &str = "";
@@ -64,6 +73,8 @@ pub enum StoreOp {
     Redact { key: String, msgid: String },
     React { key: String, msgid: String, emoji: String, nick: String, on: bool },
     Read { key: String, time: i64 },
+    ChannelKey { key: String, channel_key: Option<String> },
+    Ignored { people: Vec<Ignored> },
 }
 
 /// A short text for the person, outside of any conversation.
@@ -72,7 +83,50 @@ pub enum Notice {
     /// The server refused something, in its own words.
     Refused(String),
     /// Somebody wants the person to come to a channel.
-    Invited { by: String, channel: String },
+    Invited {
+        by: String,
+        channel: String,
+    },
+    /// The operators say something to everybody.
+    Wallops {
+        by: String,
+        text: String,
+    },
+    /// The channel needs a key, or another one.
+    KeyWanted {
+        channel: String,
+    },
+    /// There is no such ban or mute to lift.
+    NotBanned {
+        who: String,
+        channel: String,
+        mute: bool,
+    },
+    /// The server cannot end bans by itself.
+    BanCannotEnd,
+    /// Nothing was done: somebody else has the nickname now.
+    SomebodyElse {
+        nick: String,
+    },
+    Ignored {
+        nick: String,
+        on: bool,
+    },
+    /// Something happened to the bots of a channel: `requested`, `asked`,
+    /// `added`, `removed`, `denied` or another code of the server.
+    Bot {
+        code: String,
+        channel: String,
+        nick: String,
+        by: String,
+        text: String,
+    },
+    /// The person wants to see something: `channels`, `channel`, `ignored`
+    /// or `help`. The text is what to look for.
+    Show {
+        what: &'static str,
+        text: String,
+    },
 }
 
 /// What has changed since the last look.
@@ -85,6 +139,17 @@ pub struct Changes {
     pub typing: BTreeSet<String>,
     pub store: Vec<StoreOp>,
     pub notices: Vec<Notice>,
+    pub answers: Vec<Answer>,
+    pub profiles: bool,
+    /// The commands or the work of bots.
+    pub bots: bool,
+    /// What the server found for a search: the key of the conversation and
+    /// the message.
+    pub found: Option<(String, Vec<(String, ChatMessage)>)>,
+    /// The account has this password now.
+    pub password: Option<Secret>,
+    /// The account is gone.
+    pub account_deleted: bool,
     /// A conversation the person asked for and wants to see.
     pub show: Option<String>,
     /// The connection must be closed, for this reason.
@@ -117,6 +182,20 @@ struct Link {
     /// Messages waiting for their echo: conversation and local id.
     pending: HashMap<String, (String, i64)>,
     labels: u64,
+    /// Requests whose answers do not belong into a conversation.
+    asked: HashMap<String, ask::Asked>,
+    mode_names: BTreeMap<String, channel::NamedMode>,
+    /// Whether the network has too many channels to list them all.
+    many_channels: Option<bool>,
+    /// Channels whose members were asked about.
+    looked: BTreeSet<String>,
+    /// When to ask for profiles, and whose.
+    sync: Option<(i64, BTreeSet<String>)>,
+    silenced: BTreeSet<String>,
+    /// The commands the server lets this person use.
+    commands: BTreeSet<String>,
+    /// The id of the message that is being read.
+    msgid: Option<String>,
     nick_tries: u32,
     catch_up: HashMap<String, CatchUp>,
     /// Conversations an older page was asked for.
@@ -150,6 +229,19 @@ pub struct Session {
     show_joined: Option<String>,
     typing: HashMap<String, HashMap<String, i64>>,
     typing_sent: HashMap<String, i64>,
+    profiles: BTreeMap<String, Arc<Profile>>,
+    /// Fields that are being saved, and what went wrong so far.
+    profile_saving: Option<(usize, Option<(String, String)>)>,
+    ignored: IgnoreList,
+    /// Why the person is away, if they are.
+    pub away: Option<String>,
+    bots: bots::Bots,
+    /// The channel whose settings are on the screen.
+    looked_at: Option<String>,
+    /// The ids of messages that a search has found, by `msgid`.
+    found_ids: HashMap<String, i64>,
+    /// Keys of channels that are being joined.
+    joining: HashMap<String, String>,
     link: Link,
     out: VecDeque<Outgoing>,
     changes: Changes,
@@ -174,6 +266,14 @@ impl Session {
             show_joined: None,
             typing: HashMap::new(),
             typing_sent: HashMap::new(),
+            profiles: BTreeMap::new(),
+            profile_saving: None,
+            ignored: IgnoreList::default(),
+            away: None,
+            bots: bots::Bots::default(),
+            looked_at: None,
+            found_ids: HashMap::new(),
+            joining: HashMap::new(),
             link: Link::default(),
             out: VecDeque::new(),
             changes: Changes::default(),
@@ -184,10 +284,16 @@ impl Session {
     pub fn restore(&mut self, key: &str, saved: SavedBuffer, messages: Vec<ChatMessage>) {
         let mut buffer = Buffer::new(&saved.name, self.kind_of(&saved.name), saved.read);
         buffer.draft = saved.draft;
+        buffer.channel_key = saved.channel_key;
         buffer.store_exhausted = messages.len() < IDLE_WINDOW;
         buffer.messages = messages.into_iter().map(Arc::new).collect();
         self.buffers.insert(key.to_owned(), buffer);
         self.recount(key);
+    }
+
+    /// Brings back who is ignored.
+    pub fn restore_ignored(&mut self, people: Vec<Ignored>) {
+        self.ignored = IgnoreList(people);
     }
 
     pub const fn set_options(&mut self, options: Options) {
@@ -269,17 +375,24 @@ impl Session {
                 self.changes.typing.insert(key.clone());
             }
         }
+        self.sync_due(now);
+        self.bots_tick(now);
     }
 
     /// The connection is gone, or there is none yet.
     pub fn disconnected(&mut self, phase: Phase) {
         self.set_phase(phase);
+        self.forget_asked();
+        self.reset_bots();
+        self.looked_at = None;
         self.link = Link { isupport: std::mem::take(&mut self.link.isupport), ..Link::default() };
         self.out.clear();
         self.account = None;
         for (key, buffer) in &mut self.buffers {
             buffer.joined = false;
             buffer.names = None;
+            buffer.online = None;
+            buffer.modes.clear();
             if !buffer.members.is_empty() {
                 buffer.members.clear();
                 self.changes.members.insert(key.clone());
@@ -332,7 +445,11 @@ impl Session {
     fn ensure(&mut self, name: &str, read: i64) -> String {
         let key = self.fold(name);
         if !self.buffers.contains_key(&key) {
-            self.buffers.insert(key.clone(), Buffer::new(name, self.kind_of(name), read));
+            let kind = self.kind_of(name);
+            self.buffers.insert(key.clone(), Buffer::new(name, kind, read));
+            if kind == BufferKind::Direct {
+                self.monitor('+', &[name.to_owned()]);
+            }
             self.changes.buffers = true;
             self.changes.store.push(StoreOp::Buffer { key: key.clone(), name: name.to_owned() });
         }
@@ -341,21 +458,32 @@ impl Session {
 
     fn recount(&mut self, key: &str) {
         let nick = self.nick.clone();
+        let mapping = self.link.isupport.casemapping();
+        let ignored = std::mem::take(&mut self.ignored);
         if let Some(buffer) = self.buffers.get_mut(key) {
             let before = (buffer.unread, buffer.mentions);
             let direct = buffer.kind == BufferKind::Direct;
-            buffer.recount(|m| direct || format::mentions(&m.text, &nick));
+            buffer.recount(
+                |m| ignored.0.is_empty() || !ignored.has(mapping, &m.nick, m.account.as_deref()),
+                |m| direct || format::mentions(&m.text, &nick),
+            );
             self.changes.buffers |= before != (buffer.unread, buffer.mentions);
         }
+        self.ignored = ignored;
     }
 
     /// Adds a line about something that happened now or at `time`.
     fn event(&mut self, key: &str, kind: EventKind, nick: &str, text: &str, time: i64) {
         let id = self.next_id();
         let open = self.open.as_deref() == Some(key);
+        let msgid = self.link.msgid.clone().filter(|_| kind != EventKind::Info);
         if let Some(buffer) = self.buffers.get_mut(key) {
+            if msgid.as_deref().is_some_and(|msgid| buffer.position(msgid).is_some()) {
+                return;
+            }
             buffer.insert(ChatMessage {
                 id,
+                msgid,
                 time,
                 nick: nick.to_owned(),
                 text: text.to_owned(),
@@ -389,6 +517,9 @@ impl Session {
             buffer.trim(false);
         }
         self.open = key.map(str::to_owned);
+        if let Some(key) = key {
+            self.look(key);
+        }
     }
 
     /// Shows a channel once it was joined.
@@ -463,7 +594,10 @@ impl Session {
         let selector = buffer
             .messages
             .iter()
-            .find(|m| !matches!(m.kind, MessageKind::Event(_)) && m.delivery == Delivery::Confirmed)
+            .find(|m| {
+                let known = m.msgid.as_deref().is_some_and(|id| !id.starts_with("workflow:"));
+                m.delivery == Delivery::Confirmed && (known || !matches!(m.kind, MessageKind::Event(_)))
+            })
             .map(|m| selector(m));
         let name = buffer.name.clone();
         let limit = self.page_size();
@@ -471,6 +605,27 @@ impl Session {
             Some(selector) => Message::new("CHATHISTORY", ["BEFORE".into(), name, selector, limit]),
             None => Message::new("CHATHISTORY", ["LATEST".into(), name, "*".into(), limit]),
         });
+    }
+
+    /// How the network compares names.
+    #[must_use]
+    pub fn casemapping(&self) -> ferrix_irc::CaseMapping {
+        self.link.isupport.casemapping()
+    }
+
+    /// The commands of the server that this person can use, if it tells.
+    pub fn server_commands(&self) -> impl Iterator<Item = &str> {
+        self.link.commands.iter().map(String::as_str)
+    }
+
+    /// Asks to be told when somebody comes or goes (`MONITOR`).
+    fn monitor(&mut self, sign: char, nicks: &[String]) {
+        if self.phase != Phase::Online || self.link.isupport.get("MONITOR").is_none() {
+            return;
+        }
+        for some in nicks.chunks(10) {
+            self.send(&Message::new("MONITOR", [sign.to_string(), some.join(",")]));
+        }
     }
 
     fn page_size(&self) -> String {

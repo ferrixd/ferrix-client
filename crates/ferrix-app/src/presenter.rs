@@ -13,8 +13,9 @@ use ferrix_auth::Secret;
 use ferrix_core::vault::{self, Vault, VaultError};
 use ferrix_core::{
     BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Member, MessageKind, NetworkView, Phase,
-    Update, input,
+    Profile, Update, bots, input,
 };
+use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, StorageError, Store};
 use serde_json::{Value, json};
@@ -45,6 +46,8 @@ pub(crate) enum Part {
     /// All conversations, for switching quickly.
     Everywhere,
     Settings,
+    /// The commands of the bots in the open conversation.
+    Bots,
 }
 
 /// Where the interface is.
@@ -105,6 +108,11 @@ pub(crate) struct Presenter<S> {
     unread: usize,
     first_unread: Option<i64>,
     hits: Vec<Hit>,
+    /// The profiles in the network of the open conversation.
+    profiles: BTreeMap<String, Arc<Profile>>,
+    mapping: CaseMapping,
+    offers: Vec<bots::Offer>,
+    workflows: Vec<bots::Workflow>,
     drawn: HashMap<i64, Drawn>,
     lists: HashMap<List, Vec<Row>>,
     parts: HashMap<Part, String>,
@@ -131,6 +139,10 @@ impl<S: Screen> Presenter<S> {
             unread: 0,
             first_unread: None,
             hits: Vec::new(),
+            profiles: BTreeMap::new(),
+            mapping: CaseMapping::default(),
+            offers: Vec::new(),
+            workflows: Vec::new(),
             drawn: HashMap::new(),
             lists: HashMap::new(),
             parts: HashMap::new(),
@@ -265,6 +277,10 @@ impl<S: Screen> Presenter<S> {
                 if let Ok(input) = input::parse(&text) {
                     self.first_unread = None;
                     self.send(Command::Input { buffer: id.0, input, reply_to: reply });
+                } else if let Some(typed) = text.strip_prefix('/')
+                    && let Ok(call) = bots::read_call(&self.offers, typed.trim())
+                {
+                    self.send(Command::CallBot { buffer: id.0, call });
                 }
             }
             Request::Retry { message } => self.with_open(|buffer| Command::Retry { buffer, id: message }),
@@ -277,6 +293,15 @@ impl<S: Screen> Presenter<S> {
             Request::Read => self.with_open(Command::MarkRead),
             Request::Draft { id, text } => self.send(Command::Draft { buffer: id.0, text }),
             Request::Search { text } => self.send(Command::Search(text)),
+            Request::Channel { id, act } => self.send(Command::Channel { buffer: id.0, act }),
+            Request::Ask { network, question } => self.send(Command::Ask { network, question }),
+            Request::WantCommands => self.with_open(Command::WantCommands),
+            Request::TellBot { workflow, action, step, text } => {
+                if let Some(network) = self.open.as_ref().map(|open| open.network) {
+                    self.send(Command::TellBot { network, workflow, action, step, text });
+                }
+            }
+            Request::Enroll { config, step } => self.send(Command::Enroll { config, step }),
             Request::Settings { settings } => self.change_settings(*settings),
         }
     }
@@ -372,7 +397,13 @@ impl<S: Screen> Presenter<S> {
                 self.last.insert(buffer.network, buffer.key.clone());
                 self.network = Some(buffer.network);
                 let event = json!({ "what": "opened", "id": Id::text(&buffer), "draft": draft });
+                if self.open.as_ref().is_none_or(|open| open.network != buffer.network) {
+                    self.profiles.clear();
+                }
                 self.open = Some(buffer);
+                self.offers.clear();
+                self.workflows.clear();
+                self.show_bots();
                 self.messages.clear();
                 self.members.clear();
                 self.typing.clear();
@@ -394,8 +425,7 @@ impl<S: Screen> Presenter<S> {
             Update::Members { buffer, members } => {
                 if self.open.as_ref() == Some(&buffer) {
                     self.members = members;
-                    let rows = render::members(&self.members);
-                    self.show(List::Members, rows);
+                    self.show_members();
                     self.show_current();
                 }
             }
@@ -419,6 +449,33 @@ impl<S: Screen> Presenter<S> {
                 self.show(List::Hits, rows);
                 self.screen
                     .event(json!({ "what": "found", "query": query, "count": self.hits.len() }).to_string());
+            }
+            Update::Profiles { network, mapping, profiles } => {
+                if self.open.as_ref().is_some_and(|open| open.network == network) {
+                    (self.mapping, self.profiles) = (mapping, profiles);
+                    self.show_members();
+                    self.show_messages();
+                    self.show_conversations();
+                    self.show_current();
+                }
+            }
+            Update::Bots { buffer, offers, workflows } => {
+                if self.open.as_ref() == Some(&buffer) {
+                    self.offers = offers;
+                    self.show_bots();
+                    if self.workflows != workflows {
+                        self.workflows = workflows;
+                        self.show_messages();
+                    }
+                }
+            }
+            Update::Answer { network, answer } => {
+                if let Some(event) = render::answer(network, &answer) {
+                    self.screen.event(event.to_string());
+                }
+            }
+            Update::Enrolled { host, result } => {
+                self.screen.event(render::enrolled(&host, &result).to_string());
             }
             Update::Notice { network, notice } => {
                 self.screen.event(render::notice(network, &notice).to_string());
@@ -529,11 +586,30 @@ impl<S: Screen> Presenter<S> {
         for buffer in self.buffers.iter().filter(|b| Some(b.id.network) == self.network) {
             let mut value = render::conversation(buffer);
             value["current"] = json!(self.open.as_ref() == Some(&buffer.id));
+            // The profiles are those of the open conversation.
+            if self.open.as_ref().is_some_and(|open| open.network == buffer.id.network)
+                && let Some(profile) = self.profiles.get(&buffer.id.key)
+            {
+                value["profile"] = json!(profile);
+            }
             value["heads"] = json!(before != Some(buffer.kind));
             before = Some(buffer.kind);
             rows.push(Row::new(Id::text(&buffer.id), &value));
         }
         self.show(List::Conversations, rows);
+    }
+
+    fn show_members(&mut self) {
+        let rows =
+            render::members(&self.members, |nick| self.profiles.get(&self.mapping.fold(nick)).cloned());
+        self.show(List::Members, rows);
+    }
+
+    fn show_bots(&mut self) {
+        match serde_json::to_value(&self.offers) {
+            Ok(value) => self.show_part(Part::Bots, &value),
+            Err(error) => tracing::error!("bots: {error}"),
+        }
     }
 
     fn show_everywhere(&mut self) {
@@ -572,6 +648,14 @@ impl<S: Screen> Presenter<S> {
             value["typing"] = json!(self.typing);
             value["canWrite"] = json!(can_write);
             value["canReact"] = json!(can_write && has("message-tags"));
+            if let Some(profile) = self.profiles.get(&buffer.id.key) {
+                value["profile"] = json!(profile);
+            }
+            if let Some(network) = network {
+                value["network"]["profile"] = json!(self.profiles.get(&self.mapping.fold(&network.nick)));
+                let me = self.members.iter().find(|m| self.mapping.eq(&m.nick, &network.nick));
+                value["operator"] = json!(me.is_some_and(|m| m.prefixes.contains(['@', '&', '~'])));
+            }
             value["canRedact"] = json!(can_write && has("draft/message-redaction"));
         }
         self.show_part(Part::Current, &value);
@@ -605,6 +689,13 @@ impl<S: Screen> Presenter<S> {
                 reply: message.reply_to.as_deref().and_then(|id| by_msgid.get(id)).map(|m| Arc::clone(m)),
                 first_unread: self.first_unread == Some(message.id),
                 nick: nick.to_owned(),
+                profile: self.profiles.get(&self.mapping.fold(&message.nick)).cloned(),
+                work: self
+                    .workflows
+                    .iter()
+                    .filter(|work| message.msgid.as_ref() == Some(&work.trigger))
+                    .cloned()
+                    .collect(),
             };
             previous = Some(message);
             let old = self

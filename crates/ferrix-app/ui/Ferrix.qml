@@ -17,6 +17,9 @@ Item {
         interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false }
     })
 
+    /// The commands of the bots here.
+    readonly property var bots: core.bots ? JSON.parse(core.bots) : []
+
     readonly property RowModel networks: RowModel {}
     readonly property RowModel conversations: RowModel {}
     readonly property RowModel messages: RowModel {}
@@ -35,6 +38,10 @@ Item {
 
     /// Something happened; `event.what` says what.
     signal happened(var event)
+
+    /// Somebody wants to know who this is; `member` is the one in the list of
+    /// the channel, or null.
+    signal personWanted(string nick, var member)
 
     Core {
         id: core
@@ -55,6 +62,25 @@ Item {
         core.request(JSON.stringify(Object.assign({ "do": what }, details)));
     }
 
+    /// Asks the network that is shown.
+    function question(what) {
+        if (network)
+            ask("ask", { network: network.id, question: what });
+    }
+
+    function memberOf(nick) {
+        const at = current.kind === "channel" ? members.find(nick) : -1;
+        return at < 0 ? null : row(members, at);
+    }
+
+    function checkField(key, value) {
+        return core.checkField(key, value);
+    }
+
+    function timeZone() {
+        return core.timeZone();
+    }
+
     function open(id) {
         ask("open", { id: id });
     }
@@ -73,7 +99,24 @@ Item {
         if (!json)
             return "";
         const problem = JSON.parse(json);
+        const called = "/" + problem.name + ": ";
         switch (problem.why) {
+        case "which":
+            return qsTr("Several bots have this command: %1").arg(problem.detail);
+        case "missing":
+            return called + qsTr("%1 is missing.").arg(problem.option);
+        case "too-many":
+            return called + qsTr("There is no place for “%1”.").arg(problem.detail);
+        case "choice":
+            return called + qsTr("%1 can only be one of: %2").arg(problem.option).arg(problem.detail);
+        case "number":
+            return called + qsTr("%1 has to be a whole number.").arg(problem.option);
+        case "yes-no":
+            return called + qsTr("%1 has to be yes or no.").arg(problem.option);
+        case "channel":
+            return called + qsTr("%1 has to be a channel, such as #channel.").arg(problem.option);
+        case "too-long":
+            return called + qsTr("This is too long.");
         case "unknown":
             return qsTr("There is no command /%1. Write // for a message that starts with a slash.").arg(problem.name);
         case "lines":
@@ -85,6 +128,59 @@ Item {
 
     function commands(start) {
         return JSON.parse(core.commands(start));
+    }
+
+    /// What a command does, in words.
+    function about(command) {
+        if (command.bot)
+            return [command.about, qsTr("Bot %1").arg(command.bot)].filter(t => t).join(" · ");
+        switch (command.name) {
+        case "away": return qsTr("Say that you are away, or back again");
+        case "ban": return qsTr("Keep somebody out, for some time or for good");
+        case "bots": return qsTr("Show the bots and the settings of the channel");
+        case "deop": return qsTr("Take operator rights");
+        case "devoice": return qsTr("Take voice");
+        case "help": return qsTr("Show this overview");
+        case "ignore": return qsTr("Hide what somebody writes");
+        case "invite": return qsTr("Invite somebody to this channel");
+        case "join": return qsTr("Join a channel");
+        case "kick": return qsTr("Remove somebody from this channel");
+        case "list": return qsTr("Find public channels");
+        case "me": return qsTr("Say what you do");
+        case "mode": return qsTr("Change modes, for experts");
+        case "msg": return qsTr("Write to somebody");
+        case "mute": return qsTr("Let somebody only read");
+        case "nick": return qsTr("Change your name");
+        case "op": return qsTr("Make somebody an operator");
+        case "part": return qsTr("Leave this channel");
+        case "raw": return qsTr("Send a line to the server as it is");
+        case "topic": return qsTr("Change the topic");
+        case "unban": return qsTr("Let somebody in again");
+        case "unignore": return qsTr("Show again what somebody writes");
+        case "unmute": return qsTr("Let somebody write again");
+        case "voice": return qsTr("Give somebody voice");
+        case "whois": return qsTr("Show who somebody is");
+        default: return "";
+        }
+    }
+
+    /// Why a server refused a change, in words.
+    function refusal(answer) {
+        switch (answer.code) {
+        case "NO_ANSWER": return qsTr("The server did not answer.") + (answer.text ? " " + answer.text : "");
+        case "UNSENDABLE": return qsTr("This cannot be sent. Passwords cannot have spaces here.");
+        case "CLOSED": return qsTr("This server does not let anybody make an account here. Ask its operator.");
+        case "IMPOSSIBLE": return qsTr("This server cannot do that.");
+        case "INVALID_PASSWORD": return qsTr("The password is wrong.");
+        case "WEAK_PASSWORD": return qsTr("The password is too easy to guess, or too short.") + " " + answer.text;
+        case "INVALID_EMAIL": return qsTr("This e-mail address is not possible.");
+        case "INVALID_CODE": return qsTr("The code is wrong or too old.");
+        case "ACCOUNT_EXISTS": return qsTr("There is already an account with this name.");
+        case "ACCOUNT_READONLY": return qsTr("The operator of the server manages this account. Only they can change it.");
+        case "RESET_UNAVAILABLE": return qsTr("This server cannot send a new password. Ask its operator.");
+        case "DELIVERY_FAILED": return qsTr("The mail could not be sent. Try again later.");
+        default: return answer.text || answer.code;
+        }
     }
 
     function everywhere() {
@@ -102,6 +198,25 @@ Item {
 
     function time(ms) {
         return new Date(ms).toLocaleTimeString(locale(), Locale.ShortFormat);
+    }
+
+    function escaped(text) {
+        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    }
+
+    function dayTime(ms) {
+        const date = new Date(ms);
+        return date.toDateString() === new Date().toDateString() ? time(ms) : date.toLocaleString(locale(), Locale.ShortFormat);
+    }
+
+    function span(seconds) {
+        if (seconds < 60)
+            return qsTr("less than a minute");
+        if (seconds < 3600)
+            return qsTr("%1 min").arg(Math.floor(seconds / 60));
+        if (seconds < 86400)
+            return qsTr("%1 h").arg(Math.floor(seconds / 3600));
+        return qsTr("%1 days").arg(Math.floor(seconds / 86400));
     }
 
     function day(ms) {

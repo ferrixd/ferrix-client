@@ -12,9 +12,16 @@ ColumnLayout {
     /// The message that is answered, or null.
     property var answers: null
     property string problem: ""
+    /// What was sent last from here.
+    property string last: ""
     readonly property alias input: input
-    readonly property var suggestions: input.text.match(/^\/[a-z]*$/i) ? Ferrix.commands(input.text.slice(1)) : []
+    readonly property var suggestions: input.text.match(/^\/[^\s\/]*$/) ? Ferrix.commands(input.text.slice(1)) : []
     property int suggestion: 0
+    /// The command of a bot that is being written, for its options.
+    readonly property var calling: {
+        const word = input.text.match(/^\/([^\s\/]+)\s/);
+        return word ? Ferrix.commands(word[1]).find(c => c.bot && c.name.toLowerCase() === word[1].toLowerCase()) || null : null;
+    }
 
     signal sent
 
@@ -30,6 +37,7 @@ ColumnLayout {
             composer.conversation = event.id;
             composer.answers = null;
             composer.problem = "";
+            composer.last = "";
             input.text = event.draft;
             draftTimer.stop();
             input.cursorPosition = input.length;
@@ -48,12 +56,17 @@ ColumnLayout {
         problem = Ferrix.check(input.text);
         if (problem)
             return;
+        if (calling && !Ferrix.current.canWrite) {
+            problem = qsTr("You cannot write here now. Your text stays here.");
+            return;
+        }
         const isCommand = input.text.startsWith("/") && !input.text.startsWith("//") && !input.text.startsWith("/me ");
         if (!isCommand && !Ferrix.current.canWrite) {
             problem = Ferrix.current.kind === "server" ? qsTr("Only commands can be sent here, such as /join.") : qsTr("You cannot write here now. Your text stays here.");
             return;
         }
         Ferrix.ask("send", { id: conversation, text: input.text, reply: answers ? answers.msgid : null });
+        last = input.text;
         input.clear();
         answers = null;
         draftTimer.stop();
@@ -122,7 +135,8 @@ ColumnLayout {
                 contentItem: RowLayout {
                     spacing: 8
                     Label { text: "/" + command.modelData.name; font.weight: Font.DemiBold; leftPadding: 8 }
-                    Label { text: command.modelData.usage; color: Theme.muted; Layout.fillWidth: true }
+                    Label { text: command.modelData.usage; color: Theme.muted; font.pixelSize: Theme.small }
+                    Label { text: Ferrix.about(command.modelData); color: Theme.muted; Layout.fillWidth: true; horizontalAlignment: Text.AlignRight; rightPadding: 8; font.pixelSize: Theme.small; elide: Text.ElideRight; wrapMode: Text.NoWrap }
                 }
                 onClicked: {
                     composer.suggestion = index;
@@ -130,6 +144,22 @@ ColumnLayout {
                     input.forceActiveFocus();
                 }
             }
+        }
+    }
+
+    // --- what the command of a bot needs ---
+    Label {
+        visible: !!composer.calling
+        Layout.fillWidth: true
+        Layout.leftMargin: 20
+        Layout.rightMargin: 20
+        color: Theme.muted
+        font.pixelSize: Theme.small
+        text: {
+            if (!composer.calling)
+                return "";
+            const options = composer.calling.options.map(o => o.name + (o.required ? "*" : "") + (o.description ? " – " + o.description : "") + (o.choices.length ? " (" + o.choices.join(", ") + ")" : ""));
+            return [qsTr("To the bot %1").arg(composer.calling.bot) + (composer.calling.private ? ", " + qsTr("only for you") : ""), ...options].join("\n");
         }
     }
 
@@ -198,6 +228,8 @@ ColumnLayout {
                     if (!activeFocus)
                         return;
                     draftTimer.restart();
+                    if (text === "/")
+                        Ferrix.ask("want-commands", {});
                     // Commands are nobody else's business.
                     if (text && !text.startsWith("/")) {
                         Ferrix.ask("typing", { active: true });
@@ -224,6 +256,10 @@ ColumnLayout {
                         event.accepted = true;
                     } else if (list && (event.key === Qt.Key_Down || event.key === Qt.Key_Up) && !event.modifiers) {
                         composer.suggestion = (composer.suggestion + (event.key === Qt.Key_Down ? 1 : list - 1)) % list;
+                        event.accepted = true;
+                    } else if (event.key === Qt.Key_Up && !event.modifiers && input.text === "" && composer.last) {
+                        input.text = composer.last;
+                        input.cursorPosition = input.length;
                         event.accepted = true;
                     } else if (event.key === Qt.Key_Escape && composer.answers) {
                         composer.answers = null;

@@ -28,6 +28,9 @@ pub struct Member {
     pub prefixes: String,
     pub account: Option<String>,
     pub away: bool,
+    pub bot: bool,
+    /// Tells one person from the next one with the same nickname.
+    pub id: i64,
 }
 
 /// A conversation.
@@ -54,6 +57,13 @@ pub struct Buffer {
     pub complete: bool,
     /// Whether the database has nothing older than the window.
     pub(crate) store_exhausted: bool,
+    /// What lets one into the channel.
+    pub channel_key: Option<String>,
+    /// The modes that are set, by letter, or by name if they have none.
+    pub(crate) modes: BTreeMap<String, String>,
+    /// Whether the other person is there, if the server says so.
+    pub online: Option<bool>,
+    pub away: bool,
     pub(crate) names: Option<Vec<Member>>,
 }
 
@@ -73,6 +83,10 @@ impl Buffer {
             mentions: 0,
             complete: false,
             store_exhausted: false,
+            channel_key: None,
+            modes: BTreeMap::new(),
+            online: None,
+            away: false,
             names: None,
         }
     }
@@ -123,13 +137,17 @@ impl Buffer {
     }
 
     /// Counts what is unread. `is_mention` decides what calls for attention.
-    pub(crate) fn recount(&mut self, is_mention: impl Fn(&ChatMessage) -> bool) {
+    pub(crate) fn recount(
+        &mut self,
+        counts: impl Fn(&ChatMessage) -> bool,
+        is_mention: impl Fn(&ChatMessage) -> bool,
+    ) {
         let unread = self
             .messages
             .iter()
             .rev()
             .take_while(|m| m.time > self.read)
-            .filter(|m| !m.own && !matches!(m.kind, MessageKind::Event(_)));
+            .filter(|m| !m.own && !matches!(m.kind, MessageKind::Event(_)) && counts(m));
         (self.unread, self.mentions) =
             unread.fold((0, 0), |(all, mentions), m| (all + 1, mentions + usize::from(is_mention(m))));
     }

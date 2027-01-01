@@ -11,7 +11,7 @@ Item {
     required property int index
     readonly property var message: JSON.parse(json)
     readonly property bool event: message.kind === "event"
-    readonly property bool speaks: message.kind === "text" || message.kind === "notice"
+    readonly property bool speaks: message.kind === "text" || message.kind === "notice" || message.kind === "call"
     readonly property bool newDay: !message.previous || new Date(message.previous).toDateString() !== new Date(message.time).toDateString()
     readonly property bool starts: message.starts || newDay
     readonly property bool failed: message.state === "failed" || message.state === "unknown"
@@ -22,14 +22,18 @@ Item {
 
     readonly property int gutter: Theme.modern ? 62 : Theme.classic ? 12 : 64
 
+    /// What the person is called here.
+    readonly property string name: message.profile && message.profile["display-name"] || message.nick
+
     signal replyRequested
+    signal editRequested
     signal redactRequested
     signal jumpRequested(int id)
 
     width: ListView.view ? ListView.view.width : 0
     height: column.height
     Accessible.role: Accessible.ListItem
-    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(message.nick).arg(Ferrix.time(message.time)).arg(message.text)
+    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(row.name).arg(Ferrix.time(message.time)).arg(message.text)
 
     function eventText(message) {
         const nick = message.nick;
@@ -43,6 +47,8 @@ Item {
         case "topic": return text ? qsTr("%1 changed the topic to: %2").arg(nick).arg(text) : qsTr("%1 removed the topic").arg(nick);
         case "mode": return qsTr("%1 changed the modes: %2").arg(nick).arg(text);
         case "rename": return qsTr("%1 renamed the channel to %2").arg(nick).arg(text);
+        case "invite": return qsTr("%1 invited %2").arg(nick).arg(text);
+        case "wallops": return qsTr("%1 to everybody: %2").arg(nick).arg(text);
         default: return text;
         }
     }
@@ -101,8 +107,11 @@ Item {
                 x: 14
                 y: 9
                 width: 36
-                name: row.message.nick
+                name: row.name
                 colorIndex: row.message.color
+                accent: row.message.profile && row.message.profile.color || ""
+                TapHandler { onTapped: Ferrix.personWanted(row.message.nick, Ferrix.memberOf(row.message.nick)) }
+                HoverHandler { cursorShape: Qt.PointingHandCursor }
             }
             Text {
                 visible: !Theme.classic && (Theme.modern ? ((!row.starts || !row.speaks) && hover.hovered) || row.event : true)
@@ -152,9 +161,25 @@ Item {
                     visible: !Theme.classic && row.starts && row.speaks
                     spacing: 8
                     Label {
-                        text: row.message.nick
+                        text: row.name
                         color: Theme.nameColor(row.message.color)
                         font.weight: Font.Bold
+                        TapHandler { onTapped: Ferrix.personWanted(row.message.nick, Ferrix.memberOf(row.message.nick)) }
+                        HoverHandler { id: nameHover; cursorShape: Qt.PointingHandCursor }
+                        font.underline: nameHover.hovered
+                    }
+                    Label {
+                        // Anybody can choose any display name.
+                        visible: row.name !== row.message.nick
+                        text: row.message.nick
+                        color: Theme.muted
+                        font.pixelSize: Theme.small
+                    }
+                    Label {
+                        visible: row.message.aside
+                        text: qsTr("only for you")
+                        color: Theme.warning
+                        font.pixelSize: Theme.small
                     }
                     Label {
                         visible: row.message.bot || row.message.kind === "notice"
@@ -176,6 +201,7 @@ Item {
                 // --- the text ---
                 TextEdit {
                     id: body
+                    visible: row.message.event !== "work"
                     Layout.fillWidth: true
                     readOnly: true
                     selectByMouse: true
@@ -199,7 +225,7 @@ Item {
                     selectedTextColor: Theme.background
                     // The HTML comes from Ferrix: everything from outside in
                     // it is escaped, and only http(s) addresses are links.
-                    text: "<style>a { color: " + Theme.secondary + "; }</style>" + row.prefix() + (row.event && row.message.event !== "info" ? row.escaped(row.eventText(row.message)) : row.message.html)
+                    text: "<style>a { color: " + Theme.secondary + "; }</style>" + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.message.html)
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     HoverHandler {
                         enabled: body.hoveredLink !== ""
@@ -230,7 +256,7 @@ Item {
                         font.pixelSize: Theme.small
                     }
                     Repeater {
-                        model: row.failed ? [{ name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Discard"), ask: "discard" }] : []
+                        model: row.failed ? [{ name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }] : []
                         AbstractButton {
                             id: choice
                             required property var modelData
@@ -243,9 +269,15 @@ Item {
                                 font.weight: Font.DemiBold
                                 font.underline: choice.hovered || choice.visualFocus
                             }
-                            onClicked: Ferrix.ask(modelData.ask, { message: row.message.id })
+                            onClicked: modelData.ask === "edit" ? row.editRequested() : Ferrix.ask(modelData.ask, { message: row.message.id })
                         }
                     }
+                }
+
+                // --- what a bot does because of it ---
+                Repeater {
+                    model: row.message.work
+                    WorkView { Layout.fillWidth: true }
                 }
 
                 // --- reactions ---
@@ -353,18 +385,14 @@ Item {
 
     TextEdit { id: clipboard; visible: false; textFormat: TextEdit.PlainText }
 
-    function escaped(text) {
-        return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
-    }
-
     /// What stands before the text in the same line.
     function prefix() {
-        const nick = "<font color=\"" + Theme.nameColor(message.color) + "\">" + escaped(message.nick) + "</font>";
+        const nick = "<font color=\"" + Theme.nameColor(message.color) + "\">" + Ferrix.escaped(name) + "</font>";
         if (Theme.classic) {
             const time = "<font color=\"" + Theme.muted + "\">[" + Ferrix.time(message.time) + "]</font> ";
             if (event)
                 return time + "— ";
-            return time + (message.kind === "action" ? "* " + nick + " " : message.kind === "notice" ? "-" + nick + "- " : "&lt;" + nick + "&gt; ");
+            return time + (message.kind === "action" || message.kind === "call" ? "* " + nick + " " : message.kind === "notice" ? "-" + nick + "- " : "&lt;" + nick + "&gt; ");
         }
         return message.kind === "action" ? "<i>* " + nick + "</i> " : "";
     }

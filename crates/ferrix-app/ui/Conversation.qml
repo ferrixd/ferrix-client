@@ -18,6 +18,7 @@ Rectangle {
     signal sideRequested(string side)
     signal certificateRequested
     signal editRequested
+    signal channelRequested
 
     color: Theme.surface
 
@@ -102,7 +103,11 @@ Rectangle {
                 Layout.bottomMargin: 6
                 Label {
                     Layout.fillWidth: true
-                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.name
+                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.profile && conversation.current.profile["display-name"] ? conversation.current.profile["display-name"] + " (" + conversation.current.name + ")" : conversation.current.name
+                    TapHandler {
+                        enabled: conversation.current.kind === "direct"
+                        onTapped: Ferrix.personWanted(conversation.current.name, null)
+                    }
                     font.pixelSize: Theme.large
                     font.weight: Font.Bold
                     elide: Text.ElideRight
@@ -112,7 +117,7 @@ Rectangle {
                 Text {
                     visible: text !== ""
                     Layout.fillWidth: true
-                    text: conversation.current.topic
+                    text: conversation.current.kind === "direct" && conversation.current.profile && conversation.current.profile.status ? Ferrix.escaped(conversation.current.profile.status) : conversation.current.topic
                     textFormat: Text.StyledText
                     linkColor: Theme.secondary
                     color: Theme.muted
@@ -127,6 +132,13 @@ Rectangle {
                 text: qsTr("Search (Ctrl+F)")
                 checked: conversation.side === "search"
                 onClicked: conversation.sideRequested("search")
+            }
+            IconButton {
+                visible: conversation.current.kind === "channel"
+                enabled: conversation.current.canWrite === true
+                symbol: "gear"
+                text: qsTr("Channel settings")
+                onClicked: conversation.channelRequested()
             }
             IconButton {
                 visible: conversation.current.kind === "channel"
@@ -206,6 +218,14 @@ Rectangle {
                     composer.input.forceActiveFocus();
                 }
                 onRedactRequested: redact.ask(message)
+                onEditRequested: {
+                    // What is already in the field is not lost.
+                    const before = composer.input.text.trim();
+                    composer.input.text = before ? before + "\n" + message.source : message.source;
+                    composer.input.cursorPosition = composer.input.length;
+                    composer.input.forceActiveFocus();
+                    Ferrix.ask("discard", { message: message.id });
+                }
                 onJumpRequested: id => conversation.jump(id)
             }
 

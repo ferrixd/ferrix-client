@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 aws-lc-rs.workspace = true
+base64.workspace = true
 ferrix-auth.workspace = true
 ferrix-irc.workspace = true
 ferrix-network.workspace = true
@@ -20,6 +21,7 @@ ferrix-settings.workspace = true
 ferrix-storage.workspace = true
 keyring.workspace = true
 serde.workspace = true
+serde_json.workspace = true
 thiserror.workspace = true
 tokio.workspace = true
 tracing.workspace = true

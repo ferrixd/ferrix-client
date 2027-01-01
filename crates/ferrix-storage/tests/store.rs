@@ -1,6 +1,6 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use ferrix_storage::{ChatMessage, Key, Query, StorageError, Store};
+use ferrix_storage::{ChatMessage, Ignored, Key, Query, StorageError, Store};
 use zeroize::Zeroizing;
 
 fn message(id: i64, time: i64, text: &str) -> ChatMessage {
@@ -153,4 +153,29 @@ fn sts_ends() {
     store.set_sts("IRC.example", 6697, 100).unwrap();
     assert_eq!(store.sts("irc.EXAMPLE", 99).unwrap(), Some(6697));
     assert_eq!(store.sts("irc.example", 100).unwrap(), None);
+}
+
+#[test]
+fn a_database_of_version_1_is_brought_up_to_date() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("db");
+    let key = Key::Raw(Zeroizing::new([7; 32]));
+    let mut store = Store::open(&path, &key).unwrap();
+    let network = store.add_network(&"x", "").unwrap();
+    store.save_buffer(network, "#a", "#a").unwrap();
+    drop(store);
+    // Back to what version 1 had.
+    let db = rusqlite::Connection::open(&path).unwrap();
+    db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
+    db.execute_batch(
+        "ALTER TABLE buffers DROP COLUMN channel_key; ALTER TABLE messages DROP COLUMN voice; DROP TABLE ignored; PRAGMA user_version = 1;",
+    )
+    .unwrap();
+    drop(db);
+    store = Store::open(&path, &key).unwrap();
+    store.set_channel_key(network, "#a", Some("k")).unwrap();
+    assert_eq!(store.buffers(network).unwrap()[0].1.channel_key.as_deref(), Some("k"));
+    let people = vec![Ignored { nick: "eve".into(), account: Some("eve".into()) }];
+    store.set_ignored(network, &people).unwrap();
+    assert_eq!(store.ignored(network).unwrap(), people);
 }

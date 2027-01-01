@@ -1,6 +1,6 @@
 //! What the interface asks for, as JSON.
 
-use ferrix_core::{BufferId, NetworkConfig};
+use ferrix_core::{Act, BufferId, Enroll, NetworkConfig, Question};
 use ferrix_settings::Settings;
 use serde::{Deserialize, Deserializer, de::Error as _};
 
@@ -109,6 +109,29 @@ pub(crate) enum Request {
     Search {
         text: String,
     },
+    /// Something in a channel.
+    Channel {
+        id: Id,
+        act: Act,
+    },
+    Ask {
+        network: i64,
+        question: Question,
+    },
+    /// The person starts to type a command.
+    WantCommands,
+    /// Says to a bot what to do with its work.
+    TellBot {
+        workflow: u64,
+        action: String,
+        step: Option<String>,
+        text: Option<String>,
+    },
+    /// Makes an account, or a new password.
+    Enroll {
+        config: NetworkConfig,
+        step: Enroll,
+    },
     Settings {
         settings: Box<Settings>,
     },
@@ -124,6 +147,18 @@ mod tests {
         let Request::Open { id: Id(id) } = request else { panic!("{request:?}") };
         assert_eq!((id.network, id.key.as_str()), (3, "#a/b"));
         assert!(serde_json::from_str::<Request>(r#"{"do":"open","id":"x"}"#).is_err());
+    }
+
+    #[test]
+    fn reads_what_the_core_understands() {
+        for json in [
+            r##"{"do":"channel","id":"1/#a","act":{"act":"ban","who":"x","minutes":60,"kick":true}}"##,
+            r##"{"do":"channel","id":"1/#a","act":{"act":"change","modes":[{"mode":"k","on":true,"value":"x"}]}}"##,
+            r#"{"do":"ask","network":1,"question":{"ask":"change-password","old":"a","new":"b"}}"#,
+            r#"{"do":"enroll","config":{"host":"h"},"step":{"step":"forgot","account":"a"}}"#,
+        ] {
+            serde_json::from_str::<Request>(json).unwrap();
+        }
     }
 
     #[test]

@@ -57,8 +57,25 @@ name = "Notifications of the system"
 state = "planned"
 
 [[feature]]
-name = "Profiles, contacts, settings of channels, moderation"
-state = "planned"
+name = "Profiles, who is online, ignoring people"
+state = "interoperable"
+
+[[feature]]
+name = "Settings of channels, bans, moderation, the list of channels"
+state = "interoperable"
+
+[[feature]]
+name = "Making an account, its password, e-mail address and devices"
+state = "interoperable"
+note = "Codes that come by mail are implemented, but not tested with a server."
+
+[[feature]]
+name = "Search on the server"
+state = "interoperable"
+
+[[feature]]
+name = "Commands of bots, and what bots do step by step"
+state = "interoperable"
 
 [[feature]]
 name = "Files and media"

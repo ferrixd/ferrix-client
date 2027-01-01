@@ -5,7 +5,7 @@
 mod model;
 mod search;
 
-pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Reaction};
+pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction};
 pub use search::{Hit, Query};
 
 use std::path::Path;
@@ -47,6 +47,16 @@ pub struct SavedBuffer {
     /// Time of the newest message that was read.
     pub read: i64,
     pub draft: String,
+    /// What lets one into the channel.
+    pub channel_key: Option<String>,
+}
+
+/// Somebody the person does not want to hear from.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
+pub struct Ignored {
+    pub nick: String,
+    /// Known when they were logged in: then a new nickname does not help them.
+    pub account: Option<String>,
 }
 
 const SCHEMA: &str = "
@@ -109,6 +119,18 @@ END;
 PRAGMA user_version = 1;
 ";
 
+/// What each version adds to the one before, from version 2 on.
+const CHANGES: &[&str] = &["
+ALTER TABLE buffers ADD COLUMN channel_key TEXT;
+ALTER TABLE messages ADD COLUMN voice TEXT;
+CREATE TABLE ignored (
+    network INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    nick TEXT NOT NULL,
+    account TEXT,
+    PRIMARY KEY (network, nick)
+) WITHOUT ROWID;
+"];
+
 /// The database.
 #[derive(Debug)]
 pub struct Store {
@@ -150,15 +172,20 @@ impl Store {
             "PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;
              PRAGMA secure_delete = ON; PRAGMA temp_store = MEMORY;",
         )?;
-        match version {
-            0 => {
-                let tx = db.transaction()?;
-                tx.execute_batch(SCHEMA)?;
-                tx.commit()?;
-            }
-            1 => {}
-            _ => return Err(StorageError::TooNew),
+        let done = usize::try_from(version).map_err(|_| StorageError::TooNew)?;
+        let latest = CHANGES.len() + 1;
+        if done > latest {
+            return Err(StorageError::TooNew);
         }
+        let tx = db.transaction()?;
+        if done == 0 {
+            tx.execute_batch(SCHEMA)?;
+        }
+        for change in &CHANGES[done.saturating_sub(1)..] {
+            tx.execute_batch(change)?;
+        }
+        tx.pragma_update(None, "user_version", i64::try_from(latest).unwrap_or(i64::MAX))?;
+        tx.commit()?;
         Ok(Self { db })
     }
 
@@ -219,10 +246,16 @@ impl Store {
 
     /// The conversations of a network, with their keys.
     pub fn buffers(&self, network: i64) -> Result<Vec<(String, SavedBuffer)>> {
-        let mut statement =
-            self.db.prepare("SELECT key, name, read, draft FROM buffers WHERE network = ?1 ORDER BY key")?;
+        let mut statement = self.db.prepare(
+            "SELECT key, name, read, draft, channel_key FROM buffers WHERE network = ?1 ORDER BY key",
+        )?;
         let rows = statement.query_map([network], |row| {
-            let buffer = SavedBuffer { name: row.get(1)?, read: row.get(2)?, draft: row.get(3)? };
+            let buffer = SavedBuffer {
+                name: row.get(1)?,
+                read: row.get(2)?,
+                draft: row.get(3)?,
+                channel_key: row.get(4)?,
+            };
             Ok((row.get(0)?, buffer))
         })?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -262,7 +295,7 @@ impl Store {
                 )?;
             }
             tx.execute(
-                "INSERT INTO buffers SELECT network, ?3, ?4, read, draft FROM buffers
+                "INSERT INTO buffers SELECT network, ?3, ?4, read, draft, channel_key FROM buffers
                  WHERE network = ?1 AND key = ?2
                  ON CONFLICT DO UPDATE SET read = max(read, excluded.read)",
                 params![network, from, to, name],
@@ -292,6 +325,40 @@ impl Store {
             "UPDATE buffers SET draft = ?3 WHERE network = ?1 AND key = ?2",
             params![network, key, text],
         )?;
+        Ok(())
+    }
+
+    /// Remembers what lets one into a channel, or that nothing is needed.
+    pub fn set_channel_key(&self, network: i64, key: &str, channel_key: Option<&str>) -> Result<()> {
+        self.db.execute(
+            "UPDATE buffers SET channel_key = ?3 WHERE network = ?1 AND key = ?2",
+            params![network, key, channel_key],
+        )?;
+        Ok(())
+    }
+
+    // --- people ---
+
+    /// Who is ignored.
+    pub fn ignored(&self, network: i64) -> Result<Vec<Ignored>> {
+        let mut statement =
+            self.db.prepare("SELECT nick, account FROM ignored WHERE network = ?1 ORDER BY nick")?;
+        let rows =
+            statement.query_map([network], |row| Ok(Ignored { nick: row.get(0)?, account: row.get(1)? }))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
+    }
+
+    /// Replaces the list of those who are ignored.
+    pub fn set_ignored(&mut self, network: i64, people: &[Ignored]) -> Result<()> {
+        let tx = self.db.transaction()?;
+        tx.execute("DELETE FROM ignored WHERE network = ?1", [network])?;
+        for person in people {
+            tx.execute(
+                "INSERT OR REPLACE INTO ignored (network, nick, account) VALUES (?1, ?2, ?3)",
+                params![network, person.nick, person.account],
+            )?;
+        }
+        tx.commit()?;
         Ok(())
     }
 
@@ -380,6 +447,14 @@ impl Store {
     }
 
     /// Deletes messages older than a time and returns how many.
+    /// The id of a saved message.
+    pub fn id_of(&self, network: i64, buffer: &str, msgid: &str) -> Result<Option<i64>> {
+        let mut statement = self
+            .db
+            .prepare_cached("SELECT id FROM messages WHERE network = ?1 AND buffer = ?2 AND msgid = ?3")?;
+        Ok(statement.query_row((network, buffer, msgid), |row| row.get(0)).optional()?)
+    }
+
     pub fn prune(&self, before: i64) -> Result<usize> {
         Ok(self.db.execute("DELETE FROM messages WHERE time < ?1", [before])?)
     }
@@ -418,8 +493,8 @@ fn save(tx: &Transaction<'_>, network: i64, buffer: &str, message: &ChatMessage)
     let plain = ferrix_irc::format::to_plain(&message.text);
     tx.prepare_cached(
         "INSERT OR IGNORE INTO messages
-         (id, network, buffer, msgid, time, nick, account, kind, own, bot, text, plain, reply_to)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13)",
+         (id, network, buffer, msgid, time, nick, account, kind, own, bot, text, plain, reply_to, voice)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
     )?
     .execute(params![
         message.id,
@@ -435,6 +510,7 @@ fn save(tx: &Transaction<'_>, network: i64, buffer: &str, message: &ChatMessage)
         message.text,
         (plain != message.text).then_some(plain),
         message.reply_to,
+        message.voice,
     ])?;
     if let Some(msgid) = &message.msgid {
         for reaction in &message.reactions {

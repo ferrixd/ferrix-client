@@ -65,6 +65,8 @@ fn view(key: &str, unread: usize) -> BufferView {
         joined: true,
         unread,
         mentions: 0,
+        online: None,
+        away: false,
     }
 }
 
@@ -93,6 +95,8 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         tls: None,
         problem: None,
         caps: vec!["message-tags".into()],
+        away: None,
+        commands: Vec::new(),
     }]));
     presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));
     presenter.update(Update::Opened { buffer: id("#a"), draft: "half a".into() });

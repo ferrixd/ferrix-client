@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use ferrix_auth::Secret;
 use ferrix_core::{
-    BufferId, BufferKind, BufferView, ChatMessage, Command, Delivery, Engine, EventKind, MessageKind,
+    Answer, BufferId, BufferKind, BufferView, ChatMessage, Command, Delivery, Engine, EventKind, MessageKind,
     NetworkView, Notice, Phase, Problem, Update, input,
 };
 use ferrix_irc::{format, time};
@@ -172,12 +172,15 @@ impl Terminal {
                     self.message(&buffer, &message);
                 }
             }
-            Update::Notice { notice, .. } => match notice {
-                Notice::Refused(text) => eprintln!("! {}", format::to_plain(&text)),
-                Notice::Invited { by, channel } => eprintln!("* {by} invites you to {channel}"),
-            },
+            Update::Notice { notice, .. } => notice_line(&notice),
+            Update::Answer { answer, .. } => answer_lines(&answer),
             Update::StorageFailed(error) => return Err(error),
-            Update::Members { .. } | Update::Typing { .. } | Update::Found { .. } => {}
+            Update::Members { .. }
+            | Update::Typing { .. }
+            | Update::Found { .. }
+            | Update::Profiles { .. }
+            | Update::Bots { .. }
+            | Update::Enrolled { .. } => {}
         }
         Ok(())
     }
@@ -291,6 +294,7 @@ impl Terminal {
         let line = match message.kind {
             MessageKind::Text => format!("<{nick}> {text}"),
             MessageKind::Notice => format!("-{nick}- {text}"),
+            MessageKind::Call => format!("* {nick} {text}"),
             MessageKind::Action => format!("* {nick} {text}"),
             MessageKind::Event(kind) => match kind {
                 EventKind::Join => format!("* {nick} joined"),
@@ -301,10 +305,71 @@ impl Terminal {
                 EventKind::Topic => format!("* {nick} changed the topic to {text}"),
                 EventKind::Mode => format!("* {nick} set {text}"),
                 EventKind::Rename => format!("* {nick} renamed the channel to {text}"),
-                EventKind::Info => text,
+                EventKind::Info | EventKind::Work => text,
+                EventKind::Invite => format!("* {nick} invited {text}"),
+                EventKind::Wallops => format!("! {nick}: {text}"),
             },
         };
         print(&format!("{time} {name} {line}\n"));
+    }
+}
+
+fn notice_line(notice: &Notice) {
+    let clean = format::clean;
+    match notice {
+        Notice::Refused(text) => eprintln!("! {}", format::to_plain(text)),
+        Notice::Invited { by, channel } => eprintln!("* {} invites you to {}", clean(by), clean(channel)),
+        Notice::Wallops { by, text } => eprintln!("! {by} to everybody: {text}"),
+        Notice::KeyWanted { channel } => {
+            eprintln!("! {0} needs a key: /join {0} <key>", clean(channel));
+        }
+        Notice::NotBanned { who, channel, mute } => {
+            eprintln!("! {who} is not {} in {}", if *mute { "muted" } else { "banned" }, clean(channel));
+        }
+        Notice::BanCannotEnd => {
+            eprintln!("! Nothing was done: bans cannot end by themselves on this server.");
+        }
+        Notice::SomebodyElse { nick } => eprintln!("! Somebody else is called {} now.", clean(nick)),
+        Notice::Ignored { nick, on: true } => eprintln!("* {} is ignored now", clean(nick)),
+        Notice::Ignored { nick, on: false } => eprintln!("* {} is not ignored any more", clean(nick)),
+        Notice::Bot { code, channel, nick, text, .. } => {
+            eprintln!("* Bot {nick} in {channel}: {code} {text}")
+        }
+        Notice::Show { what: "help", .. } => {
+            for (name, usage) in input::COMMANDS {
+                eprintln!("  /{name} {usage}");
+            }
+        }
+        Notice::Show { what: "channels", .. } => eprintln!("! Use /raw LIST here."),
+        Notice::Show { .. } => eprintln!("! This is only possible in the app."),
+    }
+}
+
+fn answer_lines(answer: &Answer) {
+    match answer {
+        Answer::Person(person) if !person.found => eprintln!("* {} is not there", person.nick),
+        Answer::Person(person) => {
+            eprintln!("* {} is {}@{} ({})", person.nick, person.user, person.host, person.realname);
+            if let Some(account) = &person.account {
+                eprintln!("  account {account}");
+            }
+            if let Some(reason) = &person.away {
+                eprintln!("  away: {reason}");
+            }
+            if !person.channels.is_empty() {
+                eprintln!("  in {}", person.channels.join(" "));
+            }
+            for (key, value) in &person.profile {
+                eprintln!("  {key}: {value}");
+            }
+        }
+        Answer::Bans { channel, bans } if !bans.is_empty() => {
+            eprintln!("* Bans in {channel}:");
+            for ban in bans {
+                eprintln!("  {}{}", ban.who, if ban.mute { " (muted)" } else { "" });
+            }
+        }
+        _ => {}
     }
 }
 

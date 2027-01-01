@@ -3,7 +3,10 @@
 //! Everything happens in one task, so that there are no locks. Only reading
 //! from and writing to the connections is done by others.
 
+mod enroll;
 mod io;
+
+pub use enroll::{Enroll, Enrolled, Terms};
 
 use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
@@ -19,9 +22,12 @@ use ferrix_storage::{ChatMessage, Hit, Query, StorageError, Store};
 use tokio::sync::mpsc;
 use tokio::time::{Instant, sleep_until};
 
+use crate::answer::{Act, Answer, Question};
+use crate::bots::{Call, Offer, Workflow};
 use crate::buffer::{BufferKind, IDLE_WINDOW, Member};
 use crate::config::{NetworkConfig, Problem};
 use crate::input::Input;
+use crate::people::Profile;
 use crate::session::{Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
 
 /// Changes are collected for this long, so that a burst of messages is drawn
@@ -105,6 +111,34 @@ pub enum Command {
         text: String,
     },
     Search(String),
+    /// Does something in a channel.
+    Channel {
+        buffer: BufferId,
+        act: Act,
+    },
+    Ask {
+        network: i64,
+        question: Question,
+    },
+    /// The person starts to type a command: bots are asked for theirs.
+    WantCommands(BufferId),
+    CallBot {
+        buffer: BufferId,
+        call: Call,
+    },
+    /// Says to a bot what to do with its work.
+    TellBot {
+        network: i64,
+        workflow: u64,
+        action: String,
+        step: Option<String>,
+        text: Option<String>,
+    },
+    /// Makes an account, or a new password, on the server in `config`.
+    Enroll {
+        config: NetworkConfig,
+        step: Enroll,
+    },
     Settings(Box<Settings>),
 }
 
@@ -122,6 +156,10 @@ pub struct NetworkView {
     pub problem: Option<Problem>,
     /// The capabilities in use.
     pub caps: Vec<String>,
+    /// Why the person is away, if they are.
+    pub away: Option<String>,
+    /// The commands this person may use, if the server tells.
+    pub commands: Vec<String>,
 }
 
 /// A conversation to show in a list.
@@ -134,6 +172,9 @@ pub struct BufferView {
     pub joined: bool,
     pub unread: usize,
     pub mentions: usize,
+    /// Whether the other person is there, if that is known.
+    pub online: Option<bool>,
+    pub away: bool,
 }
 
 /// What has changed.
@@ -169,6 +210,27 @@ pub enum Update {
     Notice {
         network: i64,
         notice: Notice,
+    },
+    Answer {
+        network: i64,
+        answer: Answer,
+    },
+    /// The profiles in the network of the open conversation, by nickname as
+    /// `mapping` folds it.
+    Profiles {
+        network: i64,
+        mapping: ferrix_irc::CaseMapping,
+        profiles: BTreeMap<String, Arc<Profile>>,
+    },
+    /// What the bots in the open conversation can do, and what they are at.
+    Bots {
+        buffer: BufferId,
+        offers: Vec<Offer>,
+        workflows: Vec<Workflow>,
+    },
+    Enrolled {
+        host: String,
+        result: Enrolled,
     },
     /// The database does not work; new messages may not be saved.
     StorageFailed(String),
@@ -258,6 +320,8 @@ struct State {
     updates: mpsc::UnboundedSender<Update>,
     events: mpsc::Sender<io::Event>,
     from_io: Option<mpsc::Receiver<io::Event>>,
+    /// The last search, and what was found for it so far.
+    search: (String, Vec<Hit>),
     generation: u64,
     // What to tell the interface with the next flush.
     dirty: HashSet<Dirty>,
@@ -271,6 +335,8 @@ enum Dirty {
     Messages,
     Members,
     Typing,
+    Profiles,
+    Bots,
 }
 
 const fn options(settings: &Settings) -> Options {
@@ -308,6 +374,7 @@ impl State {
             updates,
             events,
             from_io: Some(from_io),
+            search: Default::default(),
             generation: 0,
             dirty: HashSet::from([Dirty::Networks, Dirty::Buffers]),
             flush_at: Some(Instant::now()),
@@ -329,6 +396,7 @@ impl State {
             let messages = self.store.messages(id, &key, None, IDLE_WINDOW)?;
             session.restore(&key, saved, messages);
         }
+        session.restore_ignored(self.store.ignored(id)?);
         let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
         let network = Network {
             config,
@@ -455,12 +523,19 @@ impl State {
                 let Some(session) = self.session(&id) else { return Ok(()) };
                 let Some(draft) = session.buffer(&id.key).map(|b| b.draft.clone()) else { return Ok(()) };
                 session.open(Some(&id.key));
+                let network = id.network;
                 let _ = self.updates.send(Update::Opened { buffer: id.clone(), draft });
                 self.open = Some(id);
                 // Switching should not wait for anything.
-                self.dirty.extend([Dirty::Messages, Dirty::Members, Dirty::Typing]);
+                self.dirty.extend([
+                    Dirty::Messages,
+                    Dirty::Members,
+                    Dirty::Typing,
+                    Dirty::Profiles,
+                    Dirty::Bots,
+                ]);
                 self.flush();
-                return Ok(());
+                network
             }
             Command::LoadOlder(id) => {
                 let Some(before) = self.session(&id).map(|s| s.oldest(&id.key)) else { return Ok(()) };
@@ -526,8 +601,64 @@ impl State {
                 return Ok(());
             }
             Command::Search(query) => {
-                let hits = self.store.search(&Query::parse(&query), MAX_HITS)?;
+                let parsed = Query::parse(&query);
+                let hits = self.store.search(&parsed, MAX_HITS)?;
+                let ids: Vec<i64> = self.networks.keys().copied().collect();
+                for network in self.networks.values_mut() {
+                    network.session.search(&query, &parsed);
+                }
+                self.search = (query.clone(), hits.clone());
                 let _ = self.updates.send(Update::Found { query, hits });
+                for id in ids {
+                    self.collect(id);
+                }
+                return Ok(());
+            }
+            Command::Channel { buffer, act } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.act(&buffer.key, act);
+                }
+                buffer.network
+            }
+            Command::Ask { network: id, question } => {
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.question(question);
+                }
+                id
+            }
+            Command::WantCommands(id) => {
+                if let Some(session) = self.session(&id) {
+                    session.want_commands(&id.key, time::now());
+                }
+                id.network
+            }
+            Command::CallBot { buffer, call } => {
+                if let Some(session) = self.session(&buffer) {
+                    session.call_bot(&buffer.key, call);
+                }
+                buffer.network
+            }
+            Command::TellBot { network: id, workflow, action, step, text } => {
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.tell_bot(workflow, &action, step.as_deref(), text.as_deref());
+                }
+                id
+            }
+            Command::Enroll { config, step } => {
+                let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
+                let updates = self.updates.clone();
+                let host = config.host.clone();
+                match self.endpoint(&config, None) {
+                    Ok(endpoint) => {
+                        tokio::spawn(async move {
+                            let result = enroll::run(endpoint, limit, step).await;
+                            let _ = updates.send(Update::Enrolled { host, result });
+                        });
+                    }
+                    Err(problem) => {
+                        let _ = updates.send(Update::Enrolled { host, result: Enrolled::Failed(problem) });
+                    }
+                }
                 return Ok(());
             }
             Command::Settings(settings) => {
@@ -548,15 +679,14 @@ impl State {
 
     /// Where to connect to. A host that promised TLS is never contacted
     /// without it.
-    fn endpoint(&self, network: &Network) -> Result<Endpoint, Problem> {
-        let config = &network.config;
+    fn endpoint(&self, config: &NetworkConfig, upgrade: Option<u16>) -> Result<Endpoint, Problem> {
         let (mut tls, mut port) = (config.tls, config.port);
         if !tls {
             let promised = self.store.sts(&config.host, time::now()).unwrap_or_else(|error| {
                 self.storage_failed(&error);
                 None
             });
-            if let Some(secure) = promised.or(network.upgrade) {
+            if let Some(secure) = promised.or(upgrade) {
                 (tls, port) = (true, secure);
             } else if !self.settings.security.allow_plaintext {
                 return Err(Problem::PlaintextForbidden);
@@ -575,7 +705,7 @@ impl State {
     fn connect(&mut self, id: i64) {
         self.touch(Dirty::Networks);
         let Some(network) = self.networks.get(&id) else { return };
-        let endpoint = self.endpoint(network);
+        let endpoint = self.endpoint(&network.config, network.upgrade);
         self.generation += 1;
         let Some(network) = self.networks.get_mut(&id) else { return };
         network.generation = self.generation;
@@ -711,12 +841,25 @@ impl State {
             (is_open(&changes.messages), Dirty::Messages),
             (is_open(&changes.members), Dirty::Members),
             (is_open(&changes.typing), Dirty::Typing),
+            (self.is_shown(id) && changes.profiles, Dirty::Profiles),
+            (self.is_shown(id) && (changes.bots || is_open(&changes.members)), Dirty::Bots),
         ];
         for (_, what) in dirty.into_iter().filter(|(on, _)| *on) {
             self.touch(what);
         }
         for notice in changes.notices {
             let _ = self.updates.send(Update::Notice { network: id, notice });
+        }
+        for answer in changes.answers {
+            let _ = self.updates.send(Update::Answer { network: id, answer });
+        }
+        if let Some((query, hits)) = changes.found
+            && let Err(error) = self.found(id, &query, hits)
+        {
+            self.storage_failed(&error);
+        }
+        if changes.password.is_some() || changes.account_deleted {
+            self.account_changed(id, changes.password);
         }
         if let Some(key) = changes.show {
             self.show(BufferId { network: id, key });
@@ -731,6 +874,57 @@ impl State {
         } else if let Some(problem) = changes.fatal {
             self.down(id, problem);
         }
+    }
+
+    fn is_shown(&self, network: i64) -> bool {
+        self.open.as_ref().is_some_and(|open| open.network == network)
+    }
+
+    /// Adds what a server found to what was found here.
+    fn found(
+        &mut self,
+        network: i64,
+        query: &str,
+        hits: Vec<(String, ChatMessage)>,
+    ) -> Result<(), StorageError> {
+        if self.search.0 != query || hits.is_empty() {
+            return Ok(());
+        }
+        for (buffer, mut message) in hits {
+            let known = self.search.1.iter().any(|hit| {
+                hit.network == network && hit.buffer == buffer && hit.message.msgid == message.msgid
+            });
+            if known || message.msgid.is_none() {
+                continue;
+            }
+            if let Some(msgid) = &message.msgid
+                && let Some(id) = self.store.id_of(network, &buffer, msgid)?
+            {
+                message.id = id;
+            }
+            self.search.1.push(Hit { network, buffer, message });
+        }
+        self.search.1.sort_by_key(|hit| std::cmp::Reverse((hit.message.time, hit.message.id)));
+        self.search.1.truncate(MAX_HITS);
+        let _ = self.updates.send(Update::Found { query: query.to_owned(), hits: self.search.1.clone() });
+        Ok(())
+    }
+
+    /// The account has a new password, or is gone.
+    fn account_changed(&mut self, id: i64, password: Option<Secret>) {
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        if let Some(password) = password {
+            network.password = password;
+        } else {
+            network.config.account.clear();
+            network.password = Secret::default();
+        }
+        network.session.set_identity(identity(&network.config, &network.password));
+        let saved = self.store.update_network(id, &network.config, network.password.expose());
+        if let Err(error) = saved {
+            self.storage_failed(&error);
+        }
+        self.touch(Dirty::Networks);
     }
 
     /// Opens a conversation that the person asked for. A channel exists only
@@ -775,6 +969,10 @@ impl State {
                 StoreOp::React { key, msgid, emoji, nick, on } => {
                     self.store.react(id, &key, &msgid, &emoji, &nick, on)?;
                 }
+                StoreOp::ChannelKey { key, channel_key } => {
+                    self.store.set_channel_key(id, &key, channel_key.as_deref())?;
+                }
+                StoreOp::Ignored { people } => self.store.set_ignored(id, &people)?,
                 StoreOp::Read { key, time } => self.store.set_read(id, &key, time)?,
             }
         }
@@ -812,7 +1010,7 @@ impl State {
         if dirty.contains(&Dirty::Messages) {
             send(Update::Messages {
                 buffer: open.clone(),
-                messages: buffer.messages.clone(),
+                messages: session.visible(&open.key),
                 complete: buffer.complete,
             });
         }
@@ -821,6 +1019,20 @@ impl State {
         }
         if dirty.contains(&Dirty::Typing) {
             send(Update::Typing { buffer: open.clone(), nicks: session.typing(&open.key) });
+        }
+        if dirty.contains(&Dirty::Profiles) {
+            send(Update::Profiles {
+                network: open.network,
+                mapping: session.casemapping(),
+                profiles: session.profiles().clone(),
+            });
+        }
+        if dirty.contains(&Dirty::Bots) {
+            send(Update::Bots {
+                buffer: open.clone(),
+                offers: session.offers(&open.key),
+                workflows: session.workflows(&open.key),
+            });
         }
     }
 
@@ -836,6 +1048,8 @@ impl State {
                 joined: buffer.joined,
                 unread: buffer.unread,
                 mentions: buffer.mentions,
+                online: buffer.online,
+                away: buffer.away,
             }));
             views[from..].sort_by_key(|view: &BufferView| view.kind);
         }
@@ -858,6 +1072,8 @@ impl Network {
             account: self.session.account.clone(),
             tls: self.tls.clone(),
             problem: self.problem.clone(),
+            away: self.session.away.clone(),
+            commands: self.session.server_commands().map(str::to_owned).collect(),
             caps: self.session.caps().enabled().map(str::to_owned).collect(),
         }
     }

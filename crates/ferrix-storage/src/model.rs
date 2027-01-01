@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use rusqlite::Row;
 
 /// What a line in a conversation is.
@@ -8,6 +10,8 @@ pub enum MessageKind {
     Notice,
     /// `/me`.
     Action,
+    /// Somebody called a command of a bot; the text is what they typed.
+    Call,
     /// Something that happened. Never saved.
     Event(EventKind),
 }
@@ -33,6 +37,12 @@ pub enum EventKind {
     Rename,
     /// A text of the server.
     Info,
+    /// Somebody invited somebody else.
+    Invite,
+    /// A message of the operators to everybody.
+    Wallops,
+    /// Stands for the work of a bot that nobody seems to have asked for.
+    Work,
 }
 
 impl MessageKind {
@@ -42,6 +52,7 @@ impl MessageKind {
             Self::Notice => 1,
             Self::Action => 2,
             Self::Event(_) => 3,
+            Self::Call => 4,
         }
     }
 
@@ -49,6 +60,7 @@ impl MessageKind {
         match number {
             1 => Self::Notice,
             2 => Self::Action,
+            4 => Self::Call,
             _ => Self::Text,
         }
     }
@@ -78,6 +90,15 @@ pub struct Reaction {
     pub nicks: Vec<String>,
 }
 
+/// What the server found out about a link in a message.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Preview {
+    pub title: String,
+    pub snippet: String,
+    /// The address of a picture, or empty.
+    pub image: String,
+}
+
 /// A line in a conversation.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct ChatMessage {
@@ -96,6 +117,11 @@ pub struct ChatMessage {
     pub reply_to: Option<String>,
     pub own: bool,
     pub bot: bool,
+    /// A voice message: its length and waveform as the sender wrote them.
+    pub voice: Option<String>,
+    /// Only this person sees it. Not saved.
+    pub aside: bool,
+    pub preview: Option<Arc<Preview>>,
     pub delivery: Delivery,
     pub reactions: Vec<Reaction>,
 }
@@ -131,7 +157,7 @@ impl ChatMessage {
 }
 
 pub(crate) const COLUMNS: &str =
-    "m.id, m.msgid, m.time, m.nick, m.account, m.kind, m.text, m.reply_to, m.own, m.bot";
+    "m.id, m.msgid, m.time, m.nick, m.account, m.kind, m.text, m.reply_to, m.own, m.bot, m.voice";
 
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<ChatMessage> {
     Ok(ChatMessage {
@@ -145,7 +171,7 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<ChatMessage> {
         reply_to: row.get(7)?,
         own: row.get(8)?,
         bot: row.get(9)?,
-        delivery: Delivery::Confirmed,
-        reactions: Vec::new(),
+        voice: row.get(10)?,
+        ..ChatMessage::default()
     })
 }
