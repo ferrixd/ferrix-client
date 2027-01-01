@@ -1,8 +1,12 @@
 use ferrix_auth::{Method, Secret};
 
+use ferrix_e2ee::{Content, MESSAGE_TAG, Opened, Place, Trust};
+use ferrix_storage::Seal;
+
 use super::*;
 use crate::answer::{Act, ModeChange, Outcome, Question};
 use crate::input::{self, Input};
+use crate::secrets::{KeyStatus, Reply, Request, Secrecy, Standing, Unsealed};
 
 const LS: &str = ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256 message-tags server-time echo-message batch \
     labeled-response draft/chathistory draft/multiline=max-bytes=4096,max-lines=100 draft/read-marker \
@@ -10,7 +14,7 @@ const LS: &str = ":s CAP * LS :sasl=PLAIN,SCRAM-SHA-256 message-tags server-time
 
 fn session(credentials: Option<Credentials>) -> Session {
     let identity = Identity { nick: "me".into(), realname: String::new(), credentials };
-    Session::new(identity, Options { typing: true, sync_read: true }, Arc::new(AtomicI64::new(1)))
+    Session::new(identity, Options { typing: true, sync_read: true, keys: true }, Arc::new(AtomicI64::new(1)))
 }
 
 fn login(method: Method) -> Option<Credentials> {
@@ -736,4 +740,150 @@ fn events_in_the_history_are_shown_once() {
         ],
     );
     assert_eq!(session.buffer("#c").unwrap().messages.len(), before + 1);
+}
+
+/// Logged in, on a server with encrypted messages and with keys that are
+/// ready. `#c` has the members me and anna.
+fn with_keys() -> Session {
+    let mut session = session(None);
+    session.connected(true);
+    receive(&mut session, &[&format!("{LS} ferrix.chat/e2ee account-tag")]);
+    acknowledge(&mut session);
+    receive(
+        &mut session,
+        &[
+            ":s 900 me me!u@h me :You are logged in",
+            ":s 001 me :Welcome",
+            ":s 005 me CHANTYPES=# PREFIX=(ov)@+ CHANMODES=beI,k,l,Eimnst CASEMAPPING=ascii ferrix.chat/E2EE=optional :are supported",
+            ":s 422 me :no MOTD",
+            ":me!u@h JOIN #c me :me",
+            ":anna!a@h JOIN #c anna :Anna",
+            ":s 353 me = #c :@me!u@h anna!a@h",
+            ":s 366 me #c :End",
+        ],
+    );
+    let started = session.take_changes().secrets;
+    assert!(
+        started.iter().any(|r| matches!(r, Request::Start { account } if account == "me")),
+        "{started:?}"
+    );
+    session.on_reply(Reply::Standing(Standing { status: KeyStatus::Ready, ..Standing::default() }));
+    sent(&mut session);
+    session
+}
+
+fn sealed_line(msgid: &str, value: &str) -> String {
+    format!("@{MESSAGE_TAG}={value};msgid={msgid};account=anna :anna!a@h PRIVMSG #c :[encrypted]")
+}
+
+/// The request to decrypt, with its number.
+fn to_open(changes: &Changes) -> i64 {
+    let found = changes.secrets.iter().find_map(|r| match r {
+        Request::Open { id, .. } => Some(*id),
+        _ => None,
+    });
+    found.expect("something to decrypt")
+}
+
+#[test]
+fn encrypted_messages_wait_until_they_can_be_read() {
+    let mut session = with_keys();
+    receive(&mut session, &[&sealed_line("s1", "abc")]);
+    let changes = session.take_changes();
+    let id = to_open(&changes);
+    assert!(changes.notices.is_empty() && !changes.store.iter().any(|op| matches!(op, StoreOp::Save { .. })));
+    let message =
+        Arc::clone(&session.buffer("#c").unwrap().messages[session.buffer("#c").unwrap().messages.len() - 1]);
+    assert_eq!((message.text.as_str(), message.sealed.as_ref().unwrap().seal), ("", Seal::Waiting));
+
+    let content = Content { text: Some("hi me".into()), ..Content::new(Place::Channel("#c".into())) };
+    let opened = Opened::Content { content, trust: Trust::Known };
+    session.on_reply(Reply::Opened { id, opened });
+    let changes = session.take_changes();
+    assert_eq!(texts(&session, "#c"), ["hi me"]);
+    assert!(changes.store.iter().any(|op| matches!(op, StoreOp::Save { .. })));
+    assert!(matches!(&changes.notices[..], [Notice::Mentioned { message, .. }] if message.text == "hi me"));
+    // Somebody writes encrypted: so does this client from now on.
+    assert!(session.secrecy("#c").on);
+}
+
+#[test]
+fn nothing_is_sent_readable_where_messages_are_encrypted() {
+    let mut session = with_keys();
+    session.question(Question::Encrypt { conversation: "#c".into(), on: true });
+    say(&mut session, "secret");
+    let lines = sent(&mut session);
+    assert!(!lines.iter().any(|l| l.contains("secret")), "{lines:?}");
+    let seal = |changes: Changes| {
+        let mut all = changes.secrets.into_iter();
+        all.find_map(|r| match r {
+            Request::Seal { id, accounts, content, .. } => Some((id, accounts, content)),
+            _ => None,
+        })
+    };
+    // The server says whether the channel wants it, if it has not yet.
+    receive(&mut session, &["@label=q1 :s 324 me #c +nt", "@label=q2 :s 324 me #c +nt"]);
+    let (id, accounts, content) = seal(session.take_changes()).expect("something to encrypt");
+    assert_eq!((accounts, content.text.as_deref()), (vec!["anna".to_owned()], Some("secret")));
+    session.on_reply(Reply::Sealed { id, value: Ok("XYZ".into()) });
+    let lines = sent(&mut session);
+    assert!(
+        lines.iter().any(|l| l.contains(&format!("{MESSAGE_TAG}=XYZ")) && !l.contains("secret")),
+        "{lines:?}"
+    );
+
+    assert!(!session.input("#c", input::parse("/raw PRIVMSG #c :secret").unwrap(), None));
+    assert!(sent(&mut session).is_empty());
+
+    // Without keys the text stays here.
+    say(&mut session, "again");
+    let (id, ..) = seal(session.take_changes()).expect("something to encrypt");
+    session.on_reply(Reply::Sealed { id, value: Err(Unsealed { code: "changed", who: "anna".into() }) });
+    assert!(sent(&mut session).is_empty());
+    let last = session.buffer("#c").unwrap().messages.last().cloned().unwrap();
+    assert_eq!(last.delivery, Delivery::Unsealed { code: "changed", who: "anna".into() });
+}
+
+#[test]
+fn what_is_written_right_after_turning_it_on_waits() {
+    for account in [Some("dora"), None] {
+        let mut session = with_keys();
+        receive(&mut session, &[":dora!d@h PRIVMSG me :hi"]);
+        sent(&mut session);
+        session.question(Question::Encrypt { conversation: "dora".into(), on: true });
+        assert!(session.input("dora", input::parse("secret").unwrap(), None));
+        let asked = sent(&mut session);
+        assert!(!asked.iter().any(|l| l.contains("secret")), "{asked:?}");
+        let label = asked.iter().find(|l| l.contains("WHOIS")).unwrap().split(' ').next().unwrap();
+        let batch = [
+            Some(format!("{label} :s BATCH +w labeled-response")),
+            Some("@batch=w :s 311 me dora d h * :Dora".to_owned()),
+            account.map(|a| format!("@batch=w :s 330 me dora {a} :is logged in as")),
+            Some("@batch=w :s 318 me dora :End".to_owned()),
+            Some(":s BATCH -w".to_owned()),
+        ];
+        for line in batch.into_iter().flatten() {
+            receive(&mut session, &[&line]);
+        }
+        let lines = sent(&mut session);
+        assert!(!lines.iter().any(|l| l.contains("secret")), "{lines:?}");
+        let changes = session.take_changes();
+        let seals = changes.secrets.iter().any(|r| matches!(r, Request::Seal { .. }));
+        let refused = changes.notices.iter().any(|n| matches!(n, Notice::NoAccount { .. }));
+        assert_eq!((seals, refused), (account.is_some(), account.is_none()));
+        if account.is_none() {
+            let last = session.buffer("dora").unwrap().messages.last().cloned().unwrap();
+            assert!(matches!(last.delivery, Delivery::Unsealed { code: "no-account", .. }));
+        }
+    }
+}
+
+#[test]
+fn a_server_without_encryption_changes_nothing() {
+    let mut session = online();
+    receive(&mut session, &[":anna!a@h PRIVMSG #c :hello"]);
+    say(&mut session, "open");
+    assert!(sent(&mut session).iter().any(|l| l.ends_with("PRIVMSG #c open")));
+    assert!(session.take_changes().secrets.is_empty());
+    assert_eq!(session.secrecy("#c"), Secrecy::default());
 }

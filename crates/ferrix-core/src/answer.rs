@@ -3,10 +3,12 @@
 //! An interface sends these as JSON, so that it has to know only one form.
 
 use ferrix_auth::Secret;
+use ferrix_e2ee::{OwnDevice, Reader, Safety};
 use ferrix_storage::Ignored;
 use serde::{Deserialize, Serialize};
 
 use crate::people::Profile;
+use crate::secrets::KeyQuestion;
 
 /// Something to do in a channel.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -123,6 +125,17 @@ pub enum Question {
     DeleteAccount {
         password: Secret,
     },
+    /// About the keys of encrypted messages.
+    Keys(KeyQuestion),
+    /// Write encrypted in a conversation from now on, or not any more.
+    Encrypt {
+        conversation: String,
+        on: bool,
+    },
+    /// Go on with the account that has the nickname now.
+    AcceptStranger {
+        conversation: String,
+    },
 }
 
 /// What was asked for.
@@ -158,6 +171,29 @@ pub enum Answer {
     Email {
         address: Option<String>,
     },
+    /// Who can read a conversation, and the members who cannot, because they
+    /// have no account.
+    Readers {
+        conversation: String,
+        readers: Vec<Reader>,
+        without: Vec<String>,
+        /// Whether the server said.
+        complete: bool,
+    },
+    /// The number to compare. There is none for somebody without a key, or
+    /// with several.
+    Safety {
+        account: String,
+        safety: Option<Safety>,
+        /// Whether the server said.
+        known: bool,
+    },
+    /// The devices of the account that have keys.
+    KeyDevices {
+        devices: Vec<OwnDevice>,
+    },
+    /// What was said about keys may be out of date.
+    KeysChanged,
     /// How a change of the account or the profile ended.
     Done {
         what: &'static str,

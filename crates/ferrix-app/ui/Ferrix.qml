@@ -312,6 +312,38 @@ Item {
         }
     }
 
+    /// Why something was not sent encrypted, in words.
+    function unsealed(code, who) {
+        switch (code) {
+        case "off": return qsTr("This server does not carry encrypted messages at the moment. Nothing is sent without encryption here.");
+        case "guest": return qsTr("Encrypted messages need an account.");
+        case "starting": return qsTr("The encryption is starting…");
+        case "failed": return qsTr("This device cannot encrypt messages.");
+        case "pending": return qsTr("This device cannot read encrypted messages yet: another device of yours has to approve it.");
+        case "removed": return qsTr("This device was removed from the encrypted messages of your account.");
+        case "stranger": return qsTr("%1 is now another account than before: %2. Nothing is sent until you accept that.").arg(current.name).arg(who);
+        case "no-account": return qsTr("Encryption needs an account at the other end, and %1 has none that is known.").arg(who || current.name);
+        case "changed": return qsTr("The key of %1 has changed: a new start on their side, or somebody who wants to read along. Compare it before you go on.").arg(who);
+        case "nobody": return qsTr("%1 has no device that can read encrypted messages.").arg(who);
+        case "too-many": return qsTr("There are too many devices here for encrypted messages.");
+        case "raw": return qsTr("The messages there are encrypted; this one would not be.");
+        case "undecided": return qsTr("The server did not say whether this conversation is encrypted. Try again.");
+        case "offline": return qsTr("There is no connection to the server now.");
+        default: return qsTr("The message could not be encrypted, so it was not sent.");
+        }
+    }
+    /// What stands in place of a message that cannot be read.
+    function sealedText(seal) {
+        switch (seal) {
+        case "waiting": return qsTr("Decrypting…");
+        case "unknown": return qsTr("Encrypted message this device has no key for");
+        case "foreign": return qsTr("Message that does not belong here: not shown");
+        case "replay": return qsTr("A copy of an earlier message: not shown");
+        case "broken": return qsTr("Encrypted message that cannot be read");
+        default: return "";
+        }
+    }
+
     function everywhere() {
         return core.everywhere ? JSON.parse(core.everywhere) : [];
     }
@@ -428,10 +460,10 @@ Item {
         switch (network ? network.security : "unknown") {
         case "hybrid":
             return { name: qsTr("Encrypted to the server, also against quantum computers"), short: qsTr("TLS + PQ"), color: Theme.ok, icon: "shield",
-                text: qsTr("Nobody on the way can read along, not even somebody who records everything today and has a quantum computer later. The operator of the server can read your messages: they are not end-to-end encrypted.") };
+                text: qsTr("Nobody on the way can read along, not even somebody who records everything today and has a quantum computer later. The operator of the server can read your messages, except in conversations with message encryption.") };
         case "tls":
             return { name: qsTr("Encrypted to the server"), short: qsTr("TLS"), color: Theme.ok, icon: "lock",
-                text: qsTr("Nobody on the way can read along. Somebody who records everything today could do so later with a quantum computer. The operator of the server can read your messages: they are not end-to-end encrypted.") };
+                text: qsTr("Nobody on the way can read along. Somebody who records everything today could do so later with a quantum computer. The operator of the server can read your messages, except in conversations with message encryption.") };
         case "none":
             return { name: qsTr("Not encrypted"), short: qsTr("Unprotected"), color: Theme.error, icon: "unlock",
                 text: qsTr("Everybody on the way can read and change everything.") };

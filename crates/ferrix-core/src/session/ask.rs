@@ -25,6 +25,12 @@ pub(super) enum Asked {
     UnbanFrom(super::channel::BanPlan, Vec<String>),
     /// Who of a channel is away.
     Presence(String),
+    /// Whether a channel takes nothing but encrypted messages.
+    Secrecy(String),
+    /// The account behind the nickname of a direct conversation.
+    Account(String),
+    /// The request with this number is from the worker for encryption.
+    Keys(u64),
     Person(String),
     Devices,
     Email,
@@ -42,7 +48,7 @@ pub(super) enum Asked {
         value: Option<String>,
     },
     /// Something to change in the account.
-    Account {
+    ChangeAccount {
         what: &'static str,
         command: &'static str,
         /// What the password is afterwards.
@@ -84,18 +90,24 @@ impl Session {
     /// Sends a request and remembers what its answer is for. Says whether it
     /// was sent.
     pub(super) fn ask(&mut self, asked: Asked, message: Message) -> bool {
+        let Some(message) = self.label(asked, message) else { return false };
+        self.send(&message);
+        true
+    }
+
+    /// The request with a label, if its answer can be told from others.
+    pub(super) fn label(&mut self, asked: Asked, message: Message) -> Option<Message> {
         if !self.can_ask() {
-            return false;
+            return None;
         }
         self.link.labels += 1;
         let label = format!("q{}", self.link.labels);
         let message = message.with_tag("label", label.clone());
         if message.to_line().is_err() {
-            return false;
+            return None;
         }
         self.link.asked.insert(label, asked);
-        self.send(&message);
-        true
+        Some(message)
     }
 
     pub(super) fn answer(&mut self, answer: Answer) {
@@ -121,6 +133,9 @@ impl Session {
             Asked::UnbanWhom(plan) => self.unban_known(plan, answer),
             Asked::UnbanFrom(plan, masks) => self.unban_listed(&plan, &masks, answer),
             Asked::Presence(key) => self.on_presence(&key, answer),
+            Asked::Secrecy(key) => self.on_secrecy(&key, answer),
+            Asked::Account(key) => self.on_account_of(&key, answer),
+            Asked::Keys(id) => self.on_keys_answer(id, answer),
             Asked::Person(nick) => self.on_person(&nick, answer),
             Asked::Devices => {
                 self.answer(Answer::Devices { devices: super::person::devices(answer, time::now()) })
@@ -140,7 +155,7 @@ impl Session {
             }
             Asked::Channels { text, large } => self.on_channels(text, large, answer),
             Asked::Profile { key, value } => self.on_profile_saved(&key, value.as_deref(), answer),
-            Asked::Account { what, command, password } => {
+            Asked::ChangeAccount { what, command, password } => {
                 let outcome = outcome(command, answer);
                 if let Outcome::Done { .. } = outcome {
                     match what {
@@ -158,7 +173,11 @@ impl Session {
     pub(super) fn forget_asked(&mut self) {
         for (_, asked) in std::mem::take(&mut self.link.asked) {
             let what = match asked {
-                Asked::Account { what, .. } => what,
+                Asked::ChangeAccount { what, .. } => what,
+                Asked::Keys(id) => {
+                    self.changes.keys.push((id, None));
+                    continue;
+                }
                 Asked::Profile { .. } => "profile",
                 _ => continue,
             };
@@ -178,7 +197,7 @@ impl Session {
         let command = if message.command == "VERIFY" { "VERIFY" } else { "ACCOUNT" };
         let code = if self.phase != Phase::Online {
             "NO_ANSWER"
-        } else if !self.ask(Asked::Account { what, command, password }, message) {
+        } else if !self.ask(Asked::ChangeAccount { what, command, password }, message) {
             // A password with a space cannot stand in the middle of a line.
             "UNSENDABLE"
         } else {

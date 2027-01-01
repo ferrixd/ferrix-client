@@ -67,10 +67,17 @@ Controls.Popup {
                 spacing: 14
             }
         }
-        RowLayout {
+        // In one line where it fits, otherwise in several.
+        Flow {
             id: footer
+            readonly property real wanted: {
+                const shown = Array.from(children).filter(child => child.visible);
+                return shown.reduce((sum, child) => sum + child.implicitWidth, Math.max(0, shown.length - 1) * spacing);
+            }
             visible: children.length > 0
             Layout.alignment: Qt.AlignRight
+            Layout.fillWidth: true
+            Layout.maximumWidth: Math.ceil(wanted)
             spacing: 8
         }
     }

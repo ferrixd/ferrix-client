@@ -34,6 +34,9 @@ impl Session {
             Question::Ignored => self.tell_ignored(),
             Question::Profile { fields } => self.save_profile(fields),
             Question::Away { reason } => self.set_away(reason.as_deref().unwrap_or("")),
+            Question::Keys(question) => self.key_question(question),
+            Question::Encrypt { conversation, on } => self.turn(&conversation, on),
+            Question::AcceptStranger { conversation } => self.accept_stranger(&conversation),
             Question::Devices => {
                 let nick = self.nick.clone();
                 if self.link.caps.has("obby.world/whois") {
@@ -201,6 +204,7 @@ impl Session {
     }
 
     pub(super) fn on_presence(&mut self, key: &str, answer: &[Message]) {
+        self.link.facts.accounts.insert(key.to_owned());
         for message in answer.iter().filter(|m| m.command == "354") {
             let (folded, flags) = (self.fold(message.param(3)), message.param(4));
             let account = Some(message.param(5)).filter(|a| !matches!(*a, "" | "0")).map(str::to_owned);
@@ -211,6 +215,7 @@ impl Session {
                 self.changes.members.insert(key.to_owned());
             }
         }
+        self.pump(key);
     }
 
     // --- one person ---

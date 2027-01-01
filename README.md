@@ -17,14 +17,18 @@ Ferrix talks only to the servers you enter.
 - Messages of one or several lines, replies, reactions, deleting, typing
   notices, and a reading position shared between devices
 - Loading what you missed, and older messages as you scroll
+- End-to-end encrypted messages, with keys to compare and devices to approve,
+  together with the web client of ferrixd
+- Files, pictures and voice messages, encrypted before the upload
+- Profiles, moderation, ignoring people, and the commands of bots
+- Notifications of the system
 - An encrypted database on the device, and search in it without a connection
 - Dark, light, black and high-contrast themes; a modern, a compact and a
   classic layout; narrow windows
 - German and English
 
-Not there yet: notifications of the system, profiles, moderation, files, calls,
-end-to-end encryption, and the mobile apps. [docs/compatibility](docs/compatibility)
-has the exact state of every feature, and says what is tested.
+Not there yet: calls, passkeys, and the mobile apps.
+[docs/compatibility](docs/compatibility) has the exact state of every feature, and says what is tested.
 
 | Platform | State |
 | -------- | ----- |

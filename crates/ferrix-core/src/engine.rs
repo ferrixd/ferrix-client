@@ -6,22 +6,23 @@
 mod enroll;
 mod files;
 mod io;
+mod secrets;
 
 pub use enroll::{Enroll, Enrolled, Terms};
 pub use files::{Fetched, FileProblem, Purpose, Source, UploadView, Want};
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::Arc;
 use std::sync::atomic::AtomicI64;
 use std::thread;
 use std::time::Duration;
 
 use ferrix_auth::{Credentials, Method, Secret};
-use ferrix_irc::{format, time};
+use ferrix_irc::{Message, format, time};
 use ferrix_network::{Backoff, Endpoint, Fingerprint, TlsInfo, TlsPolicy};
 use ferrix_settings::Settings;
 use ferrix_storage::{ChatMessage, Hit, Query, StorageError, Store};
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
 
 use crate::answer::{Act, Answer, Question};
@@ -30,6 +31,7 @@ use crate::buffer::{BufferKind, IDLE_WINDOW, Member};
 use crate::config::{NetworkConfig, Problem};
 use crate::input::Input;
 use crate::people::Profile;
+use crate::secrets::{Reply, Request, Secrecy, Standing};
 use crate::session::{Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
 
 /// Changes are collected for this long, so that a burst of messages is drawn
@@ -44,6 +46,9 @@ const STABLE: Duration = Duration::from_secs(60);
 
 /// How long the end of the program waits for the connections.
 const GOODBYE: Duration = Duration::from_secs(2);
+
+/// What is known about encrypted conversations, among the keys.
+const MEMORY: &str = "memory";
 
 const PAGE: usize = 100;
 const MAX_HITS: usize = 200;
@@ -177,6 +182,8 @@ pub struct NetworkView {
     pub commands: Vec<String>,
     /// Where files can be uploaded to.
     pub files: Option<String>,
+    /// How far the encryption of messages is.
+    pub keys: Standing,
 }
 
 /// A conversation to show in a list.
@@ -192,6 +199,7 @@ pub struct BufferView {
     /// Whether the other person is there, if that is known.
     pub online: Option<bool>,
     pub away: bool,
+    pub secrecy: Secrecy,
 }
 
 /// What has changed.
@@ -283,6 +291,27 @@ impl Engine {
         store: Store,
         settings: Settings,
     ) -> std::io::Result<(Self, mpsc::UnboundedReceiver<Update>)> {
+        Self::start_with(store, settings, true)
+    }
+
+    /// Like [`Engine::start`], for a store that does not last: takes no part
+    /// in encrypted messages, because every start would be another device.
+    ///
+    /// # Errors
+    ///
+    /// The system gives no thread.
+    pub fn start_without_keys(
+        store: Store,
+        settings: Settings,
+    ) -> std::io::Result<(Self, mpsc::UnboundedReceiver<Update>)> {
+        Self::start_with(store, settings, false)
+    }
+
+    fn start_with(
+        store: Store,
+        settings: Settings,
+        keys: bool,
+    ) -> std::io::Result<(Self, mpsc::UnboundedReceiver<Update>)> {
         let runtime = tokio::runtime::Builder::new_multi_thread()
             .worker_threads(2)
             .thread_name("ferrix-io")
@@ -292,7 +321,7 @@ impl Engine {
         let (to_ui, updates) = mpsc::unbounded_channel();
         let thread = thread::Builder::new().name("ferrix-engine".into()).spawn(move || {
             runtime.block_on(async move {
-                match State::new(store, settings, to_ui.clone()) {
+                match State::new(store, settings, keys, to_ui.clone()) {
                     Ok(state) => state.run(from_ui).await,
                     Err(error) => {
                         let _ = to_ui.send(Update::StorageFailed(error.to_string()));
@@ -336,6 +365,8 @@ struct Network {
     problem: Option<Problem>,
     /// The TLS port that the server named, until the policy is saved.
     upgrade: Option<u16>,
+    /// Encrypts for the account that is logged in.
+    worker: Option<secrets::Worker>,
     backoff: Backoff,
     since: Instant,
     retry_at: Option<Instant>,
@@ -355,6 +386,13 @@ struct State {
     generation: u64,
     files: files::Files,
     from_files: Option<mpsc::UnboundedReceiver<files::Event>>,
+    from_workers: Option<mpsc::UnboundedReceiver<secrets::Event>>,
+    workers: mpsc::UnboundedSender<secrets::Event>,
+    /// What workers asked the server.
+    questions: HashMap<u64, oneshot::Sender<Vec<Message>>>,
+    asked: u64,
+    /// Whether to take part in encrypted messages.
+    keys: bool,
     // What to tell the interface with the next flush.
     dirty: HashSet<Dirty>,
     flush_at: Option<Instant>,
@@ -372,8 +410,9 @@ enum Dirty {
     Uploads,
 }
 
-const fn options(settings: &Settings) -> Options {
-    Options { typing: settings.privacy.typing_indicators, sync_read: settings.privacy.sync_read_markers }
+const fn options(settings: &Settings, keys: bool) -> Options {
+    let privacy = &settings.privacy;
+    Options { typing: privacy.typing_indicators, sync_read: privacy.sync_read_markers, keys }
 }
 
 fn identity(config: &NetworkConfig, password: &Secret) -> Identity {
@@ -390,6 +429,7 @@ impl State {
     fn new(
         store: Store,
         settings: Settings,
+        keys: bool,
         updates: mpsc::UnboundedSender<Update>,
     ) -> Result<Self, StorageError> {
         let days = i64::from(settings.storage.history_retention_days);
@@ -399,6 +439,7 @@ impl State {
         let ids = Arc::new(AtomicI64::new(store.next_id()?));
         let (events, from_io) = mpsc::channel(64);
         let (files, from_files) = files::Files::new();
+        let (workers, from_workers) = mpsc::unbounded_channel();
         let mut state = Self {
             store,
             settings,
@@ -412,6 +453,11 @@ impl State {
             generation: 0,
             files,
             from_files: Some(from_files),
+            from_workers: Some(from_workers),
+            workers,
+            questions: HashMap::new(),
+            asked: 0,
+            keys,
             dirty: HashSet::from([Dirty::Networks, Dirty::Buffers]),
             flush_at: Some(Instant::now()),
         };
@@ -426,13 +472,19 @@ impl State {
     }
 
     fn load(&mut self, id: i64, config: NetworkConfig, password: Secret) -> Result<(), StorageError> {
-        let mut session =
-            Session::new(identity(&config, &password), options(&self.settings), Arc::clone(&self.ids));
+        let mut session = Session::new(
+            identity(&config, &password),
+            options(&self.settings, self.keys),
+            Arc::clone(&self.ids),
+        );
         for (key, saved) in self.store.buffers(id)? {
             let messages = self.store.messages(id, &key, None, IDLE_WINDOW)?;
             session.restore(&key, saved, messages);
         }
         session.restore_ignored(self.store.ignored(id)?);
+        for (account, memory) in self.store.key_of_all(id, MEMORY)? {
+            session.restore_memory(&account, &memory);
+        }
         let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
         let network = Network {
             config,
@@ -445,6 +497,7 @@ impl State {
             tls: None,
             problem: None,
             upgrade: None,
+            worker: None,
             backoff: Backoff::new(Duration::from_secs(2), max),
             since: Instant::now(),
             retry_at: None,
@@ -454,7 +507,9 @@ impl State {
     }
 
     async fn run(mut self, mut commands: mpsc::UnboundedReceiver<Command>) {
-        let (Some(mut from_io), Some(mut from_files)) = (self.from_io.take(), self.from_files.take()) else {
+        let (Some(mut from_io), Some(mut from_files), Some(mut from_workers)) =
+            (self.from_io.take(), self.from_files.take(), self.from_workers.take())
+        else {
             return;
         };
         let mut tick = tokio::time::interval(Duration::from_secs(1));
@@ -472,6 +527,7 @@ impl State {
                 },
                 Some(event) = from_io.recv() => self.event(event),
                 Some(event) = from_files.recv() => self.file_event(event),
+                Some(event) = from_workers.recv() => self.worker_event(event),
                 () = sleep_until(flush_at.unwrap_or_else(Instant::now)), if flush_at.is_some() => self.flush(),
                 _ = tick.tick() => self.tick(),
             }
@@ -530,6 +586,13 @@ impl State {
                 id
             }
             Command::RemoveNetwork(id) => {
+                // Its keys go with it: nobody should encrypt for it any more.
+                if let Some(network) = self.networks.get(&id)
+                    && let (Some(lines), Some(device)) = (&network.lines, network.session.key_device())
+                    && let Ok(line) = Message::new("KEYS", ["REMOVE", device]).to_line()
+                {
+                    let _ = lines.send(Outgoing { line, cost: 1.0, patient: false });
+                }
                 self.hang_up(id);
                 self.networks.remove(&id);
                 self.store.remove_network(id)?;
@@ -720,7 +783,7 @@ impl State {
                 self.settings = *settings;
                 let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
                 for network in self.networks.values_mut() {
-                    network.session.set_options(options(&self.settings));
+                    network.session.set_options(options(&self.settings, self.keys));
                     network.backoff = Backoff::new(Duration::from_secs(2), max);
                 }
                 return Ok(());
@@ -775,7 +838,7 @@ impl State {
                 return;
             }
         };
-        network.session.disconnected(Phase::Connecting);
+        network.drop_link(Phase::Connecting);
         network.endpoint = endpoint.tls.is_some().then(|| (endpoint.host.clone(), endpoint.port));
         let (lines, to_send) = mpsc::unbounded_channel();
         network.lines = Some(lines);
@@ -788,14 +851,14 @@ impl State {
     fn hang_up(&mut self, id: i64) {
         let Some(network) = self.networks.get_mut(&id) else { return };
         if let Some(lines) = network.lines.take() {
-            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), cost: 0.0 });
+            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), cost: 0.0, patient: false });
         }
         network.generation = 0;
         network.wanted = false;
         network.retry_at = None;
         network.problem = None;
         network.tls = None;
-        network.session.disconnected(Phase::Offline);
+        network.drop_link(Phase::Offline);
         self.collect(id);
     }
 
@@ -810,10 +873,10 @@ impl State {
         }
         if problem.is_permanent() {
             network.wanted = false;
-            network.session.disconnected(Phase::Offline);
+            network.drop_link(Phase::Offline);
         } else {
             network.retry_at = Some(Instant::now() + network.backoff.next_delay());
-            network.session.disconnected(Phase::Waiting);
+            network.drop_link(Phase::Waiting);
         }
         network.problem = Some(problem);
         self.collect(id);
@@ -887,6 +950,14 @@ impl State {
         if let Err(error) = self.save(id, changes.store) {
             self.storage_failed(&error);
         }
+        for (question, answer) in changes.keys {
+            if let (Some(reply), Some(answer)) = (self.questions.remove(&question), answer) {
+                let _ = reply.send(answer);
+            }
+        }
+        for request in changes.secrets {
+            self.encrypt(id, request);
+        }
         let is_open = |keys: &std::collections::BTreeSet<String>| {
             self.open.as_ref().is_some_and(|open| open.network == id && keys.contains(&open.key))
         };
@@ -929,6 +1000,48 @@ impl State {
         } else if let Some(problem) = changes.fatal {
             self.down(id, problem);
         }
+    }
+
+    /// Gives work to the worker of a network.
+    fn encrypt(&mut self, id: i64, request: Request) {
+        let Some(network) = self.networks.get_mut(&id) else { return };
+        if let Request::Start { account } = &request
+            && network.worker.as_ref().is_none_or(|worker| worker.account != *account)
+        {
+            self.asked += 1;
+            network.worker = Some(secrets::Worker::start(
+                (id, self.asked),
+                account.clone(),
+                network.session.casemapping(),
+                self.store.keys(id, account),
+                self.settings.storage.history_retention_days,
+                self.workers.clone(),
+            ));
+        }
+        if let Some(worker) = &network.worker {
+            worker.send(request);
+        } else if let Request::Open { id: message, .. } = request {
+            // Nobody is logged in: it stays closed.
+            let opened = ferrix_e2ee::Opened::Locked { why: ferrix_e2ee::Locked::Unknown, group: None };
+            network.session.on_reply(Reply::Opened { id: message, opened });
+            self.collect(id);
+        }
+    }
+
+    fn worker_event(&mut self, event: secrets::Event) {
+        let Some(network) = self.networks.get_mut(&event.network) else { return };
+        if network.worker.as_ref().is_none_or(|worker| worker.number != event.worker) {
+            return;
+        }
+        match event.what {
+            secrets::What::Reply(reply) => network.session.on_reply(reply),
+            secrets::What::Keys(lines, reply) => {
+                self.asked += 1;
+                self.questions.insert(self.asked, reply);
+                network.session.ask_keys(self.asked, lines);
+            }
+        }
+        self.collect(event.network);
     }
 
     fn is_shown(&self, network: i64) -> bool {
@@ -1027,6 +1140,10 @@ impl State {
                 StoreOp::ChannelKey { key, channel_key } => {
                     self.store.set_channel_key(id, &key, channel_key.as_deref())?;
                 }
+                StoreOp::Unseal { key, message } => self.store.unseal(id, &key, &message)?,
+                StoreOp::Memory { account, value } => {
+                    self.store.keys(id, &account).write([(MEMORY.to_owned(), Some(value))])?;
+                }
                 StoreOp::Ignored { people } => self.store.set_ignored(id, &people)?,
                 StoreOp::Read { key, time } => self.store.set_read(id, &key, time)?,
             }
@@ -1108,6 +1225,7 @@ impl State {
                 mentions: buffer.mentions,
                 online: buffer.online,
                 away: buffer.away,
+                secrecy: state.session.secrecy(key),
             }));
             views[from..].sort_by_key(|view: &BufferView| view.kind);
         }
@@ -1116,6 +1234,14 @@ impl State {
 }
 
 impl Network {
+    /// The connection is gone, or there is none yet.
+    fn drop_link(&mut self, phase: Phase) {
+        self.session.disconnected(phase);
+        if let Some(worker) = &self.worker {
+            worker.disconnected();
+        }
+    }
+
     fn view(&self, id: i64) -> NetworkView {
         let name = Some(self.config.name.clone())
             .filter(|name| !name.is_empty())
@@ -1133,6 +1259,7 @@ impl Network {
             away: self.session.away.clone(),
             commands: self.session.server_commands().map(str::to_owned).collect(),
             files: self.session.file_host().map(str::to_owned),
+            keys: self.session.standing().clone(),
             caps: self.session.caps().enabled().map(str::to_owned).collect(),
         }
     }

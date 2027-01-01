@@ -10,7 +10,7 @@ use std::time::Duration;
 use ferrix_auth::Secret;
 use ferrix_core::{
     Answer, BufferId, BufferKind, BufferView, ChatMessage, Command, Delivery, Engine, EventKind, MessageKind,
-    NetworkView, Notice, Phase, Problem, Update, input,
+    NetworkView, Notice, Phase, Problem, Seal, Update, input,
 };
 use ferrix_irc::{format, time};
 use ferrix_network::PostQuantum;
@@ -69,7 +69,7 @@ fn run(args: Args) -> Result<(), String> {
         settings.security.post_quantum = PostQuantum::Require;
     }
     let store = Store::in_memory().map_err(|e| e.to_string())?;
-    let (engine, updates) = Engine::start(store, settings).map_err(|e| e.to_string())?;
+    let (engine, updates) = Engine::start_without_keys(store, settings).map_err(|e| e.to_string())?;
     let first = channels.first().cloned();
     engine.send(Command::AddNetwork { config, password: Secret::new(password), channels });
 
@@ -284,14 +284,29 @@ impl Terminal {
                 }
                 return;
             }
+            Delivery::Unsealed { code, who } => {
+                if self.shown.insert(message.id) {
+                    eprintln!("! not sent, because it cannot be encrypted: {code} {who}");
+                    self.failed = true;
+                }
+                return;
+            }
             Delivery::Confirmed | Delivery::Sent => {}
+        }
+        let seal = message.sealed.as_ref().map(|sealed| sealed.seal);
+        if seal == Some(Seal::Waiting) {
+            return;
         }
         // At the terminal, the own line is already there.
         if !self.shown.insert(message.id) || (message.own && std::io::stdin().is_terminal()) {
             return;
         }
         let name = self.buffers.iter().find(|b| b.id == *buffer).map_or("", |b| b.name.as_str());
-        let text = format::to_plain(&message.text).replace('\n', "\n    ");
+        let text = match seal {
+            Some(seal) if !seal.is_open() => "(encrypted, and cannot be read here)".to_owned(),
+            _ => format::to_plain(&message.text),
+        };
+        let text = text.replace('\n', "\n    ");
         let nick = format::clean(&message.nick);
         let time = time::render(message.time);
         let line = match message.kind {
@@ -331,6 +346,11 @@ fn notice_line(notice: &Notice) {
         Notice::NotBanned { who, channel, mute } => {
             eprintln!("! {who} is not {} in {}", if *mute { "muted" } else { "banned" }, clean(channel));
         }
+        Notice::NotEncrypted { code, who } => {
+            eprintln!("! not sent, because it cannot be encrypted: {code} {}", clean(who));
+        }
+        Notice::NoAccount { nick } => eprintln!("! {} has no account to encrypt for.", clean(nick)),
+        Notice::DeviceWaits => eprintln!("* Another device of this account waits to be approved."),
         Notice::BanCannotEnd => {
             eprintln!("! Nothing was done: bans cannot end by themselves on this server.");
         }

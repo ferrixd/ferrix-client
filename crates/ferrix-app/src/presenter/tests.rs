@@ -1,4 +1,4 @@
-use ferrix_core::{BufferKind, Delivery, EventKind, Phase};
+use ferrix_core::{BufferKind, Delivery, EventKind, Phase, Seal};
 
 use super::*;
 use crate::rows::apply;
@@ -67,6 +67,7 @@ fn view(key: &str, unread: usize) -> BufferView {
         mentions: 0,
         online: None,
         away: false,
+        secrecy: ferrix_core::Secrecy::default(),
     }
 }
 
@@ -97,6 +98,7 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         caps: vec!["message-tags".into()],
         away: None,
         files: None,
+        keys: ferrix_core::Standing::default(),
         commands: Vec::new(),
     }]));
     presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));
@@ -152,6 +154,20 @@ fn the_first_unread_message_keeps_its_mark() {
     let marks: Vec<bool> =
         p.rows(List::Messages).iter().map(|row| row["firstUnread"].as_bool().unwrap()).collect();
     assert_eq!(marks, [false, true, false, false]);
+}
+
+#[test]
+fn what_is_encrypted_is_marked() {
+    let mut p = presenter(0);
+    let mut closed = text(1, "bob", "");
+    closed.sealed = Some(Arc::new(ferrix_core::Sealed { seal: Seal::Unknown, value: "x".into() }));
+    let mut unsent = text(2, "me", "secret");
+    unsent.delivery = Delivery::Unsealed { code: "changed", who: "bob".into() };
+    p.show_texts(&[closed, unsent, text(3, "bob", "open")]);
+    let rows = p.rows(List::Messages);
+    assert_eq!((&rows[0]["seal"], &rows[2]["seal"]), (&json!("unknown"), &Value::Null));
+    assert_eq!((&rows[1]["state"], &rows[1]["code"]), (&json!("unsealed"), &json!("changed")));
+    assert_eq!((&rows[1]["reason"], &rows[1]["source"]), (&json!("bob"), &json!("secret")));
 }
 
 #[test]

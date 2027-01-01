@@ -518,6 +518,10 @@
         <source>Record a voice message</source>
         <translation>Sprachnachricht aufnehmen</translation>
     </message>
+    <message>
+        <source>Message to %1 (encrypted)</source>
+        <translation>Nachricht an %1 (verschlüsselt)</translation>
+    </message>
 </context>
 <context>
     <name>Conversation</name>
@@ -601,12 +605,147 @@
         <source>Share in %1</source>
         <translation>In %1 teilen</translation>
     </message>
+    <message>
+        <source>Encrypted. Details</source>
+        <translation>Verschlüsselt. Details</translation>
+    </message>
+    <message>
+        <source>Not encrypted. Details</source>
+        <translation>Nicht verschlüsselt. Details</translation>
+    </message>
+    <message>
+        <source>Go on with %1</source>
+        <translation>Weiter mit %1</translation>
+    </message>
+    <message>
+        <source>Your devices…</source>
+        <translation>Deine Geräte …</translation>
+    </message>
 </context>
 <context>
     <name>Dialog</name>
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>EncryptionDialog</name>
+    <message>
+        <source>Is this really %1?</source>
+        <translation>Ist das wirklich %1?</translation>
+    </message>
+    <message>
+        <source>Message encryption</source>
+        <translation>Nachrichten-Verschlüsselung</translation>
+    </message>
+    <message>
+        <source>Compared by you</source>
+        <translation>Von dir verglichen</translation>
+    </message>
+    <message>
+        <source>Known key, not compared</source>
+        <translation>Bekannter Schlüssel, nicht verglichen</translation>
+    </message>
+    <message>
+        <source>Not written to yet</source>
+        <translation>Noch nicht angeschrieben</translation>
+    </message>
+    <message>
+        <source>The key has changed: cannot read until you accept it</source>
+        <translation>Der Schlüssel hat sich geändert: kann erst mitlesen, wenn du ihn annimmst</translation>
+    </message>
+    <message>
+        <source>Has no device for encrypted messages</source>
+        <translation>Hat kein Gerät für verschlüsselte Nachrichten</translation>
+    </message>
+    <message>
+        <source>Encrypt messages here</source>
+        <translation>Nachrichten hier verschlüsseln</translation>
+    </message>
+    <message>
+        <source>Messages here have to be encrypted: a channel operator or the server wants it so.</source>
+        <translation>Nachrichten müssen hier verschlüsselt sein: So will es ein Operator oder der Server.</translation>
+    </message>
+    <message>
+        <source>Only the devices of the people here can read encrypted messages; the server cannot. Whoever writes encrypted here turns it on for you, too.</source>
+        <translation>Verschlüsselte Nachrichten können nur die Geräte der Leute hier lesen, der Server nicht. Schreibt hier jemand verschlüsselt, ist es auch für dich an.</translation>
+    </message>
+    <message>
+        <source>Send messages to %1 without encryption from now on? The server can then read them.</source>
+        <translation>Nachrichten an %1 ab jetzt ohne Verschlüsselung senden? Der Server kann sie dann lesen.</translation>
+    </message>
+    <message>
+        <source>Turn off</source>
+        <translation>Ausschalten</translation>
+    </message>
+    <message>
+        <source>Your devices…</source>
+        <translation>Deine Geräte …</translation>
+    </message>
+    <message>
+        <source>Who can read</source>
+        <translation>Wer mitlesen kann</translation>
+    </message>
+    <message>
+        <source>Looking up keys…</source>
+        <translation>Schlüssel werden geholt …</translation>
+    </message>
+    <message>
+        <source>The server did not say everything. Try again later.</source>
+        <translation>Der Server hat nicht alles verraten. Versuche es später noch einmal.</translation>
+    </message>
+    <message>
+        <source>1 device</source>
+        <translation>1 Gerät</translation>
+    </message>
+    <message>
+        <source>%1 devices</source>
+        <translation>%1 Geräte</translation>
+    </message>
+    <message>
+        <source>Compare keys</source>
+        <translation>Schlüssel vergleichen</translation>
+    </message>
+    <message>
+        <source>Encryption needs an account at the other end, and %1 has none that is known.</source>
+        <translation>Verschlüsselung braucht ein Konto auf der anderen Seite, und von %1 ist keines bekannt.</translation>
+    </message>
+    <message>
+        <source>Nobody else is here.</source>
+        <translation>Sonst ist niemand hier.</translation>
+    </message>
+    <message>
+        <source>Cannot read (no account): %1</source>
+        <translation>Kann nicht mitlesen (kein Konto): %1</translation>
+    </message>
+    <message>
+        <source>%1 has no key, or its devices show different ones. Do not write to it until that is cleared up.</source>
+        <translation>%1 hat keinen Schlüssel, oder die Geräte zeigen verschiedene. Schreibe nicht dorthin, bis das geklärt ist.</translation>
+    </message>
+    <message>
+        <source>Compare this number with %1 in person or on a call. %1 sees the same number under the same menu. If it differs, somebody reads along.</source>
+        <translation>Vergleiche diese Nummer persönlich oder am Telefon mit %1. %1 sieht dieselbe Nummer im selben Menü. Ist sie anders, liest jemand mit.</translation>
+    </message>
+    <message>
+        <source>Safety number</source>
+        <translation>Sicherheitsnummer</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Forget the comparison</source>
+        <translation>Vergleich vergessen</translation>
+    </message>
+    <message>
+        <source>Accept without comparing</source>
+        <translation>Ohne Vergleich annehmen</translation>
+    </message>
+    <message>
+        <source>The numbers are the same</source>
+        <translation>Die Nummern sind gleich</translation>
     </message>
 </context>
 <context>
@@ -883,20 +1022,12 @@
         <translation>TLS + PQ</translation>
     </message>
     <message>
-        <source>Nobody on the way can read along, not even somebody who records everything today and has a quantum computer later. The operator of the server can read your messages: they are not end-to-end encrypted.</source>
-        <translation>Unterwegs kann niemand mitlesen, auch nicht jemand, der heute alles aufzeichnet und später einen Quantencomputer hat. Der Betreiber des Servers kann deine Nachrichten lesen: Sie sind nicht Ende-zu-Ende-verschlüsselt.</translation>
-    </message>
-    <message>
         <source>Encrypted to the server</source>
         <translation>Bis zum Server verschlüsselt</translation>
     </message>
     <message>
         <source>TLS</source>
         <translation>TLS</translation>
-    </message>
-    <message>
-        <source>Nobody on the way can read along. Somebody who records everything today could do so later with a quantum computer. The operator of the server can read your messages: they are not end-to-end encrypted.</source>
-        <translation>Unterwegs kann niemand mitlesen. Wer heute alles aufzeichnet, könnte es später mit einem Quantencomputer entschlüsseln. Der Betreiber des Servers kann deine Nachrichten lesen: Sie sind nicht Ende-zu-Ende-verschlüsselt.</translation>
     </message>
     <message>
         <source>Not encrypted</source>
@@ -1186,6 +1317,90 @@
         <source>The sound device does not work: %1</source>
         <translation>Das Audiogerät funktioniert nicht: %1</translation>
     </message>
+    <message>
+        <source>This server does not carry encrypted messages at the moment. Nothing is sent without encryption here.</source>
+        <translation>Dieser Server überträgt gerade keine verschlüsselten Nachrichten. Ohne Verschlüsselung wird hier nichts gesendet.</translation>
+    </message>
+    <message>
+        <source>Encrypted messages need an account.</source>
+        <translation>Verschlüsselte Nachrichten brauchen ein Konto.</translation>
+    </message>
+    <message>
+        <source>The encryption is starting…</source>
+        <translation>Die Verschlüsselung startet …</translation>
+    </message>
+    <message>
+        <source>This device cannot encrypt messages.</source>
+        <translation>Dieses Gerät kann keine Nachrichten verschlüsseln.</translation>
+    </message>
+    <message>
+        <source>This device cannot read encrypted messages yet: another device of yours has to approve it.</source>
+        <translation>Dieses Gerät kann verschlüsselte Nachrichten noch nicht lesen: Ein anderes deiner Geräte muss es freigeben.</translation>
+    </message>
+    <message>
+        <source>This device was removed from the encrypted messages of your account.</source>
+        <translation>Dieses Gerät wurde von den verschlüsselten Nachrichten deines Kontos entfernt.</translation>
+    </message>
+    <message>
+        <source>%1 is now another account than before: %2. Nothing is sent until you accept that.</source>
+        <translation>%1 ist jetzt ein anderes Konto als zuvor: %2. Bis du das annimmst, wird nichts gesendet.</translation>
+    </message>
+    <message>
+        <source>Encryption needs an account at the other end, and %1 has none that is known.</source>
+        <translation>Verschlüsselung braucht ein Konto auf der anderen Seite, und von %1 ist keines bekannt.</translation>
+    </message>
+    <message>
+        <source>The key of %1 has changed: a new start on their side, or somebody who wants to read along. Compare it before you go on.</source>
+        <translation>Der Schlüssel von %1 hat sich geändert: ein Neuanfang auf der anderen Seite oder jemand, der mitlesen will. Vergleiche ihn, bevor du weiterschreibst.</translation>
+    </message>
+    <message>
+        <source>%1 has no device that can read encrypted messages.</source>
+        <translation>%1 hat kein Gerät, das verschlüsselte Nachrichten lesen kann.</translation>
+    </message>
+    <message>
+        <source>There are too many devices here for encrypted messages.</source>
+        <translation>Hier sind zu viele Geräte für verschlüsselte Nachrichten.</translation>
+    </message>
+    <message>
+        <source>The messages there are encrypted; this one would not be.</source>
+        <translation>Die Nachrichten dort sind verschlüsselt; diese wäre es nicht.</translation>
+    </message>
+    <message>
+        <source>The server did not say whether this conversation is encrypted. Try again.</source>
+        <translation>Der Server hat nicht verraten, ob diese Unterhaltung verschlüsselt ist. Versuche es noch einmal.</translation>
+    </message>
+    <message>
+        <source>The message could not be encrypted, so it was not sent.</source>
+        <translation>Die Nachricht ließ sich nicht verschlüsseln und wurde deshalb nicht gesendet.</translation>
+    </message>
+    <message>
+        <source>Decrypting…</source>
+        <translation>Wird entschlüsselt …</translation>
+    </message>
+    <message>
+        <source>Encrypted message this device has no key for</source>
+        <translation>Verschlüsselte Nachricht, für die dieses Gerät keinen Schlüssel hat</translation>
+    </message>
+    <message>
+        <source>Message that does not belong here: not shown</source>
+        <translation>Nachricht, die nicht hierher gehört: nicht gezeigt</translation>
+    </message>
+    <message>
+        <source>A copy of an earlier message: not shown</source>
+        <translation>Kopie einer früheren Nachricht: nicht gezeigt</translation>
+    </message>
+    <message>
+        <source>Encrypted message that cannot be read</source>
+        <translation>Verschlüsselte Nachricht, die nicht lesbar ist</translation>
+    </message>
+    <message>
+        <source>Nobody on the way can read along, not even somebody who records everything today and has a quantum computer later. The operator of the server can read your messages, except in conversations with message encryption.</source>
+        <translation>Niemand unterwegs kann mitlesen, auch nicht, wer heute alles aufzeichnet und später einen Quantencomputer hat. Der Betreiber des Servers kann deine Nachrichten lesen, außer in Unterhaltungen mit Nachrichten-Verschlüsselung.</translation>
+    </message>
+    <message>
+        <source>Nobody on the way can read along. Somebody who records everything today could do so later with a quantum computer. The operator of the server can read your messages, except in conversations with message encryption.</source>
+        <translation>Niemand unterwegs kann mitlesen. Wer heute alles aufzeichnet, könnte es später mit einem Quantencomputer. Der Betreiber des Servers kann deine Nachrichten lesen, außer in Unterhaltungen mit Nachrichten-Verschlüsselung.</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -1387,6 +1602,101 @@
     </message>
 </context>
 <context>
+    <name>KeyDevices</name>
+    <message>
+        <source>That is not the code of this device.</source>
+        <translation>Das ist nicht der Code dieses Geräts.</translation>
+    </message>
+    <message>
+        <source>Sent: the device can read as soon as it has checked the code.</source>
+        <translation>Gesendet: Das Gerät kann mitlesen, sobald es den Code geprüft hat.</translation>
+    </message>
+    <message>
+        <source>Encrypted messages</source>
+        <translation>Verschlüsselte Nachrichten</translation>
+    </message>
+    <message>
+        <source>This device can read and write encrypted messages. New devices see no older ones.</source>
+        <translation>Dieses Gerät kann verschlüsselte Nachrichten lesen und schreiben. Neue Geräte sehen keine älteren.</translation>
+    </message>
+    <message>
+        <source>Code of this device</source>
+        <translation>Code dieses Geräts</translation>
+    </message>
+    <message>
+        <source>Open “Account and devices” on a device that can already read your messages and enter this code there. No such device left? Start over below.</source>
+        <translation>Öffne „Konto und Geräte“ auf einem Gerät, das deine Nachrichten schon lesen kann, und gib dort diesen Code ein. Kein solches Gerät mehr? Fang unten neu an.</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Another device of your account</source>
+        <translation>Ein anderes Gerät deines Kontos</translation>
+    </message>
+    <message>
+        <source>Can read your messages</source>
+        <translation>Kann deine Nachrichten lesen</translation>
+    </message>
+    <message>
+        <source>Waits for approval</source>
+        <translation>Wartet auf Freigabe</translation>
+    </message>
+    <message>
+        <source>Has another key: remove it if you do not know it</source>
+        <translation>Hat einen anderen Schlüssel: Entferne es, wenn du es nicht kennst</translation>
+    </message>
+    <message>
+        <source>Rename</source>
+        <translation>Umbenennen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Code the new device shows</source>
+        <translation>Code, den das neue Gerät zeigt</translation>
+    </message>
+    <message>
+        <source>Approve</source>
+        <translation>Freigeben</translation>
+    </message>
+    <message>
+        <source>Name of the device</source>
+        <translation>Name des Geräts</translation>
+    </message>
+    <message>
+        <source>Only your devices see it.</source>
+        <translation>Nur deine Geräte sehen ihn.</translation>
+    </message>
+    <message>
+        <source>It reads no new messages then. If it was stolen, start over instead: it knows your key.</source>
+        <translation>Es liest dann keine neuen Nachrichten mehr. Wurde es gestohlen, fang lieber neu an: Es kennt deinen Schlüssel.</translation>
+    </message>
+    <message>
+        <source>Set up again</source>
+        <translation>Neu einrichten</translation>
+    </message>
+    <message>
+        <source>Really start over</source>
+        <translation>Wirklich neu anfangen</translation>
+    </message>
+    <message>
+        <source>Start over with a new key</source>
+        <translation>Mit neuem Schlüssel neu anfangen</translation>
+    </message>
+    <message>
+        <source>Your other devices are removed, and the people you write to have to accept your new key.</source>
+        <translation>Deine anderen Geräte werden entfernt, und die Leute, denen du schreibst, müssen deinen neuen Schlüssel annehmen.</translation>
+    </message>
+    <message>
+        <source>Removes all other devices. The people you write to are told that your key has changed.</source>
+        <translation>Entfernt alle anderen Geräte. Die Leute, denen du schreibst, erfahren, dass sich dein Schlüssel geändert hat.</translation>
+    </message>
+</context>
+<context>
     <name>Main</name>
     <message>
         <source>%1 invites you to %2</source>
@@ -1560,6 +1870,18 @@
         <source>Show</source>
         <translation>Anzeigen</translation>
     </message>
+    <message>
+        <source>A device of yours waits to read encrypted messages.</source>
+        <translation>Eines deiner Geräte wartet darauf, verschlüsselte Nachrichten zu lesen.</translation>
+    </message>
+    <message>
+        <source>Look</source>
+        <translation>Ansehen</translation>
+    </message>
+    <message>
+        <source>Message encryption</source>
+        <translation>Nachrichten-Verschlüsselung</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -1729,6 +2051,26 @@
     <message>
         <source>Edit</source>
         <translation>Bearbeiten</translation>
+    </message>
+    <message>
+        <source>Not encrypted: the server can read this</source>
+        <translation>Nicht verschlüsselt: Der Server kann das lesen</translation>
+    </message>
+    <message>
+        <source>Encrypted, key compared</source>
+        <translation>Verschlüsselt, Schlüssel verglichen</translation>
+    </message>
+    <message>
+        <source>Encrypted, but with another key or account than before</source>
+        <translation>Verschlüsselt, aber mit anderem Schlüssel oder Konto als zuvor</translation>
+    </message>
+    <message>
+        <source>Encrypted</source>
+        <translation>Verschlüsselt</translation>
+    </message>
+    <message>
+        <source>Compare keys</source>
+        <translation>Schlüssel vergleichen</translation>
     </message>
 </context>
 <context>
@@ -1911,6 +2253,10 @@
     <message>
         <source>Away</source>
         <translation>Abwesend</translation>
+    </message>
+    <message>
+        <source>Encrypted</source>
+        <translation>Verschlüsselt</translation>
     </message>
 </context>
 <context>
@@ -2145,6 +2491,10 @@
     <message>
         <source>Write</source>
         <translation>Schreiben</translation>
+    </message>
+    <message>
+        <source>Compare keys</source>
+        <translation>Schlüssel vergleichen</translation>
     </message>
 </context>
 <context>

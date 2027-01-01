@@ -14,14 +14,23 @@
   SQLCipher. Its key is in the key store of the system, or comes from a
   passphrase.
 - **Nothing else goes out.** There is no telemetry, no search for updates, and
-  no preview of links.
+  previews of links come from the server of the network alone.
+- **Encrypted messages** use the format of the web client of ferrixd: MLS with
+  X-Wing (X25519 and ML-KEM-768), and signatures with Ed25519. Where encryption
+  is on, nothing is sent without it; if it is not possible, the message stays
+  here and says why. A changed key stops everything until the person accepts it.
+  Each message has a key of its own that is deleted after its use. What was
+  decrypted is in the database of the device, like all other messages.
 - **What servers send** is limited in size and number, and shown as text. Links
   open only for `http` and `https`.
 
 ## What it does not do
 
-- There is **no end-to-end encryption** yet. The operator of a server can read
-  what goes over it, and the app says so in its details on security.
+- **Not everything is encrypted end to end.** The operator of a server can read
+  conversations without message encryption. Also with it, the server knows who
+  writes when, where and how much, and sees typing notices, topics and profiles.
+- **New devices see no older encrypted messages.** There is no backup of keys: if
+  the last device of an account is lost, so are they.
 - Passwords are wiped from memory in the Rust part, but pass through strings of
   Qt, which are not.
 - Nothing protects against somebody who controls the device while Ferrix is

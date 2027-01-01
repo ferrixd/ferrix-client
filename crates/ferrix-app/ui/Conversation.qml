@@ -19,6 +19,8 @@ Rectangle {
     signal certificateRequested
     signal editRequested
     signal channelRequested
+    signal encryptionRequested(string account)
+    signal devicesRequested
     signal pictureRequested(string link, string name)
 
     color: Theme.surface
@@ -159,6 +161,14 @@ Rectangle {
                 onClicked: conversation.sideRequested("search")
             }
             IconButton {
+                readonly property var secrecy: conversation.current.secrecy || ({})
+                visible: secrecy.on === true || secrecy.available === true
+                symbol: secrecy.on ? "lock" : "unlock"
+                color: secrecy.on ? Theme.ok : Theme.muted
+                text: secrecy.on ? qsTr("Encrypted. Details") : qsTr("Not encrypted. Details")
+                onClicked: conversation.encryptionRequested("")
+            }
+            IconButton {
                 visible: conversation.current.kind === "channel"
                 enabled: conversation.current.canWrite === true
                 symbol: "gear"
@@ -242,6 +252,7 @@ Rectangle {
                     composer.answers = message;
                     composer.input.forceActiveFocus();
                 }
+                onKeyRequested: account => conversation.encryptionRequested(account)
                 onRedactRequested: redact.ask(message)
                 onPictureRequested: (link, name) => conversation.pictureRequested(link, name)
                 onEditRequested: {
@@ -346,6 +357,36 @@ Rectangle {
             font.pixelSize: Theme.small
             wrapMode: Text.NoWrap
             elide: Text.ElideRight
+        }
+        // --- why nothing can be sent encrypted now ---
+        Rectangle {
+            id: barrier
+            readonly property var secrecy: conversation.current.secrecy || ({})
+            readonly property string status: conversation.current.network && conversation.current.network.keys ? conversation.current.network.keys.status : "off"
+            readonly property bool online: !!conversation.current.network && conversation.current.network.phase === "online"
+            readonly property string why: !secrecy.on || !online ? "" : secrecy.stranger ? "stranger" : status !== "ready" && status !== "starting" ? status : ""
+
+            visible: why !== ""
+            Layout.fillWidth: true
+            Layout.leftMargin: 14
+            Layout.rightMargin: 14
+            implicitHeight: barrierRow.implicitHeight + 16
+            radius: 10
+            color: Theme.tint(Theme.warning, 0.14)
+            RowLayout {
+                id: barrierRow
+                anchors.fill: parent
+                anchors.margins: 8
+                anchors.leftMargin: 12
+                spacing: 10
+                Icon { name: "lock"; color: Theme.warning; size: 18 }
+                Label { Layout.fillWidth: true; font.pixelSize: Theme.small; text: Ferrix.unsealed(barrier.why, barrier.secrecy.stranger || ""); Accessible.role: Accessible.AlertMessage }
+                TextButton {
+                    visible: barrier.why !== "off" && barrier.why !== "guest"
+                    text: barrier.why === "stranger" ? qsTr("Go on with %1").arg(barrier.secrecy.stranger) : qsTr("Your devices…")
+                    onClicked: barrier.why === "stranger" ? Ferrix.question({ ask: "accept-stranger", conversation: conversation.current.name }) : conversation.devicesRequested()
+                }
+            }
         }
         Composer {
             id: composer

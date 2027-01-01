@@ -78,7 +78,7 @@ pub const KNOWN: &[Known] = &[
     used("obby.world/whois", &["batch", "labeled-response"]),
     used("obsidianirc/cmdslist", &[]),
     not_yet("ferrix.chat/calls"),
-    not_yet("ferrix.chat/e2ee"),
+    used("ferrix.chat/e2ee", &["batch", "echo-message", "labeled-response", "message-tags"]),
     Known { name: "sts", support: Support::Advisory, needs: &[] },
 ];
 

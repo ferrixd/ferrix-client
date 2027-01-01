@@ -152,6 +152,14 @@ Rectangle {
                             elide: Text.ElideRight
                             wrapMode: Text.NoWrap
                         }
+                        Icon {
+                            visible: entry.conversation.secret === true
+                            name: "lock"
+                            size: 12
+                            color: Theme.muted
+                            Accessible.role: Accessible.StaticText
+                            Accessible.name: qsTr("Encrypted")
+                        }
                         Rectangle {
                             visible: entry.conversation.kind === "direct" && entry.conversation.online === true
                             implicitWidth: 8

@@ -4,8 +4,9 @@ use std::sync::Arc;
 
 use ferrix_irc::message::{MAX_BODY, split_text};
 use ferrix_irc::{Message, time};
-use ferrix_storage::{ChatMessage, Delivery, MessageKind};
+use ferrix_storage::{ChatMessage, Delivery, MessageKind, Seal, Sealed};
 
+use super::secret::What;
 use super::{Notice, Phase, Session, StoreOp};
 use crate::answer::{Act, Question};
 use crate::buffer::BufferKind;
@@ -83,7 +84,13 @@ impl Session {
             Input::Channel if in_channel => self.show_pane("channel", String::new()),
             Input::Help => self.show_pane("help", String::new()),
             Input::Raw(line) => match Message::parse(line.as_bytes()) {
-                Ok(message) => self.send(&Message { source: None, ..message }),
+                Ok(message) if self.may_send_raw(&message) => {
+                    self.send(&Message { source: None, ..message });
+                }
+                Ok(_) => {
+                    self.tell(Notice::NotEncrypted { code: "raw", who: String::new() });
+                    return false;
+                }
                 Err(error) => {
                     self.changes.notices.push(Notice::Refused(error.to_string()));
                     return false;
@@ -122,14 +129,18 @@ impl Session {
     }
 
     fn say(&mut self, key: &str, text: &str, kind: MessageKind, reply_to: Option<&str>) {
-        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
         let text = text.replace("\r\n", "\n").replace(['\r', '\0'], "");
         let text = text.trim_end();
-        if text.trim().is_empty() {
-            return;
+        if !text.trim().is_empty() && self.buffers.contains_key(key) {
+            self.typing_sent.remove(key);
+            let (text, reply) = (text.to_owned(), reply_to.map(str::to_owned));
+            self.deliver(key, What::Say { text, kind, reply, voice: None, file: false });
         }
+    }
+
+    pub(super) fn say_plain(&mut self, key: &str, text: &str, kind: MessageKind, reply_to: Option<&str>) {
+        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
         let room = self.room(&target);
-        self.typing_sent.remove(key);
         let caps = &self.link.caps;
         let long = text.contains('\n') || text.len() > room;
         if long && kind == MessageKind::Text && caps.has("draft/multiline") {
@@ -164,20 +175,31 @@ impl Session {
 
     /// Sends the link to a file that was uploaded.
     pub fn send_file(&mut self, key: &str, link: &str, voice: Option<String>) {
+        if self.phase == Phase::Online {
+            let text = link.to_owned();
+            self.deliver(key, What::Say { text, kind: MessageKind::Text, reply: None, voice, file: true });
+        } else {
+            let id = self.show_own(key, link, MessageKind::Text, None, voice, false);
+            self.set_delivery(key, id, Delivery::Unsealed { code: "offline", who: String::new() });
+        }
+    }
+
+    pub(super) fn say_file(&mut self, key: &str, link: &str, voice: Option<String>) {
         let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
         let mut message = Message::new("PRIVMSG", [target.as_str(), link]);
         let voice = voice.filter(|_| self.link.caps.has("message-tags"));
         if let Some(voice) = &voice {
             message = message.with_tag(super::receive::VOICE, voice.clone());
         }
-        self.add_own(key, link, MessageKind::Text, None, message);
-        let last = self.buffers.get_mut(key).and_then(|b| b.messages.iter_mut().rev().find(|m| m.own));
-        if let Some(last) = last.filter(|m| m.text == link) {
-            let last = Arc::make_mut(last);
-            last.voice = voice;
-            if self.phase != Phase::Online {
-                last.delivery = Delivery::Failed(String::new());
-            }
+        let id = self.show_own(key, link, MessageKind::Text, None, voice, false);
+        self.send_labelled(key, id, message);
+    }
+
+    fn set_delivery(&mut self, key: &str, id: i64, delivery: Delivery) {
+        let found = self.buffers.get_mut(key).and_then(|b| b.messages.iter_mut().find(|m| m.id == id));
+        if let Some(message) = found {
+            Arc::make_mut(message).delivery = delivery;
+            self.changes.messages.insert(key.to_owned());
         }
     }
 
@@ -192,14 +214,33 @@ impl Session {
     }
 
     /// Shows an own message and sends the line it starts with.
-    fn add_own(
+    fn add_own(&mut self, key: &str, text: &str, kind: MessageKind, reply_to: Option<&str>, first: Message) {
+        let id = self.show_own(key, text, kind, reply_to, None, false);
+        self.send_labelled(key, id, first);
+    }
+
+    /// Sends a line whose echo confirms the message `id`.
+    pub(super) fn send_labelled(&mut self, key: &str, id: i64, mut message: Message) {
+        let caps = &self.link.caps;
+        if caps.has("echo-message") && caps.has("labeled-response") {
+            self.link.labels += 1;
+            let label = format!("f{}", self.link.labels);
+            self.link.pending.insert(label.clone(), (key.to_owned(), id));
+            message = message.with_tag("label", label);
+        }
+        self.send(&message);
+    }
+
+    /// Shows an own message and returns its id.
+    pub(super) fn show_own(
         &mut self,
         key: &str,
         text: &str,
         kind: MessageKind,
         reply_to: Option<&str>,
-        mut first: Message,
-    ) {
+        voice: Option<String>,
+        sealed: bool,
+    ) -> i64 {
         let confirms = self.link.caps.has("echo-message");
         let id = self.next_id();
         let message = ChatMessage {
@@ -210,16 +251,12 @@ impl Session {
             kind,
             text: text.to_owned(),
             reply_to: reply_to.map(str::to_owned),
+            voice,
+            sealed: sealed.then(|| Arc::new(Sealed { seal: Seal::Verified, value: String::new() })),
             own: true,
             delivery: if confirms { Delivery::Sending } else { Delivery::Sent },
             ..ChatMessage::default()
         };
-        if confirms && self.link.caps.has("labeled-response") {
-            self.link.labels += 1;
-            let label = format!("f{}", self.link.labels);
-            self.link.pending.insert(label.clone(), (key.to_owned(), id));
-            first = first.with_tag("label", label);
-        }
         if !confirms {
             let op = StoreOp::Save { key: key.to_owned(), message: Arc::new(message.clone()) };
             self.changes.store.push(op);
@@ -228,7 +265,7 @@ impl Session {
             buffer.insert(message);
             self.changes.messages.insert(key.to_owned());
         }
-        self.send(&first);
+        id
     }
 
     fn send_multiline(&mut self, key: &str, target: &str, text: &str, reply_to: Option<&str>) {
@@ -271,20 +308,24 @@ impl Session {
     /// Takes an own message away that the server never confirmed.
     pub fn discard(&mut self, key: &str, id: i64) -> Option<Arc<ChatMessage>> {
         let buffer = self.buffers.get_mut(key)?;
-        let at = buffer
-            .messages
-            .iter()
-            .position(|m| m.id == id && matches!(m.delivery, Delivery::Unknown | Delivery::Failed(_)))?;
+        let at = buffer.messages.iter().position(|m| m.id == id && m.delivery.is_lost())?;
         self.changes.messages.insert(key.to_owned());
         Some(buffer.messages.remove(at))
     }
 
     /// Adds or takes back a reaction.
     pub fn react(&mut self, key: &str, msgid: &str, emoji: &str, on: bool) {
-        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
-        if self.phase != Phase::Online || !self.link.caps.has("message-tags") {
+        if self.phase != Phase::Online
+            || !self.link.caps.has("message-tags")
+            || !self.buffers.contains_key(key)
+        {
             return;
         }
+        self.deliver(key, What::React { msgid: msgid.to_owned(), emoji: emoji.to_owned(), on });
+    }
+
+    pub(super) fn react_plain(&mut self, key: &str, msgid: &str, emoji: &str, on: bool) {
+        let Some(target) = self.buffers.get(key).map(|b| b.name.clone()) else { return };
         let tag = if on { "+draft/react" } else { "+draft/unreact" };
         let message = Message { tags: self.reply_tags(Some(msgid)), ..Message::new("TAGMSG", [target]) };
         self.send(&message.with_tag(tag, emoji));

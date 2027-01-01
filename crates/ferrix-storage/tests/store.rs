@@ -1,6 +1,8 @@
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use ferrix_storage::{ChatMessage, Ignored, Key, Query, StorageError, Store};
+use std::sync::Arc;
+
+use ferrix_storage::{ChatMessage, Ignored, Key, Query, Seal, Sealed, StorageError, Store};
 use zeroize::Zeroizing;
 
 fn message(id: i64, time: i64, text: &str) -> ChatMessage {
@@ -168,7 +170,8 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let db = rusqlite::Connection::open(&path).unwrap();
     db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
     db.execute_batch(
-        "ALTER TABLE buffers DROP COLUMN channel_key; ALTER TABLE messages DROP COLUMN voice; DROP TABLE ignored; PRAGMA user_version = 1;",
+        "DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
+         ALTER TABLE messages DROP COLUMN seal; ALTER TABLE buffers DROP COLUMN channel_key; ALTER TABLE messages DROP COLUMN voice; DROP TABLE ignored; PRAGMA user_version = 1;",
     )
     .unwrap();
     drop(db);
@@ -178,4 +181,43 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let people = vec![Ignored { nick: "eve".into(), account: Some("eve".into()) }];
     store.set_ignored(network, &people).unwrap();
     assert_eq!(store.ignored(network).unwrap(), people);
+}
+
+#[test]
+fn encrypted_messages_are_read_later() {
+    let mut store = Store::in_memory().unwrap();
+    let id = store.add_network(&"n", "").unwrap();
+    let locked = ChatMessage {
+        id: 1,
+        msgid: Some("a".into()),
+        sealed: Some(Arc::new(Sealed { seal: Seal::Unknown, value: "1:xx".into() })),
+        ..ChatMessage::default()
+    };
+    store.save_messages(id, [("#c", &locked)]).unwrap();
+    assert_eq!(store.messages(id, "#c", None, 9).unwrap(), std::slice::from_ref(&locked));
+    let open = ChatMessage {
+        text: "secret".into(),
+        sealed: Some(Arc::new(Sealed { seal: Seal::Known, value: String::new() })),
+        ..locked
+    };
+    store.unseal(id, "#c", &open).unwrap();
+    assert_eq!(store.messages(id, "#c", None, 9).unwrap(), [open]);
+    assert_eq!(store.search(&Query::parse("secr"), 9).unwrap().len(), 1);
+    store.redact(id, "#c", "a").unwrap();
+    assert!(store.search(&Query::parse("secr"), 9).unwrap().is_empty());
+}
+
+#[test]
+fn keys_belong_to_an_account() {
+    let mut store = Store::in_memory().unwrap();
+    let id = store.add_network(&"n", "").unwrap();
+    let (anna, bob) = (store.keys(id, "anna"), store.keys(id, "bob"));
+    anna.write([("g/1".into(), Some(vec![1])), ("g/2".into(), Some(vec![2])), ("h".into(), Some(vec![3]))])
+        .unwrap();
+    anna.write([("g/1".into(), None)]).unwrap();
+    assert_eq!(anna.list("g/").unwrap(), [("g/2".to_owned(), vec![2])]);
+    assert_eq!((anna.get("h").unwrap(), bob.get("h").unwrap()), (Some(vec![3]), None));
+    assert_eq!(store.key_of_all(id, "h").unwrap(), [("anna".to_owned(), vec![3])]);
+    store.remove_network(id).unwrap();
+    assert_eq!(anna.get("h").unwrap(), None);
 }

@@ -43,7 +43,9 @@ impl Session {
     /// Lets the server look for messages, also those that were never loaded
     /// here. `text` is what was typed.
     pub fn search(&mut self, text: &str, query: &Query) {
-        if query.is_empty() || query.has_link || !self.link.caps.has("soju.im/search") {
+        // What is looked for may tell what is talked about in secret. What was
+        // decrypted here is found here.
+        if self.has_secrets() || query.is_empty() || query.has_link || !self.link.caps.has("soju.im/search") {
             return;
         }
         // The server wants the whole name.
@@ -70,6 +72,9 @@ impl Session {
         for message in answer.iter().filter(|m| matches!(m.command.as_str(), "PRIVMSG" | "NOTICE")) {
             let at = message.tag("time").and_then(time::parse).unwrap_or(0);
             let Some(chat) = self.chat_message(message, at) else { continue };
+            if chat.sealed.is_some() {
+                continue;
+            }
             // Loaded later, the message has the same id: then it can be found.
             if let Some(msgid) = &chat.msgid {
                 self.found_ids.insert(msgid.clone(), chat.id);

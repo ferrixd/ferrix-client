@@ -201,6 +201,7 @@ impl Session {
         }
         self.set_phase(Phase::Online);
         self.rekey();
+        self.check_secrets();
         let channels = self.buffers.values().filter(|buffer| buffer.kind == BufferKind::Channel);
         let (locked, open): (Vec<_>, Vec<_>) = channels
             .map(|buffer| (buffer.name.clone(), buffer.channel_key.clone()))

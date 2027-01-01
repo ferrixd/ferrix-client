@@ -753,6 +753,7 @@ impl<S: Screen> Presenter<S> {
             value["members"] = json!(self.members.len());
             value["typing"] = json!(self.typing);
             value["canWrite"] = json!(can_write);
+            value["secrecy"] = json!(buffer.secrecy);
             value["canReact"] = json!(can_write && has("message-tags"));
             if let Some(profile) = self.profiles.get(&buffer.id.key) {
                 value["profile"] = json!(profile);

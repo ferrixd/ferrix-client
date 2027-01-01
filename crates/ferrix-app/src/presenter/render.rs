@@ -5,7 +5,7 @@ use std::sync::Arc;
 use ferrix_core::bots::Workflow;
 use ferrix_core::{
     Answer, BufferKind, BufferView, ChatMessage, Delivery, Enrolled, EventKind, Hit, Member, MessageKind,
-    NetworkView, Notice, Phase, Problem, Profile,
+    NetworkView, Notice, Phase, Problem, Profile, Seal,
 };
 use ferrix_irc::format;
 use ferrix_network::Distrust;
@@ -111,6 +111,19 @@ const fn event(kind: EventKind) -> &'static str {
     }
 }
 
+const fn seal(seal: Seal) -> &'static str {
+    match seal {
+        Seal::Waiting => "waiting",
+        Seal::Verified => "verified",
+        Seal::Known => "known",
+        Seal::Changed => "changed",
+        Seal::Unknown => "unknown",
+        Seal::Foreign => "foreign",
+        Seal::Replay => "replay",
+        Seal::Broken => "broken",
+    }
+}
+
 pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
     let (kind, event) = match message.kind {
         MessageKind::Text => ("text", ""),
@@ -125,6 +138,11 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         Delivery::Sent => ("sent", ""),
         Delivery::Unknown => ("unknown", ""),
         Delivery::Failed(reason) => ("failed", reason.as_str()),
+        Delivery::Unsealed { who, .. } => ("unsealed", who.as_str()),
+    };
+    let code = match &message.delivery {
+        Delivery::Unsealed { code, .. } => code,
+        _ => "",
     };
     let reply = message.reply_to.as_ref().map(|id| match &around.reply {
         Some(original) => json!({
@@ -171,11 +189,13 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
         "html": html,
         "text": format::to_plain(&message.text),
         // Only for what did not get through: it can be written anew.
-        "source": matches!(message.delivery, Delivery::Failed(_) | Delivery::Unknown).then_some(&message.text),
+        "source": message.delivery.is_lost().then_some(&message.text),
         "own": message.own,
         "bot": message.bot,
         "state": state,
         "reason": reason,
+        "code": code,
+        "seal": message.sealed.as_ref().map(|sealed| seal(sealed.seal)),
         "starts": around.starts,
         "firstUnread": around.first_unread,
         "mentions": mentions,
@@ -247,6 +267,7 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
         "online": buffer.online,
         "away": buffer.away,
         "color": name_color(&buffer.name),
+        "secret": buffer.secrecy.on,
     })
 }
 
@@ -276,6 +297,13 @@ pub(super) fn notice(network: i64, notice: &Notice) -> Value {
         Notice::NotBanned { who, channel, mute } => {
             json!({ "what": "not-banned", "who": who, "channel": format::clean(channel), "mute": mute })
         }
+        Notice::NotEncrypted { code, who } => {
+            json!({ "what": "not-encrypted", "code": code, "who": format::clean(who) })
+        }
+        Notice::NoAccount { nick } => {
+            json!({ "what": "not-encrypted", "code": "no-account", "who": format::clean(nick) })
+        }
+        Notice::DeviceWaits => json!({ "what": "device-waits", "network": network }),
         Notice::BanCannotEnd => json!({ "what": "ban-cannot-end" }),
         Notice::SomebodyElse { nick } => json!({ "what": "somebody-else", "nick": format::clean(nick) }),
         Notice::Ignored { nick, on } => json!({ "what": "ignoring", "nick": format::clean(nick), "on": on }),
@@ -365,8 +393,8 @@ pub(super) fn network(network: &NetworkView) -> Value {
         Phase::Online => "online",
         Phase::Waiting => "waiting",
     };
-    // What protects the way to the server. Nothing protects messages from the
-    // server itself yet, and the interface says so.
+    // What protects the way to the server. Whether messages are protected from
+    // the server itself is a matter of each conversation.
     let security = match &network.tls {
         Some(tls) if tls.hybrid => "hybrid",
         Some(_) => "tls",
@@ -392,5 +420,6 @@ pub(super) fn network(network: &NetworkView) -> Value {
         "away": network.away,
         "commands": network.commands,
         "files": network.files,
+        "keys": network.keys,
     })
 }

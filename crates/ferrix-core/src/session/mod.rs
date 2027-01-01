@@ -10,6 +10,7 @@ mod login;
 mod person;
 mod receive;
 mod search;
+mod secret;
 mod send;
 
 pub(crate) use ask::outcome;
@@ -27,6 +28,7 @@ use crate::batch::Batches;
 use crate::buffer::{Buffer, BufferKind, IDLE_WINDOW, Member};
 use crate::config::Problem;
 use crate::people::{IgnoreList, Profile};
+use crate::secrets::Request;
 
 /// The key of the conversation with the server itself.
 pub const SERVER: &str = "";
@@ -61,20 +63,62 @@ pub struct Identity {
 pub struct Options {
     pub typing: bool,
     pub sync_read: bool,
+    /// Whether to take part in encrypted messages. Without a place to keep
+    /// keys, every start would be another device for the account.
+    pub keys: bool,
 }
 
 /// Something for the database.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StoreOp {
-    Buffer { key: String, name: String },
-    Forget { key: String },
-    Rename { from: String, to: String, name: String },
-    Save { key: String, message: Arc<ChatMessage> },
-    Redact { key: String, msgid: String },
-    React { key: String, msgid: String, emoji: String, nick: String, on: bool },
-    Read { key: String, time: i64 },
-    ChannelKey { key: String, channel_key: Option<String> },
-    Ignored { people: Vec<Ignored> },
+    Buffer {
+        key: String,
+        name: String,
+    },
+    Forget {
+        key: String,
+    },
+    Rename {
+        from: String,
+        to: String,
+        name: String,
+    },
+    Save {
+        key: String,
+        message: Arc<ChatMessage>,
+    },
+    Redact {
+        key: String,
+        msgid: String,
+    },
+    React {
+        key: String,
+        msgid: String,
+        emoji: String,
+        nick: String,
+        on: bool,
+    },
+    Read {
+        key: String,
+        time: i64,
+    },
+    ChannelKey {
+        key: String,
+        channel_key: Option<String>,
+    },
+    Ignored {
+        people: Vec<Ignored>,
+    },
+    /// An encrypted message can be read now.
+    Unseal {
+        key: String,
+        message: Arc<ChatMessage>,
+    },
+    /// What is known about the encrypted conversations of an account.
+    Memory {
+        account: String,
+        value: Vec<u8>,
+    },
 }
 
 /// A short text for the person, outside of any conversation.
@@ -129,6 +173,17 @@ pub enum Notice {
         by: String,
         text: String,
     },
+    /// Something was not sent, because it could not be encrypted.
+    NotEncrypted {
+        code: &'static str,
+        who: String,
+    },
+    /// Encryption needs an account, and none is known for this nickname.
+    NoAccount {
+        nick: String,
+    },
+    /// Another device of the account waits to be approved.
+    DeviceWaits,
     /// The person wants to see something: `channels`, `channel`, `ignored`
     /// or `help`. The text is what to look for.
     Show {
@@ -166,6 +221,10 @@ pub struct Changes {
     pub upgrade: Option<u16>,
     /// The host promises TLS for so many seconds.
     pub sts_duration: Option<u64>,
+    /// Work for whoever encrypts.
+    pub(crate) secrets: Vec<Request>,
+    /// The answers to [`Session::ask_keys`]; none if the connection closed.
+    pub(crate) keys: Vec<(u64, Option<Vec<Message>>)>,
 }
 
 /// A line to send, and how much of the flood limit it takes.
@@ -173,6 +232,8 @@ pub struct Changes {
 pub struct Outgoing {
     pub line: String,
     pub cost: f32,
+    /// Long uploads of keys let everything else go first.
+    pub patient: bool,
 }
 
 /// What belongs to one connection.
@@ -197,6 +258,7 @@ struct Link {
     many_channels: Option<bool>,
     /// Channels whose members were asked about.
     looked: BTreeSet<String>,
+    facts: secret::Facts,
     /// When to ask for profiles, and whose.
     sync: Option<(i64, BTreeSet<String>)>,
     silenced: BTreeSet<String>,
@@ -244,6 +306,7 @@ pub struct Session {
     /// Why the person is away, if they are.
     pub away: Option<String>,
     bots: bots::Bots,
+    secrets: secret::Secrets,
     /// The channel whose settings are on the screen.
     looked_at: Option<String>,
     /// The ids of messages that a search has found, by `msgid`.
@@ -279,6 +342,7 @@ impl Session {
             ignored: IgnoreList::default(),
             away: None,
             bots: bots::Bots::default(),
+            secrets: secret::Secrets::default(),
             looked_at: None,
             found_ids: HashMap::new(),
             joining: HashMap::new(),
@@ -385,6 +449,7 @@ impl Session {
         }
         self.sync_due(now);
         self.bots_tick(now);
+        self.secrets_tick(now);
     }
 
     /// The connection is gone, or there is none yet.
@@ -392,6 +457,7 @@ impl Session {
         self.set_phase(phase);
         self.forget_asked();
         self.reset_bots();
+        self.reset_secrets();
         self.looked_at = None;
         self.link = Link { isupport: std::mem::take(&mut self.link.isupport), ..Link::default() };
         self.out.clear();
@@ -507,11 +573,18 @@ impl Session {
         self.send_with_cost(message, 1.0);
     }
 
+    /// Sends something that has time.
+    fn send_patiently(&mut self, message: &Message) {
+        if let Ok(line) = message.to_line() {
+            self.out.push_back(Outgoing { line, cost: 1.0, patient: true });
+        }
+    }
+
     fn send_with_cost(&mut self, message: &Message, cost: f32) {
         // A message that cannot be written is a mistake of the caller or an
         // odd name; not sending it is always right.
         if let Ok(line) = message.to_line() {
-            self.out.push_back(Outgoing { line, cost });
+            self.out.push_back(Outgoing { line, cost, patient: false });
         }
     }
 
@@ -574,6 +647,7 @@ impl Session {
         }
         buffer.messages.splice(0..0, messages.into_iter().map(Arc::new));
         self.changes.messages.insert(key.to_owned());
+        self.reopen(key);
     }
 
     /// Adds what the database still has from an earlier conversation of the

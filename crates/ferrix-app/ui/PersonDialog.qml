@@ -22,6 +22,7 @@ Dialog {
 
     signal moderationRequested(string what, string nick, var member)
     signal editRequested
+    signal keyRequested(string account)
 
     title: qsTr("Person")
     preferredWidth: 460
@@ -175,6 +176,11 @@ Dialog {
     }
 
     buttons: [
+        TextButton {
+            visible: dialog.found && !dialog.person.me && !!dialog.person.account && !!Ferrix.network && !!Ferrix.network.keys && Ferrix.network.keys.status === "ready"
+            text: qsTr("Compare keys")
+            onClicked: { dialog.close(); dialog.keyRequested(dialog.person.account); }
+        },
         TextButton {
             visible: !!dialog.person && !dialog.person.me
             text: dialog.person && dialog.person.ignored ? qsTr("Stop ignoring") : qsTr("Ignore")

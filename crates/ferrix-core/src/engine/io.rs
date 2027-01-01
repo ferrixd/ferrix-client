@@ -79,6 +79,7 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     mut lines: mpsc::UnboundedReceiver<Outgoing>,
 ) -> Result<(), Problem> {
     let mut queue: VecDeque<Outgoing> = VecDeque::new();
+    let mut patient: VecDeque<Outgoing> = VecDeque::new();
     let mut open = true;
     let mut tokens = BURST;
     let mut refilled = Instant::now();
@@ -89,7 +90,9 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
         tokens = (tokens + (now - refilled).as_secs_f32() * PER_SECOND).min(BURST);
         refilled = now;
         let mut batch = String::new();
-        while let Some(next) = queue.pop_front_if(|next| next.cost <= tokens) {
+        while let Some(next) =
+            if queue.is_empty() { &mut patient } else { &mut queue }.pop_front_if(|next| next.cost <= tokens)
+        {
             tokens -= next.cost;
             batch.push_str(&next.line);
         }
@@ -99,7 +102,7 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
         if !open && queue.is_empty() {
             return Ok(());
         }
-        let wait = match queue.front() {
+        let wait = match queue.front().or(patient.front()) {
             Some(next) => Duration::from_secs_f32(((next.cost - tokens) / PER_SECOND).max(0.01)),
             None if asked => DEAD.saturating_sub(heard.elapsed()),
             None => QUIET.saturating_sub(heard.elapsed()),
@@ -117,6 +120,7 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 source.send(What::Lines(received)).await;
             }
             next = lines.recv(), if open => match next {
+                Some(line) if line.patient => patient.push_back(line),
                 Some(line) => queue.push_back(line),
                 None => open = false,
             },

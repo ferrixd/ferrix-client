@@ -13,6 +13,7 @@
     <file>Conversation.qml</file>
     <file>Dialog.qml</file>
     <file>EmojiMenu.qml</file>
+    <file>EncryptionDialog.qml</file>
     <file>EnrollDialog.qml</file>
     <file>Ferrix.qml</file>
     <file>Field.qml</file>
@@ -22,6 +23,7 @@
     <file>IconButton.qml</file>
     <file>IgnoredDialog.qml</file>
     <file>JoinDialog.qml</file>
+    <file>KeyDevices.qml</file>
     <file>Label.qml</file>
     <file>Main.qml</file>
     <file>Members.qml</file>

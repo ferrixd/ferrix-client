@@ -52,12 +52,6 @@ impl Session {
         self.phase == Phase::Online && caps.iter().all(|cap| self.link.caps.has(cap))
     }
 
-    /// Whether what is written there may be read by the server. In a channel
-    /// for encrypted messages, a command would tell what is talked about.
-    pub(super) fn may_write_readable(&self, key: &str) -> bool {
-        self.buffers.get(key).is_none_or(|buffer| !buffer.modes.contains_key("E"))
-    }
-
     /// The person starts to type a command: asks which there are.
     pub fn want_commands(&mut self, key: &str, now: i64) {
         if let Some(buffer) = self.buffers.get(key).filter(|b| b.kind != BufferKind::Server) {
@@ -78,7 +72,9 @@ impl Session {
     /// The commands that can be used in a conversation.
     #[must_use]
     pub fn offers(&self, key: &str) -> Vec<Offer> {
-        let Some(buffer) = self.buffers.get(key) else { return Vec::new() };
+        let Some(buffer) = self.buffers.get(key).filter(|_| self.may_write_readable(key)) else {
+            return Vec::new();
+        };
         let here = |folded: &str| match buffer.kind {
             BufferKind::Channel => buffer.members.contains_key(folded),
             BufferKind::Direct => folded == key,

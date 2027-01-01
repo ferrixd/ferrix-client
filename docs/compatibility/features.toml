@@ -89,7 +89,8 @@ note = "Files are encrypted before the upload, in the format of the web client. 
 
 [[feature]]
 name = "End-to-end encryption"
-state = "planned"
+state = "interoperable"
+note = "Messages, reactions and the links to files, also with the web client. Experimental in ferrixd, and off by default there. Not in the command line: it keeps no keys."
 
 [[feature]]
 name = "Calls"

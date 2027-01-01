@@ -14,7 +14,10 @@ Item {
     readonly property bool speaks: message.kind === "text" || message.kind === "notice" || message.kind === "call"
     readonly property bool newDay: !message.previous || new Date(message.previous).toDateString() !== new Date(message.time).toDateString()
     readonly property bool starts: message.starts || newDay
-    readonly property bool failed: message.state === "failed" || message.state === "unknown"
+    readonly property bool failed: ["failed", "unknown", "unsealed"].includes(message.state)
+    /// Encrypted, but it cannot be read.
+    readonly property string closed: Ferrix.sealedText(message.seal)
+    readonly property bool plain: !message.seal && (speaks || message.kind === "action") && message.state !== "sending" && message.state !== "unsealed" && !!Ferrix.current.secrecy && Ferrix.current.secrecy.on
     readonly property bool canReact: !!message.msgid && Ferrix.current.canReact === true
     readonly property bool canRedact: !!message.msgid && Ferrix.current.canRedact === true
     /// Shortly after somebody has jumped here.
@@ -34,12 +37,14 @@ Item {
     signal editRequested
     signal pictureRequested(string link, string name)
     signal redactRequested
+    /// Somebody's key is to be looked at.
+    signal keyRequested(string account)
     signal jumpRequested(int id)
 
     width: ListView.view ? ListView.view.width : 0
     height: column.height
     Accessible.role: Accessible.ListItem
-    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(row.name).arg(Ferrix.time(message.time)).arg(message.text)
+    Accessible.name: event ? eventText(message) : qsTr("%1 at %2: %3").arg(row.name).arg(Ferrix.time(message.time)).arg(closed || message.text)
 
     function eventText(message) {
         const nick = message.nick;
@@ -128,6 +133,23 @@ Item {
                 text: Ferrix.time(row.message.time)
                 color: Theme.muted
                 font.pixelSize: Theme.small - 1
+            }
+
+            // --- whether the server could read it ---
+            Icon {
+                id: mark
+                visible: (!!row.message.seal || row.plain) && !row.failed
+                anchors.right: parent.right
+                anchors.rightMargin: 3
+                y: content.y + 4
+                size: 12
+                name: row.plain ? "unlock" : row.message.seal === "verified" ? "shield" : row.message.seal === "changed" ? "warning" : "lock"
+                color: row.plain || row.message.seal === "changed" ? Theme.warning : row.message.seal === "verified" ? Theme.ok : Theme.muted
+                Accessible.role: Accessible.StaticText
+                Accessible.name: row.plain ? qsTr("Not encrypted: the server can read this") : row.message.seal === "verified" ? qsTr("Encrypted, key compared") : row.message.seal === "changed" ? qsTr("Encrypted, but with another key or account than before") : qsTr("Encrypted")
+                HoverHandler { id: markHover; margin: 4 }
+                ToolTip.visible: markHover.hovered
+                ToolTip.text: Accessible.name
             }
 
             ColumnLayout {
@@ -228,12 +250,12 @@ Item {
                     wrapMode: TextEdit.Wrap
                     font.pixelSize: row.event && !Theme.classic ? Theme.small : Theme.fontSize
                     font.family: Theme.classic ? "monospace" : Qt.application.font.family
-                    color: row.event || row.message.state === "sending" || row.message.state === "unknown" ? Theme.muted : Theme.text
+                    color: row.event || row.closed || row.message.state === "sending" || row.message.state === "unknown" ? Theme.muted : Theme.text
                     selectionColor: Theme.secondary
                     selectedTextColor: Theme.background
                     // The HTML comes from Ferrix: everything from outside in
                     // it is escaped, and only http(s) addresses are links.
-                    text: row.style + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.message.html)
+                    text: row.style + row.prefix() + (row.event && row.message.event !== "info" ? Ferrix.escaped(row.eventText(row.message)) : row.closed ? "<i>" + Ferrix.escaped(row.closed) + "</i>" : row.message.html)
                     onLinkActivated: link => Qt.openUrlExternally(link)
                     ToolTip.visible: hoveredLink !== ""
                     ToolTip.delay: 400
@@ -287,11 +309,12 @@ Item {
                         color: row.failed ? Theme.error : Theme.muted
                     }
                     Label {
-                        Layout.maximumWidth: content.width - 200
+                        Layout.maximumWidth: content.width - 30
                         text: {
                             switch (row.message.state) {
                             case "sending": return qsTr("Sending…");
                             case "sent": return qsTr("Sent; this server does not confirm messages");
+                            case "unsealed": return Ferrix.unsealed(row.message.code, row.message.reason);
                             case "unknown": return qsTr("The connection was lost. It is not known whether this arrived.");
                             default: return qsTr("Not sent: %1").arg(row.message.reason);
                             }
@@ -299,8 +322,13 @@ Item {
                         color: row.failed ? Theme.error : Theme.muted
                         font.pixelSize: Theme.small
                     }
+                }
+                RowLayout {
+                    visible: row.failed
+                    spacing: 14
+                    Layout.leftMargin: 22
                     Repeater {
-                        model: row.failed ? [{ name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }] : []
+                        model: row.failed ? [...(row.message.code === "changed" ? [{ name: qsTr("Compare keys"), ask: "key" }] : []), { name: qsTr("Send again"), ask: "retry" }, { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }] : []
                         AbstractButton {
                             id: choice
                             required property var modelData
@@ -313,7 +341,7 @@ Item {
                                 font.weight: Font.DemiBold
                                 font.underline: choice.hovered || choice.visualFocus
                             }
-                            onClicked: modelData.ask === "edit" ? row.editRequested() : Ferrix.ask(modelData.ask, { message: row.message.id })
+                            onClicked: modelData.ask === "key" ? row.keyRequested(row.message.reason) : modelData.ask === "edit" ? row.editRequested() : Ferrix.ask(modelData.ask, { message: row.message.id })
                         }
                     }
                 }

@@ -13,6 +13,7 @@ mod config;
 pub mod engine;
 pub mod input;
 mod people;
+mod secrets;
 pub mod session;
 pub mod vault;
 
@@ -26,6 +27,10 @@ pub use engine::{
     BufferId, BufferView, Command, Engine, Enroll, Enrolled, Fetched, FileProblem, NetworkView, Purpose,
     Source, Terms, Update, UploadView, Want,
 };
-pub use ferrix_storage::{ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction};
+pub use ferrix_e2ee::{DeviceState, OwnDevice, Reader, Safety};
+pub use ferrix_storage::{
+    ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction, Seal, Sealed,
+};
 pub use people::{PROFILE_KEYS, Profile, check_field};
+pub use secrets::{KeyQuestion, KeyStatus, Secrecy, Standing};
 pub use session::{Notice, Phase};

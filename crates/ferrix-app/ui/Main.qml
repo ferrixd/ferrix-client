@@ -80,6 +80,15 @@ ApplicationWindow {
             case "not-banned":
                 toast.show(event.mute ? qsTr("%1 is not muted in %2.").arg(event.who).arg(event.channel) : qsTr("%1 is not banned in %2.").arg(event.who).arg(event.channel));
                 break;
+            case "not-encrypted":
+                toast.show(Ferrix.unsealed(event.code, event.who));
+                break;
+            case "device-waits":
+                if (Ferrix.network && event.network === Ferrix.network.id)
+                    toast.show(qsTr("A device of yours waits to read encrypted messages."), qsTr("Look"), () => accountDialog.begin());
+                else
+                    toast.show(qsTr("A device of yours waits to read encrypted messages."));
+                break;
             case "ban-cannot-end":
                 toast.show(qsTr("Nothing was done: bans cannot end by themselves on this server."));
                 break;
@@ -180,6 +189,8 @@ ApplicationWindow {
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
             onPictureRequested: (link, name) => pictureDialog.begin(link, name)
+            onEncryptionRequested: account => encryptionDialog.begin(account)
+            onDevicesRequested: accountDialog.begin()
             onChannelRequested: channelDialog.begin("settings")
         }
         ColumnLayout {
@@ -241,6 +252,7 @@ ApplicationWindow {
     AwayDialog { id: awayDialog }
     ChannelDialog { id: channelDialog }
     ChannelsDialog { id: channelsDialog }
+    EncryptionDialog { id: encryptionDialog; onDevicesRequested: accountDialog.begin() }
     HelpDialog { id: helpDialog }
     IgnoredDialog { id: ignoredDialog }
     ModerationDialog { id: moderationDialog }
@@ -250,6 +262,7 @@ ApplicationWindow {
         id: personDialog
         onModerationRequested: (what, nick, member) => moderationDialog.begin(what, nick, member)
         onEditRequested: profileDialog.begin()
+        onKeyRequested: account => encryptionDialog.begin(account)
     }
     Connections {
         target: Ferrix
@@ -262,6 +275,7 @@ ApplicationWindow {
             { name: qsTr("Join or write to somebody"), keys: "Ctrl+T", run: () => joinDialog.begin() },
             { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
             { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
+            { name: qsTr("Message encryption"), keys: "", run: () => { if (Ferrix.current.kind !== "server") encryptionDialog.begin(""); } },
             { name: qsTr("My profile"), keys: "", run: () => profileDialog.begin() },
             { name: qsTr("Account and devices"), keys: "", run: () => accountDialog.begin() },
             { name: qsTr("Away"), keys: "", run: () => awayDialog.begin() },

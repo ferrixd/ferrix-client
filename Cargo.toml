@@ -10,6 +10,7 @@ default-members = [
     "crates/ferrix-storage",
     "crates/ferrix-settings",
     "crates/ferrix-files",
+    "crates/ferrix-e2ee",
     "crates/ferrix-core",
     "crates/ferrix-cli",
     "tools/xtask",
@@ -46,6 +47,7 @@ ferrix-network = { path = "crates/ferrix-network" }
 ferrix-storage = { path = "crates/ferrix-storage" }
 ferrix-settings = { path = "crates/ferrix-settings" }
 ferrix-files = { path = "crates/ferrix-files" }
+ferrix-e2ee = { path = "crates/ferrix-e2ee" }
 ferrix-audio = { path = "crates/ferrix-audio" }
 ferrix-core = { path = "crates/ferrix-core" }
 

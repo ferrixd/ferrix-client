@@ -18,9 +18,10 @@ use std::time::{Duration, Instant};
 
 use ferrix_auth::{Method, Secret};
 use ferrix_core::{
-    Act, Answer, BufferId, BufferView, ChatMessage, Command, Delivery, Engine, Enroll, Enrolled, EventKind,
-    Fetched, FileProblem, Member, MessageKind, ModeChange, NetworkConfig, NetworkView, Notice, Outcome,
-    Phase, Problem, Profile, Purpose, Question, Source, Update, UploadView, Want, bots, input,
+    Act, Answer, BufferId, BufferView, ChatMessage, Command, Delivery, DeviceState, Engine, Enroll, Enrolled,
+    EventKind, Fetched, FileProblem, KeyQuestion, KeyStatus, Member, MessageKind, ModeChange, NetworkConfig,
+    NetworkView, Notice, Outcome, OwnDevice, Phase, Problem, Profile, Purpose, Question, Seal, Source,
+    Update, UploadView, Want, bots, input,
 };
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, Store};
@@ -353,7 +354,7 @@ impl Client {
 #[test]
 #[ignore = "needs FERRIXD_BIN"]
 fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
-    let server = Server::start("");
+    let server = Server::start(E2EE);
     let client = Client::online(&server, "alice", &["#test"]);
     let network = &client.networks[0];
     let tls = network.tls.as_ref().unwrap();
@@ -982,4 +983,216 @@ fn files_are_shared_encrypted() {
 fn walk(dir: &std::path::Path) -> Vec<PathBuf> {
     let entries = std::fs::read_dir(dir).unwrap().map(|entry| entry.unwrap().path());
     entries.flat_map(|path| if path.is_dir() { walk(&path) } else { vec![path] }).collect()
+}
+
+const E2EE: &str = "[e2ee]\nenabled = true";
+
+impl Client {
+    fn status(&self) -> KeyStatus {
+        self.networks.first().map_or(KeyStatus::Off, |n| n.keys.status)
+    }
+
+    fn encrypts(&self, key: &str) -> bool {
+        self.buffer(key).is_some_and(|b| b.secrecy.on)
+    }
+
+    fn encrypt(&self, conversation: &str, on: bool) {
+        let question = Question::Encrypt { conversation: conversation.into(), on };
+        self.engine.send(Command::Ask { network: self.networks[0].id, question });
+    }
+
+    fn seal_of(&self, text: &str) -> Option<Seal> {
+        self.find(text)?.sealed.as_ref().map(|sealed| sealed.seal)
+    }
+
+    fn keys(&mut self, question: KeyQuestion, what: &str) -> Outcome {
+        let fits = |a: &Answer| matches!(a, Answer::Done { what: w, .. } if *w == what);
+        match self.ask(Question::Keys(question), fits) {
+            Answer::Done { outcome, .. } => outcome,
+            _ => unreachable!(),
+        }
+    }
+
+    fn key_devices(&mut self) -> Vec<OwnDevice> {
+        let fits = |a: &Answer| matches!(a, Answer::KeyDevices { .. });
+        match self.ask(Question::Keys(KeyQuestion::Devices), fits) {
+            Answer::KeyDevices { devices } => devices,
+            _ => unreachable!(),
+        }
+    }
+
+    fn query(&mut self, nick: &str) {
+        self.write("", &format!("/query {nick}"));
+        self.until("the conversation", |c| c.buffer(nick).is_some());
+        self.open(nick);
+    }
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn two_people_write_encrypted() {
+    let server = Server::start(E2EE);
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    let mut bob = Client::online(&server, "bob", &["#test"]);
+    for client in [&mut alice, &mut bob] {
+        client.until("the keys", |c| c.status() == KeyStatus::Ready);
+    }
+    // In a direct conversation that only one of them turns on.
+    alice.query("bob");
+    alice.encrypt("bob", true);
+    // At once: nothing may slip through while it is being turned on.
+    alice.write("bob", "Geheim \u{1f511}");
+    alice.until("encryption", |c| c.encrypts("bob"));
+    alice
+        .until("the echo", |c| c.find("Geheim \u{1f511}").is_some_and(|m| m.delivery == Delivery::Confirmed));
+    assert_eq!(alice.seal_of("Geheim \u{1f511}"), Some(Seal::Verified));
+    bob.until("the conversation", |c| c.buffer("alice").is_some());
+    bob.open("alice");
+    bob.until("the message", |c| c.seal_of("Geheim \u{1f511}") == Some(Seal::Known));
+    bob.until("encryption", |c| c.encrypts("alice"));
+    bob.until("the notice", |c| {
+        c.notices
+            .iter()
+            .any(|n| matches!(n, Notice::Mentioned { message, .. } if message.text.starts_with("Geheim")))
+    });
+    // An answer, a reaction and a long text go back encrypted as well.
+    let msgid = bob.find("Geheim \u{1f511}").unwrap().msgid.clone().unwrap();
+    let input = input::parse("/me antwortet").unwrap();
+    bob.engine.send(Command::Input { buffer: bob.id("alice"), input, reply_to: Some(msgid.clone()) });
+    bob.engine.send(Command::React {
+        buffer: bob.id("alice"),
+        msgid: msgid.clone(),
+        emoji: "👍".into(),
+        on: true,
+    });
+    let long = "Zeile mit Worten\n".repeat(200);
+    bob.write("alice", &long);
+    alice.until("the answer", |c| {
+        c.find("antwortet")
+            .is_some_and(|m| m.kind == MessageKind::Action && m.reply_to.as_ref() == Some(&msgid))
+    });
+    alice.until("the reaction", |c| c.find("Geheim \u{1f511}").is_some_and(|m| m.reactions.len() == 1));
+    let whole = |c: &Client| {
+        let parts = c.messages.iter().filter(|m| m.text.contains("Zeile mit"));
+        parts.map(|m| m.text.as_str()).collect::<String>()
+    };
+    alice.until("the long text", |c| whole(c).trim_end() == long.trim_end());
+
+    // The server has seen nothing of it.
+    drop(bob);
+    let files = walk(server.dir.path());
+    assert!(!files.is_empty());
+    for path in files {
+        let bytes = std::fs::read(&path).unwrap();
+        for word in ["Geheim", "antwortet", "Zeile mit"] {
+            assert!(!bytes.windows(word.len()).any(|w| w == word.as_bytes()), "{word} in {}", path.display());
+        }
+    }
+
+    // What the person typed by hand does not slip through.
+    alice.write("bob", "/raw PRIVMSG bob :readable");
+    alice.until("the refusal", |c| {
+        c.notices.iter().any(|n| matches!(n, Notice::NotEncrypted { code: "raw", .. }))
+    });
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn a_channel_can_ask_for_encryption() {
+    let mut server = Server::start(E2EE);
+    let mut alice = Client::online(&server, "alice", &["#test"]);
+    let mut bob = Client::online(&server, "bob", &["#test"]);
+    for client in [&mut alice, &mut bob] {
+        client.until("the keys", |c| c.status() == KeyStatus::Ready);
+        client.open("#test");
+    }
+    let change = ModeChange { mode: "E".into(), on: true, value: None };
+    alice.act("#test", Act::Change { topic: None, modes: vec![change] });
+    for client in [&mut alice, &mut bob] {
+        client.until("encryption", |c| c.buffer("#test").is_some_and(|b| b.secrecy.on && b.secrecy.required));
+    }
+    alice.write("#test", "Nur für uns");
+    bob.until("the message", |c| c.seal_of("Nur für uns") == Some(Seal::Known));
+    let readers = alice.ask(
+        Question::Keys(KeyQuestion::Readers {
+            conversation: "#test".into(),
+            accounts: vec![],
+            without: vec![],
+        }),
+        |a| matches!(a, Answer::Readers { .. }),
+    );
+    let Answer::Readers { readers, complete: true, .. } = readers else { panic!("{readers:?}") };
+    assert_eq!((readers[0].account.as_str(), readers[0].devices), ("bob", 1));
+
+    // The same number on both sides; comparing it changes the next message.
+    let number = |client: &mut Client, account: &str| {
+        let question = Question::Keys(KeyQuestion::Safety { account: account.into() });
+        match client.ask(question, |a| matches!(a, Answer::Safety { .. })) {
+            Answer::Safety { safety: Some(safety), .. } => safety,
+            other => panic!("{other:?}"),
+        }
+    };
+    let (theirs, mine) = (number(&mut alice, "bob"), number(&mut bob, "alice"));
+    assert_eq!(theirs.number, mine.number);
+    let trust = KeyQuestion::Trust { account: "alice".into(), public: mine.key, verified: true };
+    bob.keys(trust, "key-trust");
+    alice.write("#test", "Verglichen");
+    bob.until("the message", |c| c.seal_of("Verglichen") == Some(Seal::Verified));
+
+    // After a start of the server everything goes on.
+    server.stop();
+    alice.until("offline", |c| c.phase() != Phase::Online);
+    bob.until("offline", |c| c.phase() != Phase::Online);
+    server.start_again();
+    for client in [&mut alice, &mut bob] {
+        client.until("the keys", |c| c.status() == KeyStatus::Ready);
+        client.until("joined", |c| c.buffer("#test").is_some_and(|b| b.joined));
+        client.until("the members", |c| c.members.len() == 2);
+    }
+    bob.write("#test", "Wieder da");
+    alice.until("the message", |c| c.seal_of("Wieder da") == Some(Seal::Known));
+    assert_eq!(alice.messages.iter().filter(|m| m.text == "Verglichen").count(), 1);
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn a_second_device_is_approved() {
+    let server = Server::start(E2EE);
+    let mut bob = Client::online(&server, "bob", &[]);
+    let mut first = Client::online(&server, "alice", &[]);
+    first.until("the keys", |c| c.status() == KeyStatus::Ready);
+    bob.until("the keys", |c| c.status() == KeyStatus::Ready);
+    let mut second = Client::online(&server, "alice", &[]);
+    second.until("a code", |c| c.status() == KeyStatus::Pending && c.networks[0].keys.code.is_some());
+    first.until("the other device", |c| c.networks[0].keys.waiting == 1);
+    assert!(first.notices.contains(&Notice::DeviceWaits));
+    let code = second.networks[0].keys.code.clone().unwrap();
+    let device = first.key_devices().into_iter().find(|d| d.state == DeviceState::Pending).unwrap().device;
+    let approve = |code: &str| KeyQuestion::Approve { device: device.clone(), code: code.into() };
+    let done = |code: &str| Outcome::Done { code: code.into() };
+    assert_eq!(first.keys(approve("ABCD"), "key-approve"), done("wrong-code"));
+    assert_eq!(first.keys(approve(&code), "key-approve"), done("done"));
+    second.until("the approval", |c| c.status() == KeyStatus::Ready);
+
+    // Both read what somebody writes, and what the other one writes.
+    bob.query("alice");
+    bob.encrypt("alice", true);
+    bob.until("encryption", |c| c.encrypts("alice"));
+    bob.write("alice", "An beide");
+    for client in [&mut first, &mut second] {
+        client.until("the conversation", |c| c.buffer("bob").is_some());
+        client.open("bob");
+        client.until("the message", |c| c.seal_of("An beide").is_some_and(Seal::is_open));
+    }
+    second.write("bob", "Vom zweiten");
+    first.until("the own message", |c| c.seal_of("Vom zweiten") == Some(Seal::Verified));
+
+    // With a new key, others stop until somebody has looked.
+    second.keys(KeyQuestion::Reset, "key-reset");
+    first.until("the end", |c| c.status() != KeyStatus::Ready);
+    bob.write("alice", "Bist du es?");
+    bob.until("the warning", |c| {
+        c.find("Bist du es?")
+            .is_some_and(|m| matches!(m.delivery, Delivery::Unsealed { code: "changed", .. }))
+    });
 }

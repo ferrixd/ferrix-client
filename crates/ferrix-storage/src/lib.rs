@@ -2,13 +2,16 @@
 //!
 //! The whole file is encrypted with SQLCipher, the search index included.
 
+mod keys;
 mod model;
 mod search;
 
-pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction};
+pub use keys::Keys;
+pub use model::{ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction, Seal, Sealed};
 pub use search::{Hit, Query};
 
 use std::path::Path;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
 use serde::Serialize;
@@ -120,7 +123,8 @@ PRAGMA user_version = 1;
 ";
 
 /// What each version adds to the one before, from version 2 on.
-const CHANGES: &[&str] = &["
+const CHANGES: &[&str] = &[
+    "
 ALTER TABLE buffers ADD COLUMN channel_key TEXT;
 ALTER TABLE messages ADD COLUMN voice TEXT;
 CREATE TABLE ignored (
@@ -129,12 +133,34 @@ CREATE TABLE ignored (
     account TEXT,
     PRIMARY KEY (network, nick)
 ) WITHOUT ROWID;
-"];
+",
+    "
+ALTER TABLE messages ADD COLUMN sealed TEXT;
+ALTER TABLE messages ADD COLUMN seal INTEGER NOT NULL DEFAULT 0;
+CREATE TRIGGER messages_changed AFTER UPDATE OF text, plain ON messages BEGIN
+    INSERT INTO messages_index(messages_index, rowid, text)
+    VALUES ('delete', old.id, coalesce(old.plain, old.text));
+    INSERT INTO messages_index(rowid, text) VALUES (new.id, coalesce(new.plain, new.text));
+END;
+CREATE TABLE keys (
+    network INTEGER NOT NULL REFERENCES networks(id) ON DELETE CASCADE,
+    account TEXT NOT NULL,
+    key TEXT NOT NULL,
+    value BLOB NOT NULL,
+    PRIMARY KEY (network, account, key)
+) WITHOUT ROWID;
+",
+];
 
 /// The database.
 #[derive(Debug)]
 pub struct Store {
-    db: Connection,
+    /// [`Keys`] uses the same connection, from elsewhere.
+    db: Arc<Mutex<Connection>>,
+}
+
+fn locked(db: &Mutex<Connection>) -> MutexGuard<'_, Connection> {
+    db.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Store {
@@ -186,7 +212,29 @@ impl Store {
         }
         tx.pragma_update(None, "user_version", i64::try_from(latest).unwrap_or(i64::MAX))?;
         tx.commit()?;
-        Ok(Self { db })
+        Ok(Self { db: Arc::new(Mutex::new(db)) })
+    }
+
+    fn db(&self) -> MutexGuard<'_, Connection> {
+        locked(&self.db)
+    }
+
+    /// What the encryption keeps for an account on a network.
+    #[must_use]
+    pub fn keys(&self, network: i64, account: &str) -> Keys {
+        Keys { db: Arc::clone(&self.db), network, account: account.to_owned() }
+    }
+
+    /// The accounts that have a value under this key, with it.
+    ///
+    /// # Errors
+    ///
+    /// SQLite fails.
+    pub fn key_of_all(&self, network: i64, key: &str) -> Result<Vec<(String, Vec<u8>)>> {
+        let db = self.db();
+        let mut statement = db.prepare("SELECT account, value FROM keys WHERE network = ?1 AND key = ?2")?;
+        let rows = statement.query_map(params![network, key], |row| Ok((row.get(0)?, row.get(1)?)))?;
+        Ok(rows.collect::<std::result::Result<_, _>>()?)
     }
 
     /// The first id that no message has yet.
@@ -195,8 +243,8 @@ impl Store {
     ///
     /// SQLite fails; so for all methods below.
     pub fn next_id(&self) -> Result<i64> {
-        let next =
-            self.db.query_row("SELECT coalesce(max(id), 0) + 1 FROM messages", [], |row| row.get(0))?;
+        let db = self.db();
+        let next = db.query_row("SELECT coalesce(max(id), 0) + 1 FROM messages", [], |row| row.get(0))?;
         Ok(next)
     }
 
@@ -204,16 +252,17 @@ impl Store {
 
     /// Adds a network and returns its id.
     pub fn add_network<T: Serialize>(&self, config: &T, password: &str) -> Result<i64> {
-        self.db.execute(
+        let db = self.db();
+        db.execute(
             "INSERT INTO networks (config, password) VALUES (?1, ?2)",
             params![serde_json::to_string(config)?, password],
         )?;
-        Ok(self.db.last_insert_rowid())
+        Ok(db.last_insert_rowid())
     }
 
     /// Changes a network.
     pub fn update_network<T: Serialize>(&self, id: i64, config: &T, password: &str) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "UPDATE networks SET config = ?2, password = ?3 WHERE id = ?1",
             params![id, serde_json::to_string(config)?, password],
         )?;
@@ -222,7 +271,8 @@ impl Store {
 
     /// Every network with its password.
     pub fn networks<T: DeserializeOwned>(&self) -> Result<Vec<(i64, T, Zeroizing<String>)>> {
-        let mut statement = self.db.prepare("SELECT id, config, password FROM networks ORDER BY id")?;
+        let db = self.db();
+        let mut statement = db.prepare("SELECT id, config, password FROM networks ORDER BY id")?;
         let rows = statement
             .query_map([], |row| Ok((row.get(0)?, row.get::<_, String>(1)?, Zeroizing::new(row.get(2)?))))?;
         rows.map(|row| {
@@ -234,7 +284,8 @@ impl Store {
 
     /// Deletes a network with all its messages.
     pub fn remove_network(&mut self, id: i64) -> Result<()> {
-        let tx = self.db.transaction()?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
         // Not left to the foreign key: the index must follow each message.
         tx.execute("DELETE FROM messages WHERE network = ?1", [id])?;
         tx.execute("DELETE FROM networks WHERE id = ?1", [id])?;
@@ -246,7 +297,8 @@ impl Store {
 
     /// The conversations of a network, with their keys.
     pub fn buffers(&self, network: i64) -> Result<Vec<(String, SavedBuffer)>> {
-        let mut statement = self.db.prepare(
+        let db = self.db();
+        let mut statement = db.prepare(
             "SELECT key, name, read, draft, channel_key FROM buffers WHERE network = ?1 ORDER BY key",
         )?;
         let rows = statement.query_map([network], |row| {
@@ -263,7 +315,7 @@ impl Store {
 
     /// Remembers a conversation.
     pub fn save_buffer(&self, network: i64, key: &str, name: &str) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "INSERT INTO buffers (network, key, name) VALUES (?1, ?2, ?3)
              ON CONFLICT DO UPDATE SET name = excluded.name",
             params![network, key, name],
@@ -274,14 +326,15 @@ impl Store {
     /// Takes a conversation off the list. Its messages stay until they are too
     /// old, and come back with the conversation.
     pub fn forget_buffer(&self, network: i64, key: &str) -> Result<()> {
-        self.db.execute("DELETE FROM buffers WHERE network = ?1 AND key = ?2", params![network, key])?;
+        self.db().execute("DELETE FROM buffers WHERE network = ?1 AND key = ?2", params![network, key])?;
         Ok(())
     }
 
     /// Gives a conversation another name. When there is one of that name
     /// already, both become one.
     pub fn rename_buffer(&mut self, network: i64, from: &str, to: &str, name: &str) -> Result<()> {
-        let tx = self.db.transaction()?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
         if from != to {
             for table in ["messages", "reactions"] {
                 tx.execute(
@@ -312,7 +365,7 @@ impl Store {
 
     /// Moves the read position, only ever forward.
     pub fn set_read(&self, network: i64, key: &str, time: i64) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "UPDATE buffers SET read = max(read, ?3) WHERE network = ?1 AND key = ?2",
             params![network, key, time],
         )?;
@@ -321,7 +374,7 @@ impl Store {
 
     /// Keeps what was written but not sent.
     pub fn set_draft(&self, network: i64, key: &str, text: &str) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "UPDATE buffers SET draft = ?3 WHERE network = ?1 AND key = ?2",
             params![network, key, text],
         )?;
@@ -330,7 +383,7 @@ impl Store {
 
     /// Remembers what lets one into a channel, or that nothing is needed.
     pub fn set_channel_key(&self, network: i64, key: &str, channel_key: Option<&str>) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "UPDATE buffers SET channel_key = ?3 WHERE network = ?1 AND key = ?2",
             params![network, key, channel_key],
         )?;
@@ -341,8 +394,9 @@ impl Store {
 
     /// Who is ignored.
     pub fn ignored(&self, network: i64) -> Result<Vec<Ignored>> {
+        let db = self.db();
         let mut statement =
-            self.db.prepare("SELECT nick, account FROM ignored WHERE network = ?1 ORDER BY nick")?;
+            db.prepare("SELECT nick, account FROM ignored WHERE network = ?1 ORDER BY nick")?;
         let rows =
             statement.query_map([network], |row| Ok(Ignored { nick: row.get(0)?, account: row.get(1)? }))?;
         Ok(rows.collect::<std::result::Result<_, _>>()?)
@@ -350,7 +404,8 @@ impl Store {
 
     /// Replaces the list of those who are ignored.
     pub fn set_ignored(&mut self, network: i64, people: &[Ignored]) -> Result<()> {
-        let tx = self.db.transaction()?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
         tx.execute("DELETE FROM ignored WHERE network = ?1", [network])?;
         for person in people {
             tx.execute(
@@ -371,7 +426,8 @@ impl Store {
         network: i64,
         messages: impl IntoIterator<Item = (&'a str, &'a ChatMessage)>,
     ) -> Result<()> {
-        let tx = self.db.transaction()?;
+        let mut db = self.db();
+        let tx = db.transaction()?;
         for (buffer, message) in messages {
             save(&tx, network, buffer, message)?;
         }
@@ -389,7 +445,8 @@ impl Store {
         limit: usize,
     ) -> Result<Vec<ChatMessage>> {
         let (time, id) = before.unwrap_or((i64::MAX, i64::MAX));
-        let mut statement = self.db.prepare_cached(&format!(
+        let db = self.db();
+        let mut statement = db.prepare_cached(&format!(
             "SELECT {} FROM messages m
              WHERE network = ?1 AND buffer = ?2 AND (time, id) < (?3, ?4)
              ORDER BY time DESC, id DESC LIMIT ?5",
@@ -401,7 +458,7 @@ impl Store {
         )?;
         let mut messages = rows.collect::<std::result::Result<Vec<_>, _>>()?;
         messages.reverse();
-        let mut statement = self.db.prepare_cached(
+        let mut statement = db.prepare_cached(
             "SELECT emoji, nick FROM reactions WHERE network = ?1 AND buffer = ?2 AND msgid = ?3
              ORDER BY emoji, nick",
         )?;
@@ -420,9 +477,31 @@ impl Store {
 
     /// Deletes one message for good, its entry in the search index included.
     pub fn redact(&self, network: i64, buffer: &str, msgid: &str) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "DELETE FROM messages WHERE network = ?1 AND buffer = ?2 AND msgid = ?3",
             params![network, buffer, msgid],
+        )?;
+        Ok(())
+    }
+
+    /// Saves what an encrypted message says, once it could be read.
+    pub fn unseal(&self, network: i64, buffer: &str, message: &ChatMessage) -> Result<()> {
+        let plain = ferrix_irc::format::to_plain(&message.text);
+        self.db().execute(
+            "UPDATE messages SET kind = ?4, text = ?5, plain = ?6, reply_to = ?7, voice = ?8, sealed = ?9,
+             seal = ?10 WHERE network = ?1 AND buffer = ?2 AND msgid = ?3",
+            params![
+                network,
+                buffer,
+                message.msgid,
+                message.kind.to_number(),
+                message.text,
+                (plain != message.text).then_some(plain),
+                message.reply_to,
+                message.voice,
+                message.sealed.as_ref().map(|sealed| &sealed.value).filter(|value| !value.is_empty()),
+                model::seal_to_number(message.sealed.as_deref()),
+            ],
         )?;
         Ok(())
     }
@@ -442,26 +521,26 @@ impl Store {
         } else {
             "DELETE FROM reactions WHERE network = ?1 AND buffer = ?2 AND msgid = ?3 AND emoji = ?4 AND nick = ?5"
         };
-        self.db.execute(sql, params![network, buffer, msgid, emoji, nick])?;
+        self.db().execute(sql, params![network, buffer, msgid, emoji, nick])?;
         Ok(())
     }
 
-    /// Deletes messages older than a time and returns how many.
     /// The id of a saved message.
     pub fn id_of(&self, network: i64, buffer: &str, msgid: &str) -> Result<Option<i64>> {
-        let mut statement = self
-            .db
-            .prepare_cached("SELECT id FROM messages WHERE network = ?1 AND buffer = ?2 AND msgid = ?3")?;
+        let db = self.db();
+        let mut statement =
+            db.prepare_cached("SELECT id FROM messages WHERE network = ?1 AND buffer = ?2 AND msgid = ?3")?;
         Ok(statement.query_row((network, buffer, msgid), |row| row.get(0)).optional()?)
     }
 
+    /// Deletes messages older than a time and returns how many.
     pub fn prune(&self, before: i64) -> Result<usize> {
-        Ok(self.db.execute("DELETE FROM messages WHERE time < ?1", [before])?)
+        Ok(self.db().execute("DELETE FROM messages WHERE time < ?1", [before])?)
     }
 
     /// Searches the saved messages, newest first.
     pub fn search(&self, query: &Query, limit: usize) -> Result<Vec<Hit>> {
-        search::run(&self.db, query, limit)
+        search::run(&self.db(), query, limit)
     }
 
     // --- strict transport security ---
@@ -469,7 +548,7 @@ impl Store {
     /// Keeps the promise of a host to be reachable with TLS, until a time in
     /// milliseconds. A time in the past takes the promise back.
     pub fn set_sts(&self, host: &str, port: u16, until: i64) -> Result<()> {
-        self.db.execute(
+        self.db().execute(
             "INSERT OR REPLACE INTO sts (host, port, until) VALUES (?1, ?2, ?3)",
             params![host.to_ascii_lowercase(), port, until],
         )?;
@@ -479,7 +558,7 @@ impl Store {
     /// The TLS port of a host that promised one.
     pub fn sts(&self, host: &str, now: i64) -> Result<Option<u16>> {
         Ok(self
-            .db
+            .db()
             .query_row(
                 "SELECT port FROM sts WHERE host = ?1 AND until > ?2",
                 params![host.to_ascii_lowercase(), now],
@@ -493,8 +572,9 @@ fn save(tx: &Transaction<'_>, network: i64, buffer: &str, message: &ChatMessage)
     let plain = ferrix_irc::format::to_plain(&message.text);
     tx.prepare_cached(
         "INSERT OR IGNORE INTO messages
-         (id, network, buffer, msgid, time, nick, account, kind, own, bot, text, plain, reply_to, voice)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14)",
+         (id, network, buffer, msgid, time, nick, account, kind, own, bot, text, plain, reply_to, voice,
+          sealed, seal)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
     )?
     .execute(params![
         message.id,
@@ -511,6 +591,8 @@ fn save(tx: &Transaction<'_>, network: i64, buffer: &str, message: &ChatMessage)
         (plain != message.text).then_some(plain),
         message.reply_to,
         message.voice,
+        message.sealed.as_ref().map(|sealed| &sealed.value).filter(|value| !value.is_empty()),
+        model::seal_to_number(message.sealed.as_deref()),
     ])?;
     if let Some(msgid) = &message.msgid {
         for reaction in &message.reactions {

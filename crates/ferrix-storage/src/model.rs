@@ -81,6 +81,17 @@ pub enum Delivery {
     Unknown,
     /// The server refused it, for this reason.
     Failed(String),
+    /// It was not sent, because it could not be encrypted. The code says why;
+    /// sometimes it is about somebody.
+    Unsealed { code: &'static str, who: String },
+}
+
+impl Delivery {
+    /// Whether the message may be tried again, or taken away.
+    #[must_use]
+    pub const fn is_lost(&self) -> bool {
+        matches!(self, Self::Unknown | Self::Failed(_) | Self::Unsealed { .. })
+    }
 }
 
 /// One emoji below a message, and who chose it.
@@ -97,6 +108,67 @@ pub struct Preview {
     pub snippet: String,
     /// The address of a picture, or empty.
     pub image: String,
+}
+
+/// How an encrypted message was read, or why it could not be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Seal {
+    /// It is being decrypted.
+    Waiting,
+    /// Read; the person compared the key of the sender.
+    Verified,
+    /// Read, with the key that was always seen for the sender.
+    Known,
+    /// Read, but the sender had another key before.
+    Changed,
+    /// The key for it is missing. It may still come.
+    Unknown,
+    /// It is not from who sent it, or not for this conversation.
+    Foreign,
+    /// It was seen before as another message.
+    Replay,
+    Broken,
+}
+
+/// What is known about an encrypted message.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Sealed {
+    pub seal: Seal,
+    /// The ciphertext, as long as it could not be read.
+    pub value: String,
+}
+
+impl Seal {
+    #[must_use]
+    pub const fn is_open(self) -> bool {
+        matches!(self, Self::Verified | Self::Known | Self::Changed)
+    }
+}
+
+pub(crate) fn seal_to_number(sealed: Option<&Sealed>) -> i64 {
+    match sealed.map(|sealed| sealed.seal) {
+        None => 0,
+        Some(Seal::Verified) => 1,
+        Some(Seal::Known) => 2,
+        Some(Seal::Changed) => 3,
+        Some(Seal::Waiting | Seal::Unknown) => 4,
+        Some(Seal::Foreign) => 5,
+        Some(Seal::Replay) => 6,
+        Some(Seal::Broken) => 7,
+    }
+}
+
+const fn seal_from_number(number: i64) -> Option<Seal> {
+    Some(match number {
+        0 => return None,
+        1 => Seal::Verified,
+        2 => Seal::Known,
+        3 => Seal::Changed,
+        4 => Seal::Unknown,
+        5 => Seal::Foreign,
+        6 => Seal::Replay,
+        _ => Seal::Broken,
+    })
 }
 
 /// A line in a conversation.
@@ -119,6 +191,8 @@ pub struct ChatMessage {
     pub bot: bool,
     /// A voice message: its length and waveform as the sender wrote them.
     pub voice: Option<String>,
+    /// Whether it came encrypted, and how that went.
+    pub sealed: Option<Arc<Sealed>>,
     /// Only this person sees it. Not saved.
     pub aside: bool,
     pub preview: Option<Arc<Preview>>,
@@ -156,8 +230,8 @@ impl ChatMessage {
     }
 }
 
-pub(crate) const COLUMNS: &str =
-    "m.id, m.msgid, m.time, m.nick, m.account, m.kind, m.text, m.reply_to, m.own, m.bot, m.voice";
+pub(crate) const COLUMNS: &str = "m.id, m.msgid, m.time, m.nick, m.account, m.kind, m.text, m.reply_to, m.own, m.bot, m.voice, \
+     m.sealed, m.seal";
 
 pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<ChatMessage> {
     Ok(ChatMessage {
@@ -172,6 +246,13 @@ pub(crate) fn from_row(row: &Row<'_>) -> rusqlite::Result<ChatMessage> {
         own: row.get(8)?,
         bot: row.get(9)?,
         voice: row.get(10)?,
+        sealed: match seal_from_number(row.get(12)?) {
+            Some(seal) => {
+                let value = row.get::<_, Option<String>>(11)?.unwrap_or_default();
+                Some(Arc::new(Sealed { seal, value }))
+            }
+            None => None,
+        },
         ..ChatMessage::default()
     })
 }

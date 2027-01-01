@@ -284,7 +284,7 @@ ColumnLayout {
                 font.family: Theme.classic ? "monospace" : Qt.application.font.family
                 textFormat: TextArea.PlainText
                 background: null
-                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : qsTr("Message to %1").arg(Ferrix.current.name)
+                placeholderText: Ferrix.current.kind === "server" ? qsTr("Command, such as /join #channel") : (Ferrix.current.secrecy && Ferrix.current.secrecy.on ? qsTr("Message to %1 (encrypted)") : qsTr("Message to %1")).arg(Ferrix.current.name)
                 Accessible.name: placeholderText
                 onTextChanged: {
                     composer.problem = "";

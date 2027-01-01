@@ -175,8 +175,8 @@ note = "Phase 5."
 
 [[capability]]
 name = "ferrix.chat/e2ee"
-state = "planned"
-note = "Phase 5. Experimental and off by default in ferrixd."
+state = "interoperable"
+note = "Experimental and off by default in ferrixd."
 
 [[capability]]
 name = "sts"

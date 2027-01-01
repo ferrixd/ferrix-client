@@ -524,6 +524,10 @@ impl Session {
             buffer.channel_key.clone_from(&value);
             self.changes.store.push(StoreOp::ChannelKey { key: key.to_owned(), channel_key: value.clone() });
         }
+        if mode == "E" {
+            self.changes.buffers = true;
+            self.changes.bots = true;
+        }
         match value {
             Some(value) => buffer.modes.insert(mode, value),
             None => buffer.modes.remove(&mode),

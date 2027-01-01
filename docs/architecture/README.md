@@ -13,6 +13,7 @@
 | `ferrix-storage` | The encrypted database and the search in it |
 | `ferrix-settings` | The settings of the person |
 | `ferrix-files` | Encryption, transfer and pictures of files that are shared |
+| `ferrix-e2ee` | Encrypted messages: keys, devices, trust, and groups of MLS |
 | `ferrix-audio` | Plays sound and records voice messages |
 | `ferrix-core` | `Session`: what one connection means. `Engine`: runs all of them |
 | `ferrix-cli` | A client for the command line |
@@ -39,6 +40,11 @@ stability, so it is fixed to the commit of release 1.18.0 and wrapped by
 
 **Nobody looks at versions.** What a server can do comes from its capabilities
 and ISUPPORT alone.
+
+**Keys have a worker of their own.** Encrypting can wait for the server, so it
+happens in a task for each network. The session decides who may read and what to
+do with the result; the worker knows nothing about conversations. Everything it
+needs is in the database, so nothing is lost when Ferrix ends at any moment.
 
 **A message is never sent twice by itself.** If the connection is lost before
 the server confirmed a message, its state is unknown. Ferrix looks for it in the
