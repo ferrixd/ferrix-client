@@ -228,6 +228,12 @@ pub(crate) enum Request {
         at: u64,
     },
     StopSound,
+    /// Gets the video that a link leads to, for the player of the toolkit.
+    Watch {
+        network: i64,
+        link: String,
+    },
+    StopWatching,
     /// Starts a voice message for a conversation.
     Record {
         id: Id,

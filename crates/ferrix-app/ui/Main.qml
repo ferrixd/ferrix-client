@@ -203,6 +203,7 @@ ApplicationWindow {
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
             onPictureRequested: (link, name) => pictureDialog.begin(link, name)
+            onVideoRequested: (link, name) => videoDialog.begin(link, name)
             onEncryptionRequested: account => encryptionDialog.begin(account)
             onDevicesRequested: accountDialog.begin()
             onChannelRequested: channelDialog.begin("settings")
@@ -358,6 +359,7 @@ ApplicationWindow {
     ModerationDialog { id: moderationDialog }
     ProfileDialog { id: profileDialog }
     PictureDialog { id: pictureDialog }
+    VideoDialog { id: videoDialog }
     PersonDialog {
         id: personDialog
         onModerationRequested: (what, nick, member) => moderationDialog.begin(what, nick, member)

@@ -130,6 +130,9 @@ pub(crate) struct Presenter<S> {
     sounds: Option<mpsc::UnboundedReceiver<ferrix_audio::Event>>,
     /// The sound that is fetched to be played, and from where on.
     sound: Option<(String, Duration)>,
+    /// The video that is watched, and its file once it is there. The file is
+    /// deleted with it.
+    film: Option<(String, Option<tempfile::TempDir>)>,
     /// Where the voice message goes that is recorded.
     recording: Option<BufferId>,
     calls: calls::Calls,
@@ -180,6 +183,7 @@ impl<S: Screen> Presenter<S> {
             audio,
             sounds: Some(sounds),
             sound: None,
+            film: None,
             recording: None,
             calls: calls::Calls::default(),
             studio: None,
@@ -382,6 +386,13 @@ impl<S: Screen> Presenter<S> {
                 self.sound = None;
                 self.audio.stop();
             }
+            Request::Watch { network, link } => {
+                self.sound = None;
+                self.audio.stop();
+                self.film = Some((link.clone(), None));
+                self.send(Command::Fetch { network, link, want: Want::Content });
+            }
+            Request::StopWatching => self.film = None,
             Request::Record { id } => {
                 self.sound = None;
                 self.recording = Some(id.0);
@@ -579,6 +590,13 @@ impl<S: Screen> Presenter<S> {
             Update::Uploads(uploads) => {
                 self.uploads = uploads;
                 self.show_uploads();
+            }
+            Update::Fetched { link, want: Want::Content, result }
+                if self.film.as_ref().is_some_and(|(film, _)| *film == link) =>
+            {
+                let (event, file) = files::film(&link, &result);
+                self.film = Some((link, file));
+                self.screen.event(event.to_string());
             }
             Update::Fetched { link, result: Ok(Fetched::Content(opened)), .. } => {
                 // Unless something else was wanted in the meantime.

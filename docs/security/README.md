@@ -21,6 +21,10 @@
   here and says why. A changed key stops everything until the person accepts it.
   Each message has a key of its own that is deleted after its use. What was
   decrypted is in the database of the device, like all other messages.
+- **Videos** are played by the multimedia part of Qt, which wants a file. Ferrix
+  decrypts the video into a directory only the person can read, in memory where
+  the system has one, and deletes it when the player closes. After a crash it
+  can stay behind. Lists that lead to other addresses are not played.
 - **Passkeys** stay on the security key. Ferrix signs as
   `https://<domain of the server>`, always asks the key to check the person, and
   only does so over TLS. What it keeps afterwards is a login token of the

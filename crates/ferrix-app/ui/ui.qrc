@@ -38,6 +38,8 @@
     <file>NetworkDialog.qml</file>
     <file>Passkeys.qml</file>
     <file>PersonDialog.qml</file>
+    <file>VideoDialog.qml</file>
+    <file>VideoPlayer.qml</file>
     <file>Phone.qml</file>
     <file>PictureDialog.qml</file>
     <file>ProfileDialog.qml</file>

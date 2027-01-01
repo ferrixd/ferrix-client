@@ -8,8 +8,8 @@ use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair, KeyPair
 use ferrix_core::passkey::{KeyHolder, KeyProblem, Made, Make, SecurityKey, Sign, Signed};
 
 use super::{
-    Answer, Client, Command, Enroll, Enrolled, NetworkConfig, Outcome, Phase, Question, Secret, Server,
-    Settings,
+    Answer, Client, Command, Enroll, Enrolled, NetworkConfig, Outcome, Phase, Purpose, Question, Secret,
+    Server, Settings, Source, free_port,
 };
 
 const PASSKEYS: &str = r#"
@@ -110,7 +110,19 @@ fn list(client: &mut Client) -> Vec<ferrix_core::passkey::Passkey> {
 #[test]
 #[ignore = "needs FERRIXD_BIN"]
 fn a_passkey_logs_in() {
-    let server = Server::start(PASSKEYS);
+    let port = free_port();
+    let server = Server::start(&format!(
+        r#"{PASSKEYS}
+        [web]
+        bind = "127.0.0.1:{port}"
+        public_url = "https://localhost:{port}"
+        [filehost]
+        enabled = true
+        [filehost.storage]
+        kind = "local"
+        path = "uploads"
+        "#
+    ));
     let pin = Client::online(&server, "bob", &[]).networks[0].config.pin;
     let config = NetworkConfig {
         host: "localhost".into(),
@@ -165,6 +177,14 @@ fn a_passkey_logs_in() {
         c.networks.first().is_some_and(|n| n.phase == Phase::Online && n.account.as_deref() == Some("dora"))
     });
     assert!(list(&mut other)[0].last_used > 0);
+    // Files go up with the token as well.
+    other.until("the channel", |c| c.buffer("#test").is_some_and(|b| b.joined));
+    other.open("#test");
+    let source =
+        Source::Data { name: "a.txt".into(), mime: "text/plain".into(), data: Arc::new(b"a".to_vec()) };
+    let purpose = Purpose::Message { buffer: other.id("#test"), voice: None };
+    other.engine.send(Command::Upload { source, purpose });
+    other.until("the link", |c| c.messages.iter().any(|m| m.text.contains("#fxe1.f.")));
     other.reconnect();
     other.until("again", |c| c.phase() == Phase::Online);
     // This ends all tokens, but this device gets another one.

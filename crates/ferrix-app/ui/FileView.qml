@@ -17,6 +17,7 @@ Item {
     readonly property bool shown: !!loaded && !loaded.problem
 
     signal pictureRequested(string link, string name)
+    signal videoRequested(string link, string name)
 
     implicitWidth: shown ? image.width : file.kind === "audio" ? player.implicitWidth : box.implicitWidth
     implicitHeight: shown ? image.height : file.kind === "audio" ? player.implicitHeight : box.implicitHeight
@@ -107,6 +108,11 @@ Item {
                 visible: !!view.loaded && !!view.loaded.problem && view.loaded.problem.why === "lost"
                 text: qsTr("Try again")
                 onClicked: Ferrix.fetch("picture", view.file.link)
+            }
+            TextButton {
+                visible: view.file.kind === "video"
+                text: Ferrix.mayLoad(view.file.address) ? qsTr("Play") : qsTr("Play from %1").arg(Ferrix.hostOf(view.file.address))
+                onClicked: view.videoRequested(view.file.link, view.file.name)
             }
             TextButton {
                 visible: !view.isPicture || !!view.loaded

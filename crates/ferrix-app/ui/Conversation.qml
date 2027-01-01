@@ -22,6 +22,7 @@ Rectangle {
     signal encryptionRequested(string account)
     signal devicesRequested
     signal pictureRequested(string link, string name)
+    signal videoRequested(string link, string name)
     signal callDevicesRequested
     signal surfacesRequested
     signal callInviteRequested
@@ -298,6 +299,7 @@ Rectangle {
                 onKeyRequested: account => conversation.encryptionRequested(account)
                 onRedactRequested: redact.ask(message)
                 onPictureRequested: (link, name) => conversation.pictureRequested(link, name)
+                onVideoRequested: (link, name) => conversation.videoRequested(link, name)
                 onEditRequested: {
                     // What is already in the field is not lost.
                     const before = composer.input.text.trim();

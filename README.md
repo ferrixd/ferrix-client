@@ -20,7 +20,7 @@ Ferrix talks only to the servers you enter.
 - End-to-end encrypted messages, with keys to compare and devices to approve,
   together with the web client of ferrixd
 - Login with a password or with a passkey on a security key
-- Files, pictures and voice messages, encrypted before the upload
+- Files, pictures, videos and voice messages, encrypted before the upload
 - Calls with sound, camera and shared screens, between two people and in channels
 - Profiles, moderation, ignoring people, and the commands of bots
 - Notifications of the system
@@ -50,6 +50,10 @@ sudo apt install build-essential perl cmake libgl-dev libasound2-dev qt6-base-de
   qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
   qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel fonts-noto-color-emoji
 ```
+
+Videos also want `qml6-module-qtmultimedia`, and on Ubuntu 24.04 the packages
+`gstreamer1.0-plugins-good` and `gstreamer1.0-libav`. Without them, they can be
+saved.
 
 ```sh
 cargo xtask doctor   # says what is missing

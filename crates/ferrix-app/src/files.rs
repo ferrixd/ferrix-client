@@ -8,9 +8,10 @@ use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use ferrix_audio::{AudioError, Event};
 use ferrix_core::{Fetched, FileProblem, Source, Want};
-use ferrix_files::{Kind, Link, container, picture};
+use ferrix_files::{Kind, Link, Opened, container, picture};
 use ferrix_irc::format;
 use serde_json::{Value, json};
+use tempfile::TempDir;
 
 use crate::request;
 
@@ -84,6 +85,49 @@ pub(crate) fn fetched(link: &str, want: &Want, result: &Result<Fetched, FileProb
     value
 }
 
+/// Whether this is a container of videos. A player would also follow lists of
+/// addresses, and tell their hosts about the person.
+fn is_film(content: &[u8]) -> bool {
+    content.get(4..8) == Some(b"ftyp")
+        || [&b"\x1a\x45\xdf\xa3"[..], b"OggS"].iter().any(|m| content.starts_with(m))
+}
+
+/// Puts a video where the player of the toolkit can read it, and nobody else:
+/// in memory where the system has such a place for programs.
+fn film_file(opened: &Opened) -> std::io::Result<(TempDir, PathBuf)> {
+    let runtime = directories::BaseDirs::new().and_then(|dirs| dirs.runtime_dir().map(PathBuf::from));
+    let make = |place: PathBuf| {
+        let mut builder = tempfile::Builder::new();
+        builder.prefix("ferrix-");
+        #[cfg(unix)]
+        builder.permissions(std::os::unix::fs::PermissionsExt::from_mode(0o700));
+        let dir = builder.tempdir_in(place)?;
+        let path = dir.path().join("video");
+        std::fs::write(&path, &opened.content)?;
+        Ok((dir, path))
+    };
+    // There may be too little memory for it.
+    runtime.map_or_else(
+        || make(std::env::temp_dir()),
+        |dir| make(dir).or_else(|_: std::io::Error| make(std::env::temp_dir())),
+    )
+}
+
+pub(crate) fn film(link: &str, result: &Result<Fetched, FileProblem>) -> (Value, Option<TempDir>) {
+    let problem = |problem: Value| (json!({ "what": "film", "link": link, "problem": problem }), None);
+    match result {
+        Ok(Fetched::Content(opened)) if is_film(&opened.content) => match film_file(opened) {
+            Ok((dir, path)) => {
+                let source = url::Url::from_file_path(path).ok().map(String::from);
+                (json!({ "what": "film", "link": link, "source": source }), Some(dir))
+            }
+            Err(error) => problem(json!({ "why": "not-saved", "text": error.to_string() })),
+        },
+        Ok(_) => problem(json!({ "why": "format", "text": "" })),
+        Err(other) => problem(json!(other)),
+    }
+}
+
 /// A voice message under a name with the time, as in the web client.
 pub(crate) fn voice(data: Vec<u8>) -> Source {
     let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H-%M-%S");
@@ -148,6 +192,27 @@ fn read_voice(tag: &str) -> Option<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_film_is_gone_afterwards() {
+        let opened = |content: &[u8]| {
+            let (name, mime) = ("../x.webm".into(), String::new());
+            Ok(Fetched::Content(Arc::new(Opened { name, mime, content: content.into() })))
+        };
+        let (event, dir) = film("l", &opened(b"\x1a\x45\xdf\xa3..."));
+        let path = url::Url::parse(event["source"].as_str().unwrap()).unwrap().to_file_path().unwrap();
+        assert!(path.exists() && path.starts_with(dir.as_ref().unwrap().path()));
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt as _;
+            let mode = dir.as_ref().unwrap().path().metadata().unwrap().permissions().mode();
+            assert_eq!(mode & 0o777, 0o700);
+        }
+        drop(dir);
+        assert!(!path.exists());
+        let (event, dir) = film("l", &opened(b"#EXTM3U\nhttps://a.b/"));
+        assert!(event["problem"]["why"] == "format" && dir.is_none());
+    }
 
     #[test]
     fn finds_files() {

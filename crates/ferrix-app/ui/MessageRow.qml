@@ -36,6 +36,7 @@ Item {
     signal replyRequested
     signal editRequested
     signal pictureRequested(string link, string name)
+    signal videoRequested(string link, string name)
     signal redactRequested
     /// Somebody's key is to be looked at.
     signal keyRequested(string account)
@@ -269,7 +270,7 @@ Item {
                 // --- files ---
                 Repeater {
                     model: row.message.files
-                    FileView { onPictureRequested: (link, name) => row.pictureRequested(link, name) }
+                    FileView { onPictureRequested: (link, name) => row.pictureRequested(link, name); onVideoRequested: (link, name) => row.videoRequested(link, name) }
                 }
 
                 // --- what the server found out about a link ---
@@ -293,6 +294,7 @@ Item {
                             modelData: ({ kind: "image", link: address, address: address, encrypted: false, name: "" })
                             visible: shown
                             onPictureRequested: (link, name) => row.pictureRequested(link, name)
+                            onVideoRequested: (link, name) => row.videoRequested(link, name)
                         }
                         Label { Layout.fillWidth: true; text: row.message.preview ? row.message.preview.title : ""; font.weight: Font.DemiBold; maximumLineCount: 2; elide: Text.ElideRight }
                         Label { visible: text !== ""; Layout.fillWidth: true; text: row.message.preview ? row.message.preview.snippet : ""; color: Theme.muted; font.pixelSize: Theme.small; maximumLineCount: 3; elide: Text.ElideRight }

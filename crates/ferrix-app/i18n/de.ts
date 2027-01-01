@@ -1898,6 +1898,14 @@
         <source>Save</source>
         <translation>Speichern</translation>
     </message>
+    <message>
+        <source>Play</source>
+        <translation>Abspielen</translation>
+    </message>
+    <message>
+        <source>Play from %1</source>
+        <translation>Von %1 abspielen</translation>
+    </message>
 </context>
 <context>
     <name>HelpDialog</name>
@@ -3872,6 +3880,60 @@
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>VideoDialog</name>
+    <message>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <source>This video cannot be played here.</source>
+        <translation>Dieses Video lässt sich hier nicht abspielen.</translation>
+    </message>
+    <message>
+        <source>The multimedia part of Qt is missing, so videos cannot be played. You can save the video instead.</source>
+        <translation>Der Multimedia-Teil von Qt fehlt, deshalb lassen sich Videos nicht abspielen. Du kannst das Video stattdessen speichern.</translation>
+    </message>
+    <message>
+        <source>Loading …</source>
+        <translation>Wird geladen …</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
+    </message>
+</context>
+<context>
+    <name>VideoPlayer</name>
+    <message>
+        <source>This video cannot be played here.</source>
+        <translation>Dieses Video lässt sich hier nicht abspielen.</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <source>Pause</source>
+        <translation>Pause</translation>
+    </message>
+    <message>
+        <source>Play</source>
+        <translation>Abspielen</translation>
+    </message>
+    <message>
+        <source>Position in the video</source>
+        <translation>Stelle im Video</translation>
+    </message>
+    <message>
+        <source>Sound on</source>
+        <translation>Ton an</translation>
+    </message>
+    <message>
+        <source>Sound off</source>
+        <translation>Ton aus</translation>
     </message>
 </context>
 <context>
