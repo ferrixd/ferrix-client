@@ -132,7 +132,7 @@ impl<S: Screen> Presenter<S> {
     }
 
     /// A call goes on without a window, and with the headset.
-    pub(super) fn tell_call(&mut self, active: Option<(String, bool)>, caller: Option<(String, String)>) {
+    pub(super) fn tell_call(&mut self, active: Option<(String, bool)>) {
         if !PHONE {
             return;
         }
@@ -141,6 +141,13 @@ impl<S: Screen> Presenter<S> {
             self.phone.call = Some(call);
             let peer = active.map(|(peer, _)| peer);
             self.screen.system("call", &json!({ "on": call.0, "video": call.1, "peer": peer }));
+        }
+    }
+
+    /// Lets the phone ring, or stops that.
+    pub(super) fn tell_ringing(&mut self, caller: Option<(String, String)>) {
+        if !PHONE {
+            return;
         }
         let rings = caller.as_ref().map(|(who, _)| who.clone());
         if self.phone.rings != rings {
