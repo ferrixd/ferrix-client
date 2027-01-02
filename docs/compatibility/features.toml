@@ -135,6 +135,11 @@ state = "interoperable"
 note = "Between two people and in channels, with sound, camera and shared screens, encrypted end to end, also with the web client. Through the media server of ferrixd they are tested without a window. Only tried on Linux with X11, and with a test camera; the mouse pointer is not in a shared screen there. Not in the command line."
 
 [[feature]]
+name = "Administration of the server"
+state = "interoperable"
+note = "For its IRC operators, over the connection of the chat. People, bans, accounts, channels, links to other servers, announcements, events, restart and shutdown. Cutting and making links is only tested with names that do not exist. Accounts cannot be listed, only looked up: ferrixd has no command for it. The switches, plugins and statistics over time of its dashboard in the browser are not there. Not in the command line."
+
+[[feature]]
 name = "Links with irc:// and ircs://"
 state = "tested"
 note = "Ferrix asks before it joins. It always uses TLS, even if the link names port 6667."

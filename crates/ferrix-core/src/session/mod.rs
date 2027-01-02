@@ -14,6 +14,7 @@ mod receive;
 mod search;
 mod secret;
 mod send;
+mod staff;
 
 pub(crate) use ask::outcome;
 pub use calls::CallAct;
@@ -314,6 +315,7 @@ struct Link {
     /// When to ask for profiles, and whose.
     sync: Option<(i64, BTreeSet<String>)>,
     silenced: BTreeSet<String>,
+    staff: staff::Staff,
     /// The commands the server lets this person use.
     commands: BTreeSet<String>,
     /// The id of the message that is being read.
@@ -576,6 +578,7 @@ impl Session {
         self.sync_due(now);
         self.bots_tick(now);
         self.secrets_tick(now);
+        self.staff_tick(now);
         self.check_calls();
         if self.calls.is_active() || self.link.calls {
             self.calls.tick(std::time::Instant::now());
@@ -903,5 +906,8 @@ fn selector(message: &ChatMessage) -> String {
     }
 }
 
+#[cfg(test)]
+#[allow(clippy::unwrap_used, clippy::panic)]
+mod staff_tests;
 #[cfg(test)]
 mod tests;

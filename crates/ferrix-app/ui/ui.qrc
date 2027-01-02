@@ -58,6 +58,9 @@
     <file>SecurityDialog.qml</file>
     <file>ServerBar.qml</file>
     <file>SettingsDialog.qml</file>
+    <file>StaffChart.qml</file>
+    <file>StaffDialog.qml</file>
+    <file>StaffPage.qml</file>
     <file>StartPage.qml</file>
     <file>SurfaceDialog.qml</file>
     <file>Switcher.qml</file>

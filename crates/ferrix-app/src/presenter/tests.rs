@@ -1,5 +1,7 @@
 use ferrix_core::calls::View;
-use ferrix_core::{Arrangement, BufferKind, Delivery, EventKind, Phase, Seal};
+use ferrix_core::{
+    Answer, Arrangement, BanKind, BufferKind, Delivery, EventKind, Phase, Question, Seal, StaffAnswer,
+};
 
 use super::*;
 use crate::rows::apply;
@@ -105,6 +107,7 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         away: None,
         files: None,
         keys: ferrix_core::Standing::default(),
+        staff: false,
         commands: Vec::new(),
         certificate: None,
         proxied: false,
@@ -201,6 +204,32 @@ fn what_can_be_done_depends_on_the_server() {
     assert_eq!(current["network"]["security"], "none");
     assert!(p.screen.events[0].contains("half a"));
     assert_eq!(list(&p), ["", "+channels", "#a", "#b", "+direct", "bob"]);
+}
+
+#[test]
+fn answers_for_operators_say_what_they_are() {
+    let event = StaffAnswer::Event { topic: "ban".into(), text: "x".into(), at: 5 };
+    let value = render::answer(1, &Answer::Staff(event)).unwrap();
+    let expected = json!({
+        "what": "answer", "network": 1, "answer": "staff", "about": "event", "topic": "ban", "text": "x", "at": 5,
+    });
+    assert_eq!(value, expected);
+    let bans = StaffAnswer::Bans { kind: BanKind::Kline, bans: None };
+    let value = render::answer(1, &Answer::Staff(bans)).unwrap();
+    assert_eq!((value["about"].as_str(), value["kind"].as_str()), (Some("bans"), Some("kline")));
+    assert!(value["bans"].is_null());
+    // What the interface asks for.
+    let question = json!({
+        "ask": "staff", "staff": "ban", "kind": "dline", "mask": "192.0.2.1", "reason": "", "minutes": null, "force": false,
+    });
+    assert!(serde_json::from_value::<Question>(question).is_ok());
+    for change in [
+        json!({ "change": "password", "new": "x" }),
+        json!({ "change": "remove-certificate", "fingerprint": "x" }),
+    ] {
+        let question = json!({ "ask": "staff", "staff": "change-account", "name": "eva", "change": change });
+        assert!(serde_json::from_value::<Question>(question).is_ok());
+    }
 }
 
 #[test]

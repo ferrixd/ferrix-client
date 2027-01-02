@@ -336,6 +336,9 @@ impl Session {
 
     fn on_text(&mut self, message: &Message, label: Option<&str>, at: i64) {
         let from_server = message.source.as_ref().is_none_or(|s| s.user.is_none() && s.host.is_none());
+        if from_server && message.command == "NOTICE" && self.on_staff_event(message.last(), at) {
+            return;
+        }
         if from_server || self.phase != Phase::Online {
             self.event(SERVER, EventKind::Info, "", message.last(), at);
             return;
@@ -873,6 +876,10 @@ impl Session {
     }
 
     fn on_mode(&mut self, message: &Message, at: i64) {
+        if self.is_me(message.param(0)) {
+            self.on_own_modes(message.param(1));
+            return;
+        }
         let key = self.fold(message.param(0));
         let Some(buffer) = self.buffers.get(&key) else { return };
         if buffer.kind != BufferKind::Channel {

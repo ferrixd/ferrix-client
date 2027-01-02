@@ -32,11 +32,11 @@ fn login(method: Method) -> Option<Credentials> {
     Some(Credentials { account: "me".into(), password: Secret::new("pw"), method })
 }
 
-fn sent(session: &mut Session) -> Vec<String> {
+pub(super) fn sent(session: &mut Session) -> Vec<String> {
     session.take_output().into_iter().map(|o| o.line.trim_end().to_owned()).collect()
 }
 
-fn receive(session: &mut Session, lines: &[&str]) {
+pub(super) fn receive(session: &mut Session, lines: &[&str]) {
     for line in lines {
         session.receive(line.as_bytes());
     }
@@ -67,7 +67,7 @@ fn register(session: &mut Session) {
     );
 }
 
-fn online() -> Session {
+pub(super) fn online() -> Session {
     let mut session = session(None);
     register(&mut session);
     receive(
