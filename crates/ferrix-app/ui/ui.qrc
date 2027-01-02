@@ -20,7 +20,8 @@
     <file>DataDialog.qml</file>
         <file>DiagnosisDialog.qml</file>
     <file>Dialog.qml</file>
-    <file>EmojiMenu.qml</file>
+    <file>EmojiGrid.qml</file>
+        <file>EmojiMenu.qml</file>
     <file>EncryptionDialog.qml</file>
     <file>EnrollDialog.qml</file>
     <file>Ferrix.qml</file>
@@ -34,6 +35,8 @@
     <file>Chip.qml</file>
     <file>InboxPane.qml</file>
     <file>FolderDialog.qml</file>
+        <file>ForwardDialog.qml</file>
+        <file>emoji.js</file>
     <file>RestoreDialog.qml</file>
     <file>PassphraseDialog.qml</file>
     <file>NetworksDialog.qml</file>

@@ -75,9 +75,27 @@ ColumnLayout {
             Ferrix.ask("draft", { id: conversation, text: input.text });
     }
 
+    /// Puts the text of somebody into the field, marked as such.
+    function quote(text) {
+        insert((input.cursorPosition > 0 ? "\n" : "") + text.split("\n").map(line => "> " + line).join("\n") + "\n");
+    }
+    function insert(text) {
+        input.forceActiveFocus();
+        input.insert(input.cursorPosition, text);
+    }
+
+    /// Whether what stands here came from elsewhere, and begins with a
+    /// command. Then nobody may have seen what it does.
+    property bool foreign: false
+
     function send() {
         if (!input.text.trim())
             return;
+        if (foreign && /^\/(?!\/)/.test(input.text) && !input.text.startsWith("/me ")) {
+            foreign = false;
+            problem = qsTr("This was pasted, and it is a command. Press Enter once more to run it.");
+            return;
+        }
         problem = Ferrix.check(input.text);
         if (problem)
             return;
@@ -278,7 +296,7 @@ ColumnLayout {
             id: scroll
             visible: !composer.recording
             anchors.left: attachButton.visible ? attachButton.right : parent.left
-            anchors.right: sendButton.left
+            anchors.right: smile.left
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.margins: 6
@@ -298,6 +316,8 @@ ColumnLayout {
                 Accessible.name: placeholderText
                 onTextChanged: {
                     composer.problem = "";
+                    if (text === "")
+                        composer.foreign = false;
                     if (!activeFocus)
                         return;
                     draftTimer.restart();
@@ -324,6 +344,8 @@ ColumnLayout {
                         event.accepted = true;
                         return;
                     }
+                    if (event.matches(StandardKey.Paste) && input.canPaste && (input.cursorPosition === 0 || input.selectedText === input.text))
+                        composer.foreign = true;
                     const list = composer.suggestions.length;
                     if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
                         if (event.modifiers & Qt.ShiftModifier)
@@ -335,7 +357,7 @@ ColumnLayout {
                         // nobody with only a keyboard has to stay here.
                         const on = event.key === Qt.Key_Tab;
                         if (!on || !composer.complete())
-                            (on ? sendButton : attachButton.visible ? attachButton : composer.before).forceActiveFocus(on ? Qt.TabFocusReason : Qt.BacktabFocusReason);
+                            (on ? smile : attachButton.visible ? attachButton : composer.before).forceActiveFocus(on ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                         event.accepted = true;
                     } else if (list && (event.key === Qt.Key_Down || event.key === Qt.Key_Up) && !event.modifiers) {
                         composer.suggestion = (composer.suggestion + (event.key === Qt.Key_Down ? 1 : list - 1)) % list;
@@ -398,6 +420,22 @@ ColumnLayout {
             symbol: "clip"
             text: qsTr("Share files")
             onClicked: fileDialog.open()
+        }
+        IconButton {
+            id: smile
+            visible: !composer.recording
+            anchors.right: sendButton.left
+            anchors.bottom: parent.bottom
+            anchors.bottomMargin: 4
+            symbol: "smile"
+            text: qsTr("Emoji")
+            onClicked: emojis.open()
+            EmojiMenu {
+                id: emojis
+                y: -height - 6
+                x: parent.width - width
+                onChosen: emoji => composer.insert(emoji)
+            }
         }
         IconButton {
             id: sendButton

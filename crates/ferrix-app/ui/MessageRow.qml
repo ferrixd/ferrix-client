@@ -34,9 +34,12 @@ FocusScope {
     /// How the HTML of `markdown.rs` looks.
     readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
         + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
-        + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
+        + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; } "
+        + ".cc { color: " + Theme.muted + "; } .cs { color: " + Theme.ok + "; } .cn { color: " + Theme.warning + "; } .cw { color: " + Theme.secondary + "; }</style>"
 
     signal replyRequested
+    signal quoteRequested
+    signal forwardRequested
     signal editRequested
     signal pictureRequested(string link, string name)
     signal videoRequested(string link, string name)
@@ -553,6 +556,20 @@ FocusScope {
                                 clipboard.selectAll();
                                 clipboard.copy();
                                 clipboard.clear();
+                            }
+                        }
+                        IconButton {
+                            visible: !!row.message.text
+                            symbol: "forward"
+                            size: 17
+                            text: qsTr("Quote or forward")
+                            onClicked: passing.popup()
+                            Menu {
+                                id: passing
+                                onAboutToShow: row.busy = true
+                                onClosed: row.busy = false
+                                MenuItem { text: qsTr("Quote"); enabled: Ferrix.current.canWrite === true || Ferrix.current.canQueue === true; onTriggered: row.quoteRequested() }
+                                MenuItem { text: qsTr("Forward…"); onTriggered: row.forwardRequested() }
                             }
                         }
                         IconButton {

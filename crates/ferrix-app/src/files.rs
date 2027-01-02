@@ -27,6 +27,15 @@ pub(crate) fn from_address(address: &str) -> Option<Source> {
     path(address).map(Source::Path)
 }
 
+/// Whether opening this file would run something, whatever else its name says:
+/// `picture.jpg.exe` is a program.
+fn is_program(path: &std::path::Path) -> bool {
+    const RUN: &str = "app apk appimage appx bat cmd com cpl deb desktop dll dmg exe gadget hta inf jar js jse \
+        lnk msc msi msix msp pif pkg ps1 py pyw reg rpm run scf scr sh url vbe vbs workflow wsf wsh";
+    let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
+    RUN.split_ascii_whitespace().any(|known| known.eq_ignore_ascii_case(extension))
+}
+
 /// The picture in the clipboard.
 pub(crate) fn from_clipboard() -> Option<Source> {
     let image = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_image()) {
@@ -77,6 +86,7 @@ pub(crate) fn fetched(link: &str, want: &Want, result: &Result<Fetched, FileProb
             "height": picture.height,
         }),
         Ok(Fetched::Saved(path)) => json!({
+            "program": is_program(path),
             "path": path.display().to_string(),
             "folder": path.parent().and_then(|dir| url::Url::from_directory_path(dir).ok()).map(String::from),
         }),
@@ -216,6 +226,13 @@ mod tests {
         assert!(!path.exists());
         let (event, dir) = film("l", &opened(b"#EXTM3U\nhttps://a.b/"));
         assert!(event["problem"]["why"] == "format" && dir.is_none());
+    }
+
+    #[test]
+    fn knows_programs_by_their_last_extension() {
+        for (name, program) in [("a.jpg.EXE", true), ("a.exe.jpg", false), ("run", false), ("b.sh", true)] {
+            assert_eq!(is_program(name.as_ref()), program, "{name}");
+        }
     }
 
     #[test]

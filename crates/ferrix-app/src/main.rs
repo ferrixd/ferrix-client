@@ -8,6 +8,7 @@
 mod autostart;
 mod bridge;
 mod clock;
+mod code;
 mod files;
 mod link;
 mod markdown;

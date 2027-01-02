@@ -23,7 +23,7 @@ QtObject {
         "light": {
             background: "#F7F8FA", sidebar: "#EEF0F4", surface: "#FFFFFF", raised: "#E5E9F0",
             border: "#CBD1DC", primary: "#B43E16", primaryText: "#FFFFFF", secondary: "#315ECD",
-            text: "#191C23", muted: "#596273", ok: "#087A52", warning: "#946000", error: "#BC2940",
+            text: "#191C23", muted: "#596273", ok: "#077049", warning: "#8a5900", error: "#BC2940",
             names: ["#B3261E", "#964B00", "#6F5B00", "#2F6B1F", "#00695C", "#0B5E9E", "#4A4FC4", "#96308A"]
         },
         "high-contrast": {

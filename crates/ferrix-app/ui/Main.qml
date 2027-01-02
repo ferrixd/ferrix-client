@@ -238,7 +238,7 @@ ApplicationWindow {
                 if (event.problem)
                     toast.show(Ferrix.fileProblem(event.problem));
                 else
-                    toast.show(qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
+                    toast.show(event.program ? qsTr("Saved: %1. This is a program: open it only if you trust whoever sent it.").arg(event.path) : qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
                 break;
             case "mentioned":
                 if (window.active || Ferrix.quiet())
@@ -344,6 +344,7 @@ ApplicationWindow {
             onBackRequested: window.showsList = true
             onSideRequested: side => window.toggleSide(side)
             onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
+            onForwardRequested: (message, secret) => forwardDialog.begin(message, secret)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
             onSettingsRequested: settingsDialog.open()
@@ -483,6 +484,7 @@ ApplicationWindow {
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
     DiagnosisDialog { id: diagnosisDialog }
+    ForwardDialog { id: forwardDialog; onTold: text => toast.show(text) }
     SettingsDialog { id: settingsDialog; onPassphraseRequested: goal => passphraseDialog.begin(goal); onDataRequested: dataDialog.begin() }
     PassphraseDialog { id: passphraseDialog }
     DataDialog { id: dataDialog; onNetworksWanted: networksDialog.begin() }

@@ -16,7 +16,8 @@ Item {
     readonly property bool strict: !!settings.privacy && settings.privacy.strict === true
     // Until the settings are read. Only what the interface needs to draw.
     readonly property var defaults: ({
-        general: { language: "system" },
+        general: { language: "system", notifications: "text", quiet_hours: { on: false, from: "22:00", until: "07:00" } },
+        security: { lock_after_minutes: 0, lock_on_suspend: false, post_quantum: "prefer", minimum_tls_version: "1.3", allow_plaintext: false },
         interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false }
     })
 

@@ -18,6 +18,7 @@ Rectangle {
     signal sideRequested(string side)
     signal certificateRequested
     signal diagnosisRequested
+    signal forwardRequested(var message, bool secret)
     signal editRequested
     signal settingsRequested
     signal channelRequested
@@ -328,6 +329,8 @@ Rectangle {
                     composer.answers = message;
                     composer.input.forceActiveFocus();
                 }
+                onQuoteRequested: composer.quote(message.text)
+                onForwardRequested: conversation.forwardRequested(message, !!message.seal)
                 onKeyRequested: account => conversation.encryptionRequested(account)
                 onRedactRequested: redact.ask(message)
                 onPictureRequested: (link, name) => conversation.pictureRequested(link, name)
