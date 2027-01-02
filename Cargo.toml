@@ -13,6 +13,7 @@ default-members = [
     "crates/ferrix-files",
     "crates/ferrix-e2ee",
     "crates/ferrix-calls",
+    "crates/ferrix-push",
     "crates/ferrix-core",
     "crates/ferrix-cli",
     "tools/xtask",
@@ -54,6 +55,7 @@ ferrix-e2ee = { path = "crates/ferrix-e2ee" }
 ferrix-calls = { path = "crates/ferrix-calls" }
 ferrix-audio = { path = "crates/ferrix-audio" }
 ferrix-video = { path = "crates/ferrix-video" }
+ferrix-push = { path = "crates/ferrix-push" }
 ferrix-core = { path = "crates/ferrix-core" }
 
 aws-lc-rs = { version = "1", default-features = false, features = ["aws-lc-sys"] }
@@ -84,7 +86,7 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 url = "2"
 zbus = { version = "6", default-features = false, features = ["default-rt", "proxy"] }
 webpki-roots = "1"
-zeroize = "1"
+zeroize = { version = "1", features = ["serde"] }
 
 [profile.release]
 lto = "thin"

@@ -118,7 +118,9 @@ impl Session {
                 self.network_name = self.link.isupport.network().map(format::clean);
                 self.changes.network = true;
                 self.check_secrets();
+                self.sync_push();
             }
+            "WEBPUSH" => self.on_push(message.param(0), message.param(1)),
             "375" => self.link.motd.clear(),
             "372" => {
                 if self.link.motd.len() < 500 {

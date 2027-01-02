@@ -136,13 +136,13 @@ state = "implemented"
 
 [[capability]]
 name = "draft/webpush"
-state = "planned"
-note = "Phase 4; needs a push service of the platform."
+state = "interoperable"
+note = "Asked for everywhere, used by the app for Android (UnifiedPush). Signing up and decrypting are tested; that a push arrives through a real push service is not."
 
 [[capability]]
 name = "soju.im/webpush"
-state = "planned"
-note = "As `draft/webpush`."
+state = "implemented"
+note = "As `draft/webpush`, for servers that only know this name."
 
 [[capability]]
 name = "soju.im/search"

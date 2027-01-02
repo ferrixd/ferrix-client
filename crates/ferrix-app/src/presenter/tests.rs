@@ -116,6 +116,8 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         commands: Vec::new(),
         certificate: None,
         proxied: false,
+        push_key: None,
+        pushed: false,
     }]));
     presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));
     presenter.update(Update::Opened { buffer: id("#a"), draft: "half a".into() });

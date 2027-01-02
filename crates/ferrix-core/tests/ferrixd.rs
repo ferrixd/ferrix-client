@@ -1330,3 +1330,28 @@ fn a_second_device_is_approved() {
             .is_some_and(|m| matches!(m.delivery, Delivery::Unsealed { code: "changed", .. }))
     });
 }
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn the_server_takes_an_address_to_push_to() {
+    let server = Server::start("[webpush]\nenabled = true");
+    let mut alice = Client::online(&server, "alice", &[]);
+    alice.until("the key of the server", |c| c.networks[0].push_key.is_some());
+    let network = alice.networks[0].id;
+    let to = |n: u8| {
+        // Any point of the curve will do: that of the standard.
+        let keys = "p256dh=BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4;auth=BTBZMqHH6r4Tts7J_aSIgg";
+        Some(ferrix_core::Subscription { endpoint: format!("https://push.invalid/{n}"), keys: keys.into() })
+    };
+    alice.engine.send(Command::Push { network, to: to(1) });
+    alice.until("the agreement", |c| c.networks[0].pushed);
+    alice.engine.send(Command::Push { network, to: to(2) });
+    alice.until("nothing", |c| !c.networks[0].pushed);
+    alice.until("another agreement", |c| c.networks[0].pushed);
+    // Every connection renews it.
+    alice.reconnect();
+    alice.until("the renewal", |c| c.phase() == Phase::Online && c.networks[0].pushed);
+    alice.engine.send(Command::Push { network, to: None });
+    alice.until("the end", |c| !c.networks[0].pushed);
+    assert!(!alice.notices.iter().any(|n| matches!(n, Notice::Refused(_))), "{:?}", alice.notices);
+}

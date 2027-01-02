@@ -37,7 +37,9 @@ use crate::input::Input;
 use crate::passkey::{self, KeyHolder, KeyProblem, Made, Make, OwnKeys};
 use crate::people::Profile;
 use crate::secrets::{Reply, Request, Secrecy, Standing};
-use crate::session::{Arrange, CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
+use crate::session::{
+    Arrange, CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp, Subscription,
+};
 
 /// Changes are collected for this long, so that a burst of messages is drawn
 /// once.
@@ -218,6 +220,11 @@ pub enum Command {
         network: i64,
         act: CallAct,
     },
+    /// Where a server pushes messages to while this device is away.
+    Push {
+        network: i64,
+        to: Option<Subscription>,
+    },
     Settings(Box<Settings>),
 }
 
@@ -261,6 +268,10 @@ pub struct NetworkView {
     pub icon: Option<String>,
     /// How far the encryption of messages is.
     pub keys: Standing,
+    /// The key with which the server would push, if it can.
+    pub push_key: Option<String>,
+    /// Whether it pushes to this device.
+    pub pushed: bool,
 }
 
 /// A conversation to show in a list.
@@ -858,6 +869,10 @@ impl State {
             }
             Command::RemoveNetwork(id) => {
                 self.end_call(id);
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.set_push(None);
+                }
+                self.collect(id);
                 // Its keys go with it: nobody should encrypt for it any more.
                 if let Some(network) = self.networks.get(&id)
                     && let (Some(lines), Some(device)) = (&network.lines, network.session.key_device())
@@ -1116,6 +1131,12 @@ impl State {
                 }
                 if let Some(network) = self.networks.get_mut(&id) {
                     network.session.call(act);
+                }
+                id
+            }
+            Command::Push { network: id, to } => {
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.set_push(to);
                 }
                 id
             }
@@ -1958,6 +1979,8 @@ impl Network {
             files: self.session.file_host().map(str::to_owned),
             icon: self.session.icon().map(str::to_owned),
             keys: self.session.standing().clone(),
+            push_key: self.session.push_key().map(str::to_owned),
+            pushed: self.session.is_pushed(),
             caps: self.session.caps().enabled().map(str::to_owned).collect(),
         }
     }

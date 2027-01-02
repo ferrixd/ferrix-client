@@ -10,6 +10,7 @@ mod channel;
 mod login;
 mod passkey;
 mod person;
+mod push;
 mod receive;
 mod search;
 mod secret;
@@ -18,6 +19,7 @@ mod staff;
 
 pub(crate) use ask::outcome;
 pub use calls::CallAct;
+pub use push::Subscription;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
@@ -332,6 +334,10 @@ struct Link {
     msgid: Option<String>,
     /// Whether the server has calls.
     calls: bool,
+    /// Where the server was told to push to.
+    pushes: Option<String>,
+    /// Whether it has agreed.
+    push_agreed: bool,
     nick_tries: u32,
     catch_up: HashMap<String, CatchUp>,
     /// Conversations an older page was asked for.
@@ -378,6 +384,7 @@ pub struct Session {
     bots: bots::Bots,
     secrets: secret::Secrets,
     calls: ferrix_calls::Calls,
+    push: push::Push,
     /// The channel whose settings are on the screen.
     looked_at: Option<String>,
     /// The ids of messages that a search has found, by `msgid`.
@@ -417,6 +424,7 @@ impl Session {
             bots: bots::Bots::default(),
             secrets: secret::Secrets::default(),
             calls: ferrix_calls::Calls::default(),
+            push: push::Push::default(),
             looked_at: None,
             found_ids: HashMap::new(),
             joining: HashMap::new(),
