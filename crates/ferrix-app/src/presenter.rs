@@ -238,6 +238,11 @@ impl<S: Screen> Presenter<S> {
         let Some(mut sounds) = self.sounds.take() else { return };
         let Some(mut studio) = self.studio_events.take() else { return };
         let Some(mut found) = self.take_found.take() else { return };
+        let tell = self.found.clone();
+        // The system may take its time to answer.
+        std::thread::spawn(move || {
+            let _ = tell.send(json!({ "what": "motion", "reduced": crate::motion::is_reduced() }));
+        });
         loop {
             tokio::select! {
                 Some(event) = sounds.recv() => self.sound_event(event),

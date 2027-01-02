@@ -20,8 +20,11 @@ Item {
         privacy: { strict: false, typing_indicators: true, sync_read_markers: true, external_media: false, local_search: false, load_pictures: true, strip_metadata: true },
         storage: { history_retention_days: 90, media_cache_mb: 500 },
         security: { lock_after_minutes: 0, lock_on_suspend: false, post_quantum: "prefer", minimum_tls_version: "1.3", allow_plaintext: false },
-        interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false }
+        interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false, markdown: true, link_previews: true, show_list: true, list_width: 248, side_width: 280, colors: { background: "", accent: "", links: "" } }
     })
+
+    /// Whether the system says that things should not move.
+    property bool lessMotion: false
 
     /// Whether there is an icon next to the clock.
     property bool tray: false

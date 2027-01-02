@@ -18,6 +18,8 @@ Rectangle {
     color: Theme.background
 
     function unlock() {
+        if (!isNew && stage !== "locked")
+            return;
         passphrase.problem = "";
         repeated.problem = "";
         if (isNew && Array.from(passphrase.text).length < overview.minPassphrase) {
@@ -39,6 +41,8 @@ Rectangle {
         repeated.text = "";
         if (stage === "new" || stage === "locked")
             passphrase.input.forceActiveFocus();
+        else if (stage === "ready")
+            go.forceActiveFocus();
     }
 
     Connections {
@@ -116,6 +120,7 @@ Rectangle {
             onAccepted: page.unlock()
         }
         TextButton {
+            id: go
             Layout.alignment: Qt.AlignHCenter
             visible: page.stage !== "starting" && page.stage !== "failed"
             enabled: !page.waiting
@@ -123,7 +128,7 @@ Rectangle {
             text: page.stage === "ready" ? qsTr("Add a network") : page.isNew ? qsTr("Continue") : page.waiting ? qsTr("Opening…") : qsTr("Unlock")
             onClicked: page.stage === "ready" ? page.addRequested() : page.unlock()
         }
-        Flow {
+        Row {
             Layout.alignment: Qt.AlignHCenter
             visible: page.stage === "ready" || page.isNew
             spacing: 8

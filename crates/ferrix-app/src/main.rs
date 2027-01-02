@@ -12,6 +12,7 @@ mod code;
 mod files;
 mod link;
 mod markdown;
+mod motion;
 mod notify;
 mod presenter;
 mod request;

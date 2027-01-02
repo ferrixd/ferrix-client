@@ -16,11 +16,13 @@
     <file>ChannelDialog.qml</file>
     <file>ChannelsDialog.qml</file>
     <file>Choice.qml</file>
-    <file>Composer.qml</file>
+    <file>ColorField.qml</file>
+        <file>Composer.qml</file>
     <file>Conversation.qml</file>
     <file>DataDialog.qml</file>
         <file>DiagnosisDialog.qml</file>
     <file>Dialog.qml</file>
+        <file>Divider.qml</file>
     <file>EmojiGrid.qml</file>
         <file>EmojiMenu.qml</file>
     <file>EncryptionDialog.qml</file>
@@ -31,7 +33,8 @@
     <file>GalleryDialog.qml</file>
         <file>HelpDialog.qml</file>
     <file>KeysDialog.qml</file>
-    <file>Shortcuts.qml</file>
+    <file>SetupDialog.qml</file>
+        <file>Shortcuts.qml</file>
     <file>Pressable.qml</file>
     <file>HitRow.qml</file>
     <file>Chip.qml</file>

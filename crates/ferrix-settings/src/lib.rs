@@ -68,6 +68,8 @@ pub struct General {
     pub quiet_hours: QuietHours,
     /// Go on without a window when it is closed.
     pub background: bool,
+    /// Whether the first steps have been shown.
+    pub set_up: bool,
 }
 
 /// A part of each day without notifications, in the time of this device.
@@ -120,6 +122,32 @@ pub struct Interface {
     pub markdown: bool,
     /// Show what the server found out about links.
     pub link_previews: bool,
+    /// Whether the list of conversations is there, in a window with room.
+    pub show_list: bool,
+    /// How wide the list of conversations is, and what is at the other side.
+    pub list_width: u16,
+    pub side_width: u16,
+    pub colors: Colors,
+}
+
+/// Colors in the place of those of the theme, as `#rrggbb`; empty for those
+/// of the theme. What is written with them or on them is changed as far as
+/// needed to be read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Colors {
+    pub background: String,
+    /// For buttons and headings.
+    pub accent: String,
+    /// For links and what is chosen.
+    pub links: String,
+}
+
+fn is_color(text: &str) -> bool {
+    text.is_empty()
+        || text
+            .strip_prefix('#')
+            .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 impl Default for Interface {
@@ -132,6 +160,10 @@ impl Default for Interface {
             show_join_part: false,
             markdown: true,
             link_previews: true,
+            show_list: true,
+            list_width: 248,
+            side_width: 280,
+            colors: Colors::default(),
         }
     }
 }
@@ -334,9 +366,16 @@ impl Settings {
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text).map_err(|e| SettingsError::Invalid(e.to_string()))?;
         let Self { general, interface, network, security, .. } = &settings;
-        let quiet = &general.quiet_hours;
+        let (quiet, colors) = (&general.quiet_hours, &interface.colors);
         let in_range = [
             ("general.quiet_hours", is_clock(&quiet.from) && is_clock(&quiet.until), "times such as 22:00"),
+            ("interface.list_width", (180..=480).contains(&interface.list_width), "180 to 480"),
+            ("interface.side_width", (180..=600).contains(&interface.side_width), "180 to 600"),
+            (
+                "interface.colors",
+                [&colors.background, &colors.accent, &colors.links].iter().all(|color| is_color(color)),
+                "such as #3366cc",
+            ),
             ("interface.font_size", (10..=32).contains(&interface.font_size), "10 to 32"),
             (
                 "network.connection_timeout_seconds",
@@ -474,6 +513,8 @@ mod tests {
             "[security]\nlock_after_minutes = 100000",
             "[general.quiet_hours]\nfrom = \"24:00\"",
             "[general.quiet_hours]\nuntil = \"7:+1\"",
+            "[interface.colors]\naccent = \"red\"",
+            "[interface]\nlist_width = 20",
         ] {
             assert!(Settings::parse(text).is_err(), "{text}");
         }

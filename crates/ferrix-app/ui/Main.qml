@@ -20,6 +20,14 @@ ApplicationWindow {
     /// Whether the administration of the server is open.
     property bool staff: false
 
+    /// While somebody drags them, they are not in the settings yet.
+    property int listWidth: 248
+    property int sideWidth: 280
+    readonly property int savedList: Ferrix.settings.interface.list_width || 248
+    readonly property int savedSide: Ferrix.settings.interface.side_width || 280
+    onSavedListChanged: listWidth = savedList
+    onSavedSideChanged: sideWidth = savedSide
+
     width: 1200
     height: 760
     minimumWidth: 340
@@ -167,6 +175,9 @@ ApplicationWindow {
                 if (window.narrow)
                     window.showsList = false;
                 break;
+            case "motion":
+                Ferrix.lessMotion = event.reduced;
+                break;
             case "refused":
                 toast.show(event.detail);
                 break;
@@ -303,10 +314,10 @@ ApplicationWindow {
             }
         }
         Navigation {
-            visible: !window.narrow || window.showsList
+            visible: window.narrow ? window.showsList : Ferrix.settings.interface.show_list !== false
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
-            Layout.preferredWidth: 248
+            Layout.preferredWidth: window.listWidth
             onEditRequested: networkDialog.begin(Ferrix.network)
             onJoinRequested: joinDialog.begin()
             onSecurityRequested: securityDialog.open()
@@ -320,6 +331,15 @@ ApplicationWindow {
             onFolderRequested: conversation => folderDialog.begin(conversation)
             staff: window.staff
             onStaffRequested: window.showStaff()
+        }
+        Divider {
+            visible: !window.narrow && Ferrix.settings.interface.show_list !== false
+            Layout.fillHeight: true
+            Layout.leftMargin: -3
+            Layout.rightMargin: -3
+            value: window.listWidth
+            onMoved: value => window.listWidth = value
+            onReleased: value => Ferrix.change({ interface: { list_width: value } })
         }
         StaffPage {
             id: staffPage
@@ -360,11 +380,24 @@ ApplicationWindow {
             onSurfacesRequested: surfaceDialog.begin()
             onCallInviteRequested: callInvite.begin()
         }
+        Divider {
+            visible: !window.narrow && sidePane.visible
+            Layout.fillHeight: true
+            Layout.leftMargin: -3
+            Layout.rightMargin: -3
+            direction: -1
+            most: 600
+            usual: 280
+            value: window.sideWidth
+            onMoved: value => window.sideWidth = value
+            onReleased: value => Ferrix.change({ interface: { side_width: value } })
+        }
         ColumnLayout {
+            id: sidePane
             visible: window.side === "search" || window.side === "inbox" || (window.side === "members" && !window.staff && Ferrix.current.kind === "channel")
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
-            Layout.preferredWidth: window.side === "members" ? 220 : 320
+            Layout.preferredWidth: window.sideWidth
             spacing: 0
             IconButton {
                 visible: window.narrow
@@ -397,7 +430,8 @@ ApplicationWindow {
     StartPage {
         anchors.fill: parent
         visible: !window.ready
-        onAddRequested: networkDialog.begin(null)
+        // Once, before the first network.
+        onAddRequested: Ferrix.settings.general.set_up ? networkDialog.begin(null) : setupDialog.begin()
         onRestoreRequested: restoreDialog.begin()
         onNetworksRequested: networksDialog.begin()
     }
@@ -483,6 +517,7 @@ ApplicationWindow {
 
     NetworkDialog { id: networkDialog }
     LinkDialog { id: linkDialog; onNetworkWanted: place => networkDialog.beginAt(place) }
+    SetupDialog { id: setupDialog; onFinished: if (!Ferrix.overview.networks) networkDialog.begin(null) }
     JoinDialog { id: joinDialog; onLinkRequested: link => window.follow(link); onCameraRequested: cameraDialog.begin("") }
     CameraDialog { id: cameraDialog; onScanned: text => window.follow(text) }
     InviteDialog { id: inviteDialog }
@@ -577,6 +612,8 @@ ApplicationWindow {
             { name: qsTr("Security"), keys: "", run: () => securityDialog.open() },
             { name: qsTr("Administration of the server"), keys: "", run: () => window.showStaff() },
             { name: qsTr("Settings"), keys: Shortcuts.shown("settings"), run: () => settingsDialog.open() },
+            { name: qsTr("Show or hide the list of conversations"), keys: Shortcuts.shown("list"), run: () => window.toggleList() },
+            { name: qsTr("The first steps once more"), keys: "", run: () => setupDialog.begin() },
             { name: qsTr("Lock Ferrix"), keys: Shortcuts.shown("lock"), run: () => window.lock() },
             { name: qsTr("My data on this device"), keys: "", run: () => dataDialog.begin() },
             { name: qsTr("Dark theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "dark" } }) },
@@ -597,6 +634,10 @@ ApplicationWindow {
             Ferrix.ask("close", { id: Ferrix.current.id });
     }
 
+    function toggleList() {
+        if (!narrow)
+            Ferrix.change({ interface: { show_list: Ferrix.settings.interface.show_list === false } });
+    }
     function arrangeCurrent(what) {
         const now = Ferrix.everywhere().find(c => c.id === Ferrix.current.id);
         if (now && now.kind !== "server")
@@ -614,6 +655,7 @@ ApplicationWindow {
     Key { action: "actions"; onActivated: switcher.begin(true) }
     Key { action: "find"; onActivated: window.begin("here") }
     Key { action: "find-everywhere"; onActivated: window.begin("everywhere") }
+    Key { action: "list"; onActivated: window.toggleList() }
     Key { action: "inbox"; onActivated: window.toggleSide("inbox") }
     Key { action: "join"; onActivated: joinDialog.begin() }
     Key { action: "close"; onActivated: window.closeCurrent() }

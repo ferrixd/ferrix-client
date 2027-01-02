@@ -38,6 +38,11 @@ Dialog {
         Ferrix.change({ network: { proxy: { kind: proxyKind, address: proxyAddress.text.trim(), user: proxyKind === "socks5" ? proxyUser.text.trim() : "", all: proxyAll.checked } } });
     }
 
+    function paint(which, value) {
+        const colors = Object.assign({}, settings.interface.colors);
+        colors[which] = value;
+        Ferrix.change({ interface: { colors: colors } });
+    }
     function isClock(text) {
         return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
     }
@@ -79,6 +84,33 @@ Dialog {
         options: [{ value: "modern", name: qsTr("Modern") }, { value: "compact", name: qsTr("Compact") }, { value: "classic", name: qsTr("Classic") }]
         onChosen: value => Ferrix.change({ interface: { layout: value } })
     }
+    ColorField {
+        label: qsTr("Color of buttons and headings")
+        value: dialog.settings.interface.colors.accent
+        suggestions: ["#FF7748", "#E0527A", "#9B7BFF", "#3E8EF7", "#1FA38A", "#C98A1B"]
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        onChosen: value => dialog.paint("accent", value)
+    }
+    ColorField {
+        label: qsTr("Color of links")
+        value: dialog.settings.interface.colors.links
+        suggestions: ["#779CFF", "#5CD6C0", "#EE9BE3", "#FFB066"]
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        onChosen: value => dialog.paint("links", value)
+    }
+    ColorField {
+        label: qsTr("Background")
+        value: dialog.settings.interface.colors.background
+        suggestions: ["#1B1F27", "#1A2431", "#241C2C", "#1B2620", "#FFFFFF", "#FBF6EC", "#EDF3F8"]
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        onChosen: value => dialog.paint("background", value)
+    }
+    Label {
+        Layout.fillWidth: true
+        text: qsTr("Ferrix makes your colors lighter or darker where they could not be read otherwise.")
+        color: Theme.muted
+        font.pixelSize: Theme.small
+    }
     Choice {
         label: qsTr("Font size")
         value: dialog.settings.interface.font_size
@@ -114,6 +146,7 @@ Dialog {
     }
     Toggle {
         text: qsTr("Animations")
+        hint: Ferrix.lessMotion ? qsTr("Your system asks for less motion, and so there are none now.") : ""
         checked: dialog.settings.interface.animations
         onClicked: Ferrix.change({ interface: { animations: checked } })
     }

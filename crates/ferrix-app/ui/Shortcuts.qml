@@ -13,6 +13,7 @@ QtObject {
         { id: "find", keys: ["Ctrl+F"], name: qsTr("Search here") },
         { id: "find-everywhere", keys: ["Ctrl+Shift+F"], name: qsTr("Search everywhere") },
         { id: "inbox", keys: ["Ctrl+J"], name: qsTr("Inbox: unread, mentions, bookmarks") },
+        { id: "list", keys: ["Ctrl+Shift+L"], name: qsTr("Show or hide the list of conversations") },
         { id: "previous", keys: ["Alt+Up", "Ctrl+Shift+Tab", "Ctrl+Backtab"], name: qsTr("Previous conversation") },
         { id: "next", keys: ["Alt+Down", "Ctrl+Tab"], name: qsTr("Next conversation") },
         { id: "previous-unread", keys: ["Alt+Shift+Up"], name: qsTr("Previous unread conversation") },
