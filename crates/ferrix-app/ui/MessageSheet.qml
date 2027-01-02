@@ -89,6 +89,12 @@ Sheet {
         })
     }
     SheetItem {
+        visible: !sheet.later && Ferrix.device.phone && !!sheet.message.text
+        symbol: "share"
+        text: qsTr("Share with another app…")
+        onClicked: sheet.run(row => Ferrix.askDevice("share", { text: row.message.text }))
+    }
+    SheetItem {
         visible: !sheet.later && sheet.message.canBookmark === true
         symbol: "bookmark"
         text: sheet.message.bookmark ? qsTr("Remove the bookmark") : qsTr("Bookmark")

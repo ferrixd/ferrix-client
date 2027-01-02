@@ -46,7 +46,8 @@ Dialog {
         text: qsTr("Ferrix and many other IRC programs open such links. Ferrix also reads the code: with “Open an invitation”.")
     }
     buttons: [
-        TextButton { text: qsTr("Close"); onClicked: dialog.close() },
+        TextButton { text: qsTr("Close"); visible: !Ferrix.device.phone; onClicked: dialog.close() },
+        TextButton { text: qsTr("Share"); visible: Ferrix.device.phone; onClicked: Ferrix.askDevice("share", { text: dialog.link }) },
         TextButton {
             text: qsTr("Copy the link")
             kind: "primary"

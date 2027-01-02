@@ -2903,6 +2903,10 @@
         <source>Copy the link</source>
         <translation>Link kopieren</translation>
     </message>
+    <message>
+        <source>Share</source>
+        <translation>Teilen</translation>
+    </message>
 </context>
 <context>
     <name>JoinDialog</name>
@@ -3766,6 +3770,10 @@
     <message>
         <source>Reply</source>
         <translation>Antworten</translation>
+    </message>
+    <message>
+        <source>Share with another app…</source>
+        <translation>Mit einer anderen App teilen …</translation>
     </message>
 </context>
 <context>
