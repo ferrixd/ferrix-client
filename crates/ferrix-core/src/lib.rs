@@ -14,6 +14,7 @@ pub mod engine;
 pub mod input;
 pub mod passkey;
 mod people;
+pub mod profiles;
 mod secrets;
 pub mod session;
 pub mod vault;
@@ -23,15 +24,16 @@ pub use answer::{
     Question, Switch,
 };
 pub use buffer::{Buffer, BufferKind, Member};
-pub use config::{NetworkConfig, Problem};
+pub use config::{NetworkConfig, Problem, Route};
 pub use engine::{
-    Browse, BufferId, BufferView, Command, Engine, Enroll, Enrolled, Fetched, FileProblem, NetworkView,
-    Purpose, Source, Terms, Update, UploadView, Want,
+    Browse, BufferId, BufferView, Certify, Command, Engine, Enroll, Enrolled, Fetched, FileProblem,
+    NetworkView, Purpose, Source, Terms, Update, UploadView, Want,
 };
 pub use ferrix_e2ee::{DeviceState, OwnDevice, Reader, Safety};
+pub use ferrix_network::{CertificateError, ClientCertificate, Fingerprint};
 pub use ferrix_storage::{
-    Arrangement, Bookmark, ChatMessage, Delivery, EventKind, Hit, Ignored, MessageKind, Preview, Reaction,
-    Seal, Sealed,
+    Arrangement, Bookmark, ChatMessage, Delivery, EventKind, Form, Hit, Ignored, MessageKind, Preview,
+    Reaction, Safe, Seal, Sealed,
 };
 pub use people::{PROFILE_KEYS, Profile, check_field};
 pub use secrets::{KeyQuestion, KeyStatus, Secrecy, Standing};

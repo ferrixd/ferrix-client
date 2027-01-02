@@ -55,4 +55,4 @@ text = "An account from the configuration with only `password_hash` cannot use S
 
 [[deviation]]
 topic = "single sign-on"
-text = "New in 1.18: SASL OAUTHBEARER for a central login. Ferrix does not support it yet."
+text = "New in 1.18: SASL OAUTHBEARER for a central login. Ferrix sends a token that the person pastes, but does not open the page of the central login."

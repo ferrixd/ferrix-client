@@ -32,6 +32,8 @@ pub enum Method {
     Scram,
     /// The TLS client certificate.
     External,
+    /// An access token of a central login (OAuth 2.0), in place of the password.
+    Token,
 }
 
 /// Who logs in, and with what.
@@ -51,6 +53,8 @@ pub enum AuthError {
     Unprotected,
     #[error(transparent)]
     Scram(#[from] ScramError),
+    #[error("this is no access token")]
+    BadToken,
     #[error("the server sent a login step that makes no sense")]
     BadChallenge,
 }
@@ -59,6 +63,10 @@ pub enum AuthError {
 enum Step {
     Plain,
     External,
+    /// `OAUTHBEARER` (RFC 7628).
+    Token {
+        sent: bool,
+    },
     Scram(Box<scram::Client>),
 }
 
@@ -99,6 +107,13 @@ impl Exchange {
             Method::External => return Err(AuthError::NoMechanism),
             Method::Scram => scram().ok_or(AuthError::NoMechanism)??,
             Method::Plain => plain()?,
+            Method::Token if !offers("OAUTHBEARER") => return Err(AuthError::NoMechanism),
+            // Whoever has the token is this person.
+            Method::Token if !protected => return Err(AuthError::Unprotected),
+            Method::Token if !is_bearer(credentials.password.expose().trim()) => {
+                return Err(AuthError::BadToken);
+            }
+            Method::Token => Step::Token { sent: false },
             Method::Auto if credentials.password.expose().starts_with(TOKEN) => plain()?,
             Method::Auto => match scram() {
                 Some(step) => step?,
@@ -114,6 +129,7 @@ impl Exchange {
         match self.step {
             Step::Plain => "PLAIN",
             Step::External => "EXTERNAL",
+            Step::Token { .. } => "OAUTHBEARER",
             Step::Scram(_) => "SCRAM-SHA-256",
         }
     }
@@ -144,6 +160,17 @@ impl Exchange {
                 Zeroizing::new(format!("\0{account}\0{}", password.expose()).into_bytes())
             }
             Step::External => Zeroizing::new(Vec::new()),
+            // The server said why it refuses, and waits for an answer before it
+            // ends the login.
+            Step::Token { sent: true } => Zeroizing::new(vec![1]),
+            Step::Token { sent } => {
+                *sent = true;
+                let Credentials { account, password, .. } = &self.credentials;
+                let name = account.replace('=', "=3D").replace(',', "=2C");
+                let name = if name.is_empty() { name } else { format!("a={name}") };
+                let token = password.expose().trim();
+                Zeroizing::new(format!("n,{name},\x01auth=Bearer {token}\x01\x01").into_bytes())
+            }
             Step::Scram(client) => {
                 Zeroizing::new(client.step(&challenge, self.credentials.password.expose())?)
             }
@@ -160,6 +187,12 @@ impl Exchange {
             _ => true,
         }
     }
+}
+
+/// Whether a text can be an access token (`b64token` of RFC 6750).
+fn is_bearer(token: &str) -> bool {
+    let name = token.trim_end_matches('=');
+    !name.is_empty() && name.bytes().all(|b| b.is_ascii_alphanumeric() || b"-._~+/".contains(&b))
 }
 
 /// Splits a response as SASL 3.1 asks for: a last part of exactly 400 bytes is
@@ -205,6 +238,27 @@ mod tests {
     fn plain_message() {
         let mut exchange = Exchange::start(credentials(Method::Plain), "", true).unwrap();
         assert_eq!(exchange.answer("+").unwrap(), [STANDARD.encode("\0alice\0pw")]);
+    }
+
+    #[test]
+    fn a_token_is_sent_once_and_only_over_tls() {
+        let start = |token: &str, offered, protected| {
+            let credentials = Credentials { password: Secret::new(token), ..credentials(Method::Token) };
+            Exchange::start(credentials, offered, protected)
+        };
+        let mut exchange = start(" a.b-c=\n", "PLAIN,OAUTHBEARER", true).unwrap();
+        assert_eq!(exchange.mechanism(), "OAUTHBEARER");
+        assert_eq!(
+            exchange.answer("+").unwrap(),
+            [STANDARD.encode("n,a=alice,\x01auth=Bearer a.b-c=\x01\x01")]
+        );
+        let refused = STANDARD.encode(r#"{"status":"invalid_token"}"#);
+        assert_eq!(exchange.answer(&refused).unwrap(), ["AQ=="]);
+        assert!(matches!(start("abc", "PLAIN", true), Err(AuthError::NoMechanism)));
+        assert!(matches!(start("abc", "OAUTHBEARER", false), Err(AuthError::Unprotected)));
+        for wrong in ["", "a b", "a\x01b", "==", "ä"] {
+            assert!(matches!(start(wrong, "OAUTHBEARER", true), Err(AuthError::BadToken)), "{wrong}");
+        }
     }
 
     #[test]

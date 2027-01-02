@@ -8,6 +8,8 @@
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
+#[path = "ferrixd/access.rs"]
+mod access;
 #[path = "ferrixd/calls.rs"]
 mod calls;
 #[path = "ferrixd/passkeys.rs"]
@@ -23,7 +25,7 @@ use std::time::{Duration, Instant};
 
 use ferrix_auth::{Method, Secret};
 use ferrix_core::{
-    Act, Answer, Arrange, Bookmark, Browse, BufferId, BufferView, ChatMessage, Command, Delivery,
+    Act, Answer, Arrange, Bookmark, Browse, BufferId, BufferView, Certify, ChatMessage, Command, Delivery,
     DeviceState, Engine, Enroll, Enrolled, EventKind, Fetched, FileProblem, KeyQuestion, KeyStatus, Member,
     MessageKind, ModeChange, NetworkConfig, NetworkView, Notice, Outcome, OwnDevice, Phase, Problem, Profile,
     Purpose, Question, Seal, Source, Update, UploadView, Want, bots, input,
@@ -251,7 +253,12 @@ impl Client {
 
     fn add_config(&mut self, config: NetworkConfig, password: &str, channels: &[&str]) {
         let channels = channels.iter().map(|c| (*c).to_owned()).collect();
-        self.engine.send(Command::AddNetwork { config, password: Secret::new(password), channels });
+        self.engine.send(Command::AddNetwork {
+            config,
+            password: Secret::new(password),
+            channels,
+            certificate: Certify::Keep,
+        });
     }
 
     fn confirm_certificate(&mut self) {

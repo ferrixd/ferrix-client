@@ -20,16 +20,18 @@ use std::time::Duration;
 use ferrix_auth::{Credentials, Method, Secret};
 use ferrix_files::{Kind, Link};
 use ferrix_irc::{Message, format, time};
-use ferrix_network::{Backoff, Endpoint, Fingerprint, TlsInfo, TlsPolicy};
-use ferrix_settings::Settings;
+use ferrix_network::{
+    Backoff, ClientCertificate, Endpoint, Fingerprint, Proxy, ProxyLogin, TlsInfo, TlsPolicy,
+};
+use ferrix_settings::{ProxyKind, Settings};
 use ferrix_storage::{Arrangement, Bookmark, ChatMessage, Has, Hit, Query, Searched, StorageError, Store};
 use tokio::sync::{mpsc, oneshot};
 use tokio::time::{Instant, sleep_until};
 
-use crate::answer::{Act, Answer, Question};
+use crate::answer::{Act, Answer, Outcome, Question};
 use crate::bots::{Call, Offer, Workflow};
 use crate::buffer::{BufferKind, IDLE_WINDOW, Member};
-use crate::config::{NetworkConfig, Problem};
+use crate::config::{NetworkConfig, Problem, Route};
 use crate::input::Input;
 use crate::passkey::{KeyHolder, KeyProblem, Made, Make};
 use crate::people::Profile;
@@ -49,6 +51,12 @@ const STABLE: Duration = Duration::from_secs(60);
 /// How long the end of the program waits for the connections.
 const GOODBYE: Duration = Duration::from_secs(2);
 
+/// Tor needs more time than other ways.
+const TOR_LIMIT: Duration = Duration::from_secs(60);
+
+/// The password of the proxy, among the secrets.
+const PROXY: &str = "proxy";
+
 /// What is known about encrypted conversations, among the keys.
 const MEMORY: &str = "memory";
 
@@ -62,6 +70,16 @@ pub struct BufferId {
     pub key: String,
 }
 
+/// What to do with the client certificate of a network.
+#[derive(Debug, Clone, Default)]
+pub enum Certify {
+    #[default]
+    Keep,
+    Make,
+    Use(ClientCertificate),
+    Remove,
+}
+
 /// What an interface can ask for.
 #[derive(Debug)]
 pub enum Command {
@@ -69,13 +87,19 @@ pub enum Command {
         config: NetworkConfig,
         password: Secret,
         channels: Vec<String>,
+        certificate: Certify,
     },
     /// Without a password, the old one stays.
     UpdateNetwork {
         id: i64,
         config: NetworkConfig,
         password: Option<Secret>,
+        certificate: Certify,
     },
+    /// The password of the proxy in the settings.
+    ProxyPassword(Secret),
+    /// Deletes the messages on this device, in one conversation or in all.
+    ForgetMessages(Option<BufferId>),
     RemoveNetwork(i64),
     Connect(i64),
     Disconnect(i64),
@@ -204,6 +228,10 @@ pub struct NetworkView {
     /// `None` while there is no connection, or one without TLS.
     pub tls: Option<TlsInfo>,
     pub problem: Option<Problem>,
+    /// The client certificate of this device, if there is one.
+    pub certificate: Option<Fingerprint>,
+    /// Whether the way goes through a proxy.
+    pub proxied: bool,
     /// The capabilities in use.
     pub caps: Vec<String>,
     /// Why the person is away, if they are.
@@ -405,6 +433,11 @@ impl Drop for Engine {
 struct Network {
     config: NetworkConfig,
     password: Secret,
+    certificate: Option<ClientCertificate>,
+    /// A certificate that the account is to forget.
+    unwanted: Option<String>,
+    /// The way of the connection, or of the next one.
+    proxy: Option<Proxy>,
     session: Session,
     /// Whether the person wants to be connected.
     wanted: bool,
@@ -432,6 +465,10 @@ async fn heard(transport: &mut Option<ferrix_calls::Control>) -> Option<ferrix_c
 struct State {
     store: Store,
     settings: Settings,
+    proxy_password: Secret,
+    /// Keeps the ways through Tor apart from those of other programs, and of
+    /// other starts.
+    isolation: String,
     ids: Arc<AtomicI64>,
     networks: BTreeMap<i64, Network>,
     open: Option<BufferId>,
@@ -479,25 +516,39 @@ enum Dirty {
     Calls,
 }
 
-fn options(settings: &Settings, keys: bool) -> Options {
+fn options(settings: &Settings, keys: bool, calls: bool) -> Options {
     let privacy = &settings.privacy;
     Options {
         typing: privacy.typing_indicators,
         sync_read: privacy.sync_read_markers,
         keys,
+        calls,
         callers: settings.calls.from,
         encrypt_calls: settings.calls.encrypted,
     }
 }
 
 fn identity(config: &NetworkConfig, password: &Secret) -> Identity {
-    let external = config.method == Method::External;
-    let credentials = (external || !config.account.is_empty()).then(|| Credentials {
+    // These say by themselves who it is.
+    let alone = matches!(config.method, Method::External | Method::Token);
+    let credentials = (alone || !config.account.is_empty()).then(|| Credentials {
         account: config.account.clone(),
         password: password.clone(),
         method: config.method,
     });
     Identity { nick: config.nick.clone(), realname: config.realname.clone(), credentials }
+}
+
+/// What is missing for the login that is set up. Trying without it would only
+/// count as a failed login.
+fn lacking(network: &Network) -> Option<Problem> {
+    let config = &network.config;
+    match config.method {
+        Method::External => network.certificate.is_none().then_some(Problem::CertificateMissing),
+        Method::Token => network.password.is_empty().then_some(Problem::PasswordMissing),
+        _ if config.account.is_empty() => None,
+        _ => network.password.is_empty().then_some(Problem::PasswordMissing),
+    }
 }
 
 /// Whether a text has the files that are looked for.
@@ -536,9 +587,16 @@ impl State {
         let (workers, from_workers) = mpsc::unbounded_channel();
         let (key_events, from_key) = mpsc::unbounded_channel();
         let remind_at = store.next_reminder()?;
+        let proxy_password = store.secret(PROXY)?.map(|it| Secret::new(it.as_str())).unwrap_or_default();
+        let mut random = [0; 12];
+        if let Err(error) = aws_lc_rs::rand::fill(&mut random) {
+            tracing::error!("no random numbers: {error}");
+        }
         let mut state = Self {
             store,
             settings,
+            proxy_password,
+            isolation: random.iter().map(|byte| format!("{byte:02x}")).collect(),
             ids,
             networks: BTreeMap::new(),
             open: None,
@@ -575,9 +633,18 @@ impl State {
     }
 
     fn load(&mut self, id: i64, config: NetworkConfig, password: Secret) -> Result<(), StorageError> {
+        let way = self.way(id, &config);
+        let certificate =
+            self.store.certificate(id)?.and_then(|pem| match ClientCertificate::from_pem(pem) {
+                Ok(certificate) => Some(certificate),
+                Err(error) => {
+                    tracing::error!("a saved client certificate: {error}");
+                    None
+                }
+            });
         let mut session = Session::new(
             identity(&config, &password),
-            options(&self.settings, self.keys),
+            options(&self.settings, self.keys, matches!(way, Ok(None))),
             Arc::clone(&self.ids),
         );
         for (key, saved) in self.store.buffers(id)? {
@@ -593,6 +660,9 @@ impl State {
         let network = Network {
             config,
             password,
+            certificate,
+            unwanted: None,
+            proxy: way.ok().flatten(),
             session,
             wanted: false,
             generation: 0,
@@ -674,8 +744,9 @@ impl State {
 
     fn command(&mut self, command: Command) -> Result<(), StorageError> {
         let network = match command {
-            Command::AddNetwork { config, password, channels } => {
+            Command::AddNetwork { config, password, channels, certificate } => {
                 let id = self.store.add_network(&config, password.expose())?;
+                self.certify(id, certificate)?;
                 for name in channels {
                     let key = ferrix_irc::CaseMapping::default().fold(&name);
                     self.store.save_buffer(id, &key, &name)?;
@@ -685,7 +756,8 @@ impl State {
                 self.connect(id);
                 id
             }
-            Command::UpdateNetwork { id, config, password } => {
+            Command::UpdateNetwork { id, config, password, certificate } => {
+                self.certify(id, certificate)?;
                 let Some(network) = self.networks.get_mut(&id) else { return Ok(()) };
                 if let Some(password) = password {
                     network.password = password;
@@ -697,6 +769,30 @@ impl State {
                 self.hang_up(id);
                 self.connect(id);
                 id
+            }
+            Command::ProxyPassword(password) => {
+                self.store.set_secret(PROXY, password.expose())?;
+                self.proxy_password = password;
+                self.take_other_ways();
+                return Ok(());
+            }
+            Command::ForgetMessages(only) => {
+                self.store.forget_messages(only.as_ref().map(|id| (id.network, id.key.as_str())))?;
+                let of = |id: i64| only.as_ref().is_none_or(|only| only.network == id);
+                let networks: Vec<i64> = self.networks.keys().copied().filter(|id| of(*id)).collect();
+                for id in networks {
+                    if let Some(network) = self.networks.get_mut(&id) {
+                        let keys = network.session.buffers().map(|(key, _)| key.to_owned());
+                        let keys = keys.filter(|key| only.as_ref().is_none_or(|only| only.key == *key));
+                        for key in keys.collect::<Vec<_>>() {
+                            network.session.forget_messages(&key);
+                        }
+                    }
+                    self.collect(id);
+                }
+                self.search = Default::default();
+                self.remind_at = self.store.next_reminder()?;
+                return Ok(());
             }
             Command::RemoveNetwork(id) => {
                 self.end_call(id);
@@ -728,7 +824,8 @@ impl State {
             Command::AcceptCertificate { id, fingerprint } => {
                 let Some(network) = self.networks.get(&id) else { return Ok(()) };
                 let config = NetworkConfig { pin: Some(fingerprint), ..network.config.clone() };
-                return self.command(Command::UpdateNetwork { id, config, password: None });
+                let certificate = Certify::Keep;
+                return self.command(Command::UpdateNetwork { id, config, password: None, certificate });
             }
             Command::Open(buffer) => {
                 if let Some(previous) = self.open.take()
@@ -869,7 +966,10 @@ impl State {
                 }
                 buffer.network
             }
-            Command::Ask { network: id, question } => {
+            Command::Ask { network: id, mut question } => {
+                if !self.prepare_certificate(id, &mut question)? {
+                    return Ok(());
+                }
                 if let Some(network) = self.networks.get_mut(&id) {
                     network.session.question(question);
                 }
@@ -910,12 +1010,13 @@ impl State {
                 return Ok(());
             }
             Command::Enroll { config, step } => {
-                let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
                 let updates = self.updates.clone();
                 let host = config.host.clone();
                 let key = self.key.clone();
-                match self.endpoint(&config, None) {
+                // It is no network yet, and its way is one of its own.
+                match self.endpoint(0, &config, None) {
                     Ok(endpoint) => {
+                        let limit = self.limit(endpoint.proxy.as_ref());
                         tokio::spawn(async move {
                             let result = enroll::run(endpoint, limit, step, key).await;
                             let _ = updates.send(Update::Enrolled { host, result });
@@ -946,11 +1047,12 @@ impl State {
                 self.settings = *settings;
                 let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
                 for network in self.networks.values_mut() {
-                    network.session.set_options(options(&self.settings, self.keys));
+                    network.session.set_options(options(&self.settings, self.keys, network.proxy.is_none()));
                     network.backoff = Backoff::new(Duration::from_secs(2), max);
                 }
                 let ids: Vec<i64> = self.networks.keys().copied().collect();
                 ids.into_iter().for_each(|id| self.collect(id));
+                self.take_other_ways();
                 return Ok(());
             }
         };
@@ -960,9 +1062,146 @@ impl State {
 
     // --- connections ---
 
+    /// The proxy for a network, or `None` for the direct way.
+    fn way(&self, id: i64, config: &NetworkConfig) -> Result<Option<Proxy>, Problem> {
+        let proxy = &self.settings.network.proxy;
+        let set_up = proxy.kind != ProxyKind::None;
+        let wanted = match config.route {
+            Route::Default => set_up && proxy.all,
+            Route::Direct => false,
+            Route::Proxy if set_up => true,
+            Route::Proxy => return Err(Problem::NeedsProxy),
+        };
+        // No proxy reaches what is on this device.
+        if !wanted || ferrix_network::is_here(&config.host) {
+            return Ok(None);
+        }
+        let (host, port) = proxy.place().ok_or(Problem::NeedsProxy)?;
+        let login = match proxy.kind {
+            ProxyKind::Tor => ProxyLogin::Isolated(format!("{}-{id}", self.isolation)),
+            _ if proxy.user.is_empty() => ProxyLogin::None,
+            _ => ProxyLogin::Password {
+                user: proxy.user.clone(),
+                password: self.proxy_password.expose().to_owned().into(),
+            },
+        };
+        Ok(Some(Proxy { host: host.to_owned(), port, login }))
+    }
+
+    /// How long to wait for a connection that goes this way.
+    fn limit(&self, proxy: Option<&Proxy>) -> Duration {
+        let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
+        match proxy {
+            Some(Proxy { login: ProxyLogin::Isolated(_), .. }) => limit.max(TOR_LIMIT),
+            _ => limit,
+        }
+    }
+
+    /// Connects those networks anew whose way is another one now. What is
+    /// meant to be hidden must not stay on the old one.
+    fn take_other_ways(&mut self) {
+        let ids: Vec<i64> = self.networks.keys().copied().collect();
+        for id in ids {
+            let Some(network) = self.networks.get(&id) else { continue };
+            let way = self.way(id, &network.config);
+            if way.as_ref().is_ok_and(|way| *way == network.proxy) {
+                continue;
+            }
+            let wanted = network.wanted || network.problem == Some(Problem::NeedsProxy);
+            if let Some(network) = self.networks.get_mut(&id) {
+                network.proxy = way.ok().flatten();
+                let calls = network.proxy.is_none();
+                network.session.set_options(options(&self.settings, self.keys, calls));
+            }
+            if wanted {
+                self.end_call(id);
+                self.hang_up(id);
+                self.connect(id);
+            }
+            self.touch(Dirty::Networks);
+        }
+    }
+
+    /// Changes the client certificate in the database, and here.
+    fn certify(&mut self, id: i64, change: Certify) -> Result<(), StorageError> {
+        let certificate = match change {
+            Certify::Keep => return Ok(()),
+            Certify::Remove => None,
+            Certify::Use(certificate) => Some(certificate),
+            Certify::Make => match ClientCertificate::make() {
+                Ok(certificate) => Some(certificate),
+                Err(error) => {
+                    tracing::error!("{error}");
+                    return Ok(());
+                }
+            },
+        };
+        self.store.set_certificate(id, certificate.as_ref().map(ClientCertificate::expose))?;
+        if let Some(network) = self.networks.get_mut(&id) {
+            network.certificate = certificate;
+        }
+        self.touch(Dirty::Networks);
+        Ok(())
+    }
+
+    /// Fills in what only the engine knows of a question about certificates.
+    /// Returns whether it can be asked.
+    fn prepare_certificate(&mut self, id: i64, question: &mut Question) -> Result<bool, StorageError> {
+        let own = |state: &Self| {
+            let certificate = state.networks.get(&id)?.certificate.as_ref()?;
+            Some(certificate.fingerprint().to_string())
+        };
+        match question {
+            Question::AddCertificate { fingerprint } => {
+                if own(self).is_none() {
+                    self.certify(id, Certify::Make)?;
+                }
+                let Some(own) = own(self) else {
+                    let outcome = Outcome::Refused { code: "NO_CERTIFICATE".into(), text: String::new() };
+                    let answer = Answer::Done { what: "certificate-added", outcome };
+                    let _ = self.updates.send(Update::Answer { network: id, answer });
+                    return Ok(false);
+                };
+                *fingerprint = own;
+            }
+            Question::RemoveCertificate { fingerprint } => {
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.unwanted = Some(fingerprint.clone());
+                }
+            }
+            _ => {}
+        }
+        Ok(true)
+    }
+
+    /// The account has a certificate more or less: this device logs in
+    /// another way from now on.
+    fn certificate_changed(&mut self, id: i64, added: bool) -> Result<(), StorageError> {
+        let Some(network) = self.networks.get_mut(&id) else { return Ok(()) };
+        if added {
+            network.config.method = Method::External;
+        } else {
+            let plain = |text: &str| text.replace(':', "").to_ascii_lowercase();
+            let own = network.certificate.as_ref().map(|own| plain(&own.fingerprint().to_string()));
+            if network.unwanted.take().map(|unwanted| plain(&unwanted)) != own || own.is_none() {
+                return Ok(());
+            }
+            if network.config.method == Method::External {
+                network.config.method = Method::Auto;
+            }
+            self.certify(id, Certify::Remove)?;
+        }
+        let Some(network) = self.networks.get_mut(&id) else { return Ok(()) };
+        network.session.set_identity(identity(&network.config, &network.password));
+        self.store.update_network(id, &network.config, network.password.expose())?;
+        self.touch(Dirty::Networks);
+        Ok(())
+    }
+
     /// Where to connect to. A host that promised TLS is never contacted
     /// without it.
-    fn endpoint(&self, config: &NetworkConfig, upgrade: Option<u16>) -> Result<Endpoint, Problem> {
+    fn endpoint(&self, id: i64, config: &NetworkConfig, upgrade: Option<u16>) -> Result<Endpoint, Problem> {
+        let proxy = self.way(id, config)?;
         let (mut tls, mut port) = (config.tls, config.port);
         if !tls {
             let promised = self.store.sts(&config.host, time::now()).unwrap_or_else(|error| {
@@ -980,15 +1219,17 @@ impl State {
             post_quantum: self.settings.security.post_quantum,
             pin: config.pin,
             ca_file: config.ca_file.clone(),
-            client_certificate: config.client_certificate.clone(),
+            client_certificate: self.networks.get(&id).and_then(|network| network.certificate.clone()),
         });
-        Ok(Endpoint { host: config.host.clone(), port, tls: policy })
+        Ok(Endpoint { host: config.host.clone(), port, tls: policy, proxy })
     }
 
     fn connect(&mut self, id: i64) {
         self.touch(Dirty::Networks);
         let Some(network) = self.networks.get(&id) else { return };
-        let endpoint = self.endpoint(&network.config, network.upgrade);
+        let lacks = lacking(network);
+        let endpoint = self.endpoint(id, &network.config, network.upgrade);
+        let endpoint = lacks.map_or(endpoint, Err);
         self.generation += 1;
         let Some(network) = self.networks.get_mut(&id) else { return };
         network.generation = self.generation;
@@ -1004,10 +1245,12 @@ impl State {
             }
         };
         network.drop_link(Phase::Connecting);
+        network.proxy.clone_from(&endpoint.proxy);
+        network.session.set_options(options(&self.settings, self.keys, endpoint.proxy.is_none()));
         network.endpoint = endpoint.tls.is_some().then(|| (endpoint.host.clone(), endpoint.port));
         let (lines, to_send) = mpsc::unbounded_channel();
         network.lines = Some(lines);
-        let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
+        let limit = self.limit(endpoint.proxy.as_ref());
         let source = io::Source { network: id, generation: self.generation, events: self.events.clone() };
         tokio::spawn(io::run(source, endpoint, limit, to_send));
     }
@@ -1055,6 +1298,8 @@ impl State {
         }
         match event.what {
             io::What::Connected(tls) => {
+                // The server needs no more time because the way was long.
+                network.since = Instant::now();
                 network.session.connected(tls.is_some());
                 network.tls = tls;
                 self.collect(id);
@@ -1177,6 +1422,16 @@ impl State {
             let _ = self.updates.send(Update::Notice { network: id, notice });
         }
         for answer in changes.answers {
+            if let Answer::Done { what, outcome: Outcome::Done { .. } } = &answer
+                && let Some(added) = match *what {
+                    "certificate-added" => Some(true),
+                    "certificate-removed" => Some(false),
+                    _ => None,
+                }
+                && let Err(error) = self.certificate_changed(id, added)
+            {
+                self.storage_failed(&error);
+            }
             let _ = self.updates.send(Update::Answer { network: id, answer });
         }
         if let Some((query, hits)) = changes.found
@@ -1334,6 +1589,7 @@ impl State {
             network.password = password;
         } else {
             network.config.account.clear();
+            network.config.method = Method::Auto;
             network.password = Secret::default();
         }
         network.session.set_identity(identity(&network.config, &network.password));
@@ -1527,6 +1783,8 @@ impl Network {
             account: self.session.account.clone(),
             tls: self.tls.clone(),
             problem: self.problem.clone(),
+            certificate: self.certificate.as_ref().map(ClientCertificate::fingerprint),
+            proxied: self.proxy.is_some(),
             away: self.session.away.clone(),
             commands: self.session.server_commands().map(str::to_owned).collect(),
             files: self.session.file_host().map(str::to_owned),

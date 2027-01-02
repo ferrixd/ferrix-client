@@ -20,6 +20,7 @@ fn session(credentials: Option<Credentials>) -> Session {
             typing: true,
             sync_read: true,
             keys: true,
+            calls: true,
             callers: Default::default(),
             encrypt_calls: true,
         },

@@ -90,7 +90,7 @@ fn text(number: i64, nick: &str, text: &str) -> ChatMessage {
 
 /// An open channel `#a` with so many unread messages.
 fn presenter(unread: usize) -> Presenter<Fake> {
-    let paths = Paths { settings: PathBuf::new(), data: PathBuf::new() };
+    let paths = Paths { settings: PathBuf::new(), data: PathBuf::new(), downloads: PathBuf::new() };
     let mut presenter = Presenter::new(Fake::default(), paths);
     presenter.update(Update::Networks(vec![NetworkView {
         id: 1,
@@ -106,6 +106,8 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         files: None,
         keys: ferrix_core::Standing::default(),
         commands: Vec::new(),
+        certificate: None,
+        proxied: false,
     }]));
     presenter.update(Update::Buffers(vec![view("", 0), view("#a", unread), view("#b", 0), view("bob", 1)]));
     presenter.update(Update::Opened { buffer: id("#a"), draft: "half a".into() });
@@ -185,7 +187,7 @@ fn joins_are_shown_only_when_wanted() {
     topic.kind = MessageKind::Event(EventKind::Topic);
     p.show_texts(&[join, topic]);
     assert_eq!(p.rows(List::Messages).len(), 1);
-    p.settings.interface.show_join_part = true;
+    p.now.interface.show_join_part = true;
     p.show_messages();
     assert_eq!(p.rows(List::Messages).len(), 2);
 }
@@ -327,4 +329,142 @@ fn the_list_is_as_the_person_wants_it() {
     // The open conversation stays in sight.
     p.request(Request::Turn { group: "channels".into() });
     assert_eq!(list(&p)[5..], ["-folder:Work", "-channels", "#a", "+direct", "bob", "+archive", "#d"]);
+}
+
+/// The address of a file, as the toolkit names it.
+fn address(path: &std::path::Path) -> String {
+    url::Url::from_file_path(path).unwrap().to_string()
+}
+
+fn password(text: &str) -> crate::request::Password {
+    crate::request::Password(text.into())
+}
+
+/// Ferrix with a passphrase, and a place for other files.
+fn protected() -> (tempfile::TempDir, Presenter<Fake>) {
+    let dir = tempfile::tempdir().unwrap();
+    let paths = Paths {
+        settings: dir.path().join("config/settings.toml"),
+        data: dir.path().join("data"),
+        downloads: dir.path().join("downloads"),
+    };
+    let mut p = Presenter::new(Fake::default(), paths);
+    p.stage = Stage::Locked { new: true };
+    p.unlock("the first one".into());
+    settle(&mut p, |p| p.stage == Stage::Ready);
+    (dir, p)
+}
+
+fn settle(p: &mut Presenter<Fake>, done: impl Fn(&Presenter<Fake>) -> bool) {
+    for _ in 0..2000 {
+        while let Some(update) = p.updates.as_mut().and_then(|updates| updates.try_recv().ok()) {
+            p.update(update);
+        }
+        if done(p) {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    panic!("waited too long: {:?} {:?}", p.stage, p.screen.events);
+}
+
+fn add(p: &mut Presenter<Fake>, host: &str) {
+    let config = json!({ "host": host, "nick": "me", "autoconnect": false });
+    let request = json!({ "do": "add-network", "config": config, "password": "geheim", "channels": ["#a"] });
+    p.request(serde_json::from_value(request).unwrap());
+    let count = p.networks.len() + 1;
+    settle(p, |p| p.networks.len() == count && p.open.is_some());
+}
+
+/// The last report on something with the data.
+fn reported(p: &Presenter<Fake>) -> Value {
+    serde_json::from_str(p.screen.events.last().unwrap()).unwrap()
+}
+
+#[test]
+fn a_locked_ferrix_shows_nothing() {
+    let (_dir, mut p) = protected();
+    add(&mut p, "irc.example");
+    assert!(!p.rows(List::Conversations).is_empty());
+    p.request(Request::Lock);
+    assert!(p.engine.is_none() && p.safe.is_none());
+    for list in p.screen.lists.values() {
+        assert!(list.is_empty());
+    }
+    let shown = p.screen.parts.iter().filter(|(part, _)| **part != Part::Settings);
+    assert!(shown.into_iter().all(|(_, json)| !json.contains("irc.example") && !json.contains("#a")));
+    assert_eq!(p.part(Part::Overview)["stage"], "locked");
+    p.request(Request::Unlock { passphrase: password("something else") });
+    assert_eq!(reported(&p)["why"], "wrong");
+    p.request(Request::Unlock { passphrase: password("the first one") });
+    settle(&mut p, |p| p.networks.len() == 1 && p.open.is_some());
+}
+
+#[test]
+fn the_passphrase_changes_only_with_the_old_one() {
+    let (_dir, mut p) = protected();
+    let change =
+        |old: &str| Request::Protect { old: Some(password(old)), new: Some(password("the second one")) };
+    p.request(change("something else"));
+    assert_eq!(reported(&p)["problem"]["why"], "wrong");
+    p.request(change("the first one"));
+    assert_eq!(reported(&p)["problem"], Value::Null);
+    p.request(Request::Lock);
+    p.request(Request::Unlock { passphrase: password("the second one") });
+    settle(&mut p, |p| p.stage == Stage::Ready);
+}
+
+#[test]
+fn data_goes_into_files_and_back() {
+    let (_dir, mut p) = protected();
+    add(&mut p, "irc.example");
+    p.request(Request::BackUp { passphrase: password("for the backup") });
+    p.finish_work();
+    let event = p.take_found.as_mut().unwrap().try_recv().unwrap();
+    assert_eq!(event["problem"], Value::Null);
+    let backup = PathBuf::from(event["path"].as_str().unwrap());
+    p.request(Request::WriteNetworks);
+    assert_eq!(reported(&p)["count"], 1);
+    let networks = PathBuf::from(reported(&p)["path"].as_str().unwrap());
+    assert!(!std::fs::read_to_string(&networks).unwrap().contains("geheim"));
+    // No file is replaced.
+    p.request(Request::WriteNetworks);
+    assert_ne!(Some(networks.to_str().unwrap()), reported(&p)["path"].as_str());
+    // What is there is not replaced by a backup.
+    p.request(Request::Restore { file: address(&backup), passphrase: password("for the backup") });
+    assert_eq!(reported(&p)["problem"]["why"], "place");
+
+    let (_other, mut p) = protected();
+    p.request(Request::Restore { file: address(&backup), passphrase: password("for the backup") });
+    assert_eq!(reported(&p)["problem"], Value::Null);
+    settle(&mut p, |p| p.networks.len() == 1);
+    assert_eq!(p.networks[0].config.host, "irc.example");
+    let _ = vault::wipe(&p.paths.data);
+
+    let (_third, mut p) = protected();
+    p.request(Request::ReadNetworks { file: address(&networks) });
+    assert_eq!(reported(&p)["networks"][0]["host"], "irc.example");
+    p.request(Request::TakeNetworks { which: vec![0] });
+    settle(&mut p, |p| p.networks.len() == 1);
+}
+
+#[test]
+fn wiping_leaves_nothing() {
+    let (_dir, mut p) = protected();
+    add(&mut p, "irc.example");
+    p.change_settings(Settings {
+        privacy: ferrix_settings::Privacy { strict: true, ..Default::default() },
+        ..Default::default()
+    });
+    assert!(!p.now.privacy.typing_indicators && p.settings.privacy.typing_indicators);
+    let before = std::fs::metadata(p.paths.data.join("ferrix.db")).unwrap().modified().unwrap();
+    p.request(Request::Wipe);
+    assert!(!p.now.privacy.strict && !p.paths.settings.exists());
+    // With a key store there is a new one already.
+    let after = std::fs::metadata(p.paths.data.join("ferrix.db")).and_then(|data| data.modified());
+    assert!(after.is_err() || after.unwrap() > before);
+    settle(&mut p, |p| matches!(p.stage, Stage::Ready | Stage::Locked { new: true }));
+    assert!(p.networks.is_empty());
+    p.close();
+    let _ = vault::wipe(&p.paths.data);
 }

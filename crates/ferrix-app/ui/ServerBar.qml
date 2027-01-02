@@ -10,6 +10,7 @@ Rectangle {
     signal addRequested
     signal settingsRequested
     signal inboxRequested
+    signal lockRequested
     property bool inbox: false
 
     implicitWidth: 64
@@ -122,6 +123,13 @@ Rectangle {
                     onClicked: bar.addRequested()
                 }
             }
+        }
+        IconButton {
+            Layout.alignment: Qt.AlignHCenter
+            visible: Ferrix.overview.protected === true
+            symbol: "lock"
+            text: qsTr("Lock Ferrix (Ctrl+L)")
+            onClicked: bar.lockRequested()
         }
         IconButton {
             Layout.alignment: Qt.AlignHCenter

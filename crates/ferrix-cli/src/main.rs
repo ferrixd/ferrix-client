@@ -7,10 +7,10 @@ use std::io::{BufRead as _, IsTerminal as _, Write as _};
 use std::process::ExitCode;
 use std::time::Duration;
 
-use ferrix_auth::Secret;
+use ferrix_auth::{Method, Secret};
 use ferrix_core::{
-    Answer, BufferId, BufferKind, BufferView, ChatMessage, Command, Delivery, Engine, EventKind, MessageKind,
-    NetworkView, Notice, Phase, Problem, Seal, Update, input,
+    Answer, BufferId, BufferKind, BufferView, Certify, ChatMessage, Command, Delivery, Engine, EventKind,
+    MessageKind, NetworkView, Notice, Phase, Problem, Seal, Update, input,
 };
 use ferrix_irc::{format, time};
 use ferrix_network::PostQuantum;
@@ -58,20 +58,27 @@ fn print(text: &str) {
 }
 
 fn run(args: Args) -> Result<(), String> {
-    let Args { config, channels, require_pq } = args;
+    let Args { config, channels, require_pq, certificate, proxy } = args;
     let password = std::env::var("FERRIX_PASSWORD").unwrap_or_default();
-    if !config.account.is_empty() && password.is_empty() {
+    let needed = match config.method {
+        Method::External => false,
+        Method::Token => true,
+        _ => !config.account.is_empty(),
+    };
+    if needed && password.is_empty() {
         return Err("FERRIX_PASSWORD is not set".into());
     }
     let mut settings = Settings::default();
     settings.security.allow_plaintext = !config.tls;
+    settings.network.proxy = proxy;
     if require_pq {
         settings.security.post_quantum = PostQuantum::Require;
     }
     let store = Store::in_memory().map_err(|e| e.to_string())?;
     let (engine, updates) = Engine::start_without_keys(store, settings).map_err(|e| e.to_string())?;
     let first = channels.first().cloned();
-    engine.send(Command::AddNetwork { config, password: Secret::new(password), channels });
+    let certificate = certificate.map_or(Certify::Keep, Certify::Use);
+    engine.send(Command::AddNetwork { config, password: Secret::new(password), channels, certificate });
 
     // Reading from the standard input cannot be interrupted, so it has a
     // thread of its own, which ends with the program.
@@ -421,6 +428,10 @@ fn describe(problem: &Problem) -> String {
             text
         }
         Problem::Tls(text) => format!("TLS is not possible: {text}"),
+        Problem::Proxy(text) => format!("The proxy does not work: {text}"),
+        Problem::NeedsProxy => "This address can only be reached through Tor. Use --tor.".into(),
+        Problem::PasswordMissing => "FERRIX_PASSWORD is not set.".into(),
+        Problem::CertificateMissing => "This login needs a certificate. Use --cert.".into(),
         Problem::PlaintextForbidden => "Connections without TLS are not allowed.".into(),
         Problem::Settings(text) => text.clone(),
         Problem::LoginRefused(text) => format!("The login was refused: {text}"),

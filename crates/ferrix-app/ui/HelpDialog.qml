@@ -15,7 +15,7 @@ Dialog {
         ["Ctrl+J", qsTr("Inbox: unread, mentions, bookmarks")],
         ["Alt+↑ / Alt+↓", qsTr("Previous and next conversation")], ["Alt+Shift+↑ / ↓", qsTr("Previous and next unread conversation")],
         ["Ctrl+T", qsTr("Join or write to somebody")], ["Ctrl+W", qsTr("Close conversation")],
-        ["Ctrl+N", qsTr("Add a network")], ["Ctrl+,", qsTr("Settings")], ["Ctrl+/", qsTr("This overview")],
+        ["Ctrl+N", qsTr("Add a network")], ["Ctrl+,", qsTr("Settings")], ["Ctrl+L", qsTr("Lock Ferrix")], ["Ctrl+/", qsTr("This overview")],
         [qsTr("Enter"), qsTr("Send")], [qsTr("Shift+Enter"), qsTr("New line")], ["Tab", qsTr("Complete a name or a command")],
         ["↑", qsTr("Last own text, in an empty field")], ["Ctrl+B / I", qsTr("Bold, italic")],
         ["Alt+M / V / H", qsTr("In a call: microphone, camera, raise a hand")],

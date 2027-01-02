@@ -11,8 +11,8 @@ state = "interoperable"
 
 [[feature]]
 name = "Login with a client certificate (EXTERNAL)"
-state = "implemented"
-note = "Only in the core: neither the app nor the command line has an option for it yet."
+state = "interoperable"
+note = "Ferrix makes the certificate and adds it to the account, or reads one from a PEM file. Its key has to be without a password."
 
 [[feature]]
 name = "Login with a passkey"
@@ -21,7 +21,23 @@ note = "On security keys with USB. The protocol is tested against ferrixd with a
 
 [[feature]]
 name = "Login with OAUTHBEARER"
-state = "planned"
+state = "interoperable"
+note = "The person pastes the token. Ferrix does not open the page of a central login, and does not renew tokens."
+
+[[feature]]
+name = "Proxies (SOCKS5) and Tor"
+state = "tested"
+note = "For all networks or for one. Tested against a proxy made for the tests, not with Tor itself. Ferrix does not start Tor. There are no calls through a proxy."
+
+[[feature]]
+name = "Locking, by hand and after some time"
+state = "tested"
+note = "Only with a passphrase. Connections end while Ferrix is locked."
+
+[[feature]]
+name = "Backup, export of messages and networks, deleting everything"
+state = "tested"
+note = "Backups are encrypted with a passphrase. They leave out the keys for encrypted messages of this device. Exported messages are not encrypted."
 
 [[feature]]
 name = "TLS 1.3 with hybrid post-quantum key exchange"

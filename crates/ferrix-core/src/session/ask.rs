@@ -33,6 +33,7 @@ pub(super) enum Asked {
     Keys(u64),
     Person(String),
     Passkeys,
+    Certificates,
     /// What to sign for a new passkey with this name.
     PasskeyChallenge {
         name: String,
@@ -146,6 +147,17 @@ impl Session {
             Asked::Keys(id) => self.on_keys_answer(id, answer),
             Asked::Person(nick) => self.on_person(&nick, answer),
             Asked::Passkeys => self.on_passkeys(answer),
+            Asked::Certificates => {
+                let of = |kind| {
+                    answer
+                        .iter()
+                        .filter(move |m| m.command == "NOTE" && m.param(0) == "ACCOUNT" && m.param(1) == kind)
+                };
+                // Without the end, the list may be cut short.
+                let whole = of("CERT_END").next().is_some();
+                let certificates = whole.then(|| of("CERT").map(|m| format::clean(m.last())).collect());
+                self.answer(Answer::Certificates { certificates });
+            }
             Asked::PasskeyChallenge { name, pin } => self.on_passkey_challenge(name, pin, answer),
             Asked::LoginToken(old) => self.on_login_token(&old, answer),
             Asked::Devices => {

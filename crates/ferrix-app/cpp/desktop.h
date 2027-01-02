@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QtCore/QElapsedTimer>
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
@@ -27,6 +28,9 @@ public:
     /// Everything that came before the interface was there.
     Q_INVOKABLE QStringList waiting();
 
+    /// How long nobody has used the program, in milliseconds.
+    Q_INVOKABLE double idle() const;
+
 Q_SIGNALS:
     /// Somebody opened a link, or started Ferrix once more: then it is empty.
     void asked(const QString &link);
@@ -37,6 +41,10 @@ Q_SIGNALS:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
+
+private:
+    QElapsedTimer m_used;
+    qint64 m_usedAt = 0;
 };
 
 } // namespace ferrix

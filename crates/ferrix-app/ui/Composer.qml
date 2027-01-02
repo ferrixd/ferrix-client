@@ -31,6 +31,7 @@ ColumnLayout {
 
     Connections {
         target: Ferrix
+        function onLocked() { input.text = ""; }
         function onHappened(event) {
             if (event.what !== "opened" || event.id === composer.conversation)
                 return;

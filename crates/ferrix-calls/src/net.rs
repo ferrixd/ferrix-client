@@ -319,7 +319,7 @@ impl Relay {
         }
         let tls = (self.over == Over::Tls)
             .then(|| TlsPolicy { minimum: MinimumTls::Tls12, ..TlsPolicy::default() });
-        let endpoint = Endpoint { host: self.host, port: self.port, tls };
+        let endpoint = Endpoint { host: self.host, port: self.port, tls, proxy: None };
         let stream = ferrix_network::connect(&endpoint, PATIENCE).await?.stream;
         // Which addresses the stream has does not matter to anybody: they only
         // name it.

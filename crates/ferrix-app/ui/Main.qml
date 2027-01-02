@@ -59,6 +59,22 @@ ApplicationWindow {
         hide();
     }
 
+    function lock() {
+        conversation.saveDraft();
+        Ferrix.ask("lock", {});
+    }
+    // Nobody is here any more. During a call, somebody is.
+    Timer {
+        readonly property int minutes: Ferrix.settings.security ? Ferrix.settings.security.lock_after_minutes || 0 : 0
+        interval: 5000
+        repeat: true
+        running: minutes > 0 && Ferrix.overview.protected === true && Ferrix.overview.stage === "ready"
+        onTriggered: {
+            if (!Phone.active && !Ferrix.recording && desktop.idle() >= minutes * 60000)
+                window.lock();
+        }
+    }
+
     function bring() {
         show();
         raise();
@@ -100,7 +116,7 @@ ApplicationWindow {
         function onOverviewChanged() {
             window.tryPlace();
             // Nothing goes on without the person then.
-            if (!window.visible && !["starting", "ready"].includes(Ferrix.overview.stage))
+            if (!window.visible && !["starting", "ready", "locked"].includes(Ferrix.overview.stage))
                 window.bring();
         }
     }
@@ -245,6 +261,12 @@ ApplicationWindow {
             case "raise":
                 window.bring();
                 break;
+            case "safe":
+                if (event.about === "lock" && event.problem)
+                    toast.show(Ferrix.safeProblem(event.problem), qsTr("Set a passphrase"), () => passphraseDialog.begin("set"));
+                else if (event.about === "protect" && !event.problem)
+                    toast.show(Ferrix.overview.protected ? qsTr("The passphrase is set.") : qsTr("The passphrase is removed."));
+                break;
             case "storage-failed":
                 toast.show(qsTr("The database does not work. New messages may be lost: %1").arg(event.detail));
                 break;
@@ -265,6 +287,7 @@ ApplicationWindow {
             Layout.fillHeight: true
             onAddRequested: networkDialog.begin(null)
             onSettingsRequested: settingsDialog.open()
+            onLockRequested: window.lock()
             inbox: window.side === "inbox"
             onInboxRequested: {
                 window.toggleSide("inbox");
@@ -298,6 +321,7 @@ ApplicationWindow {
             onSideRequested: side => window.toggleSide(side)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
+            onSettingsRequested: settingsDialog.open()
             onPictureRequested: (link, name) => pictureDialog.begin(link, name)
             onVideoRequested: (link, name) => videoDialog.begin(link, name)
             onEncryptionRequested: account => encryptionDialog.begin(account)
@@ -345,6 +369,8 @@ ApplicationWindow {
         anchors.fill: parent
         visible: !window.ready
         onAddRequested: networkDialog.begin(null)
+        onRestoreRequested: restoreDialog.begin()
+        onNetworksRequested: networksDialog.begin()
     }
 
     // The call, while something else is open.
@@ -431,7 +457,11 @@ ApplicationWindow {
     JoinDialog { id: joinDialog }
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
-    SettingsDialog { id: settingsDialog }
+    SettingsDialog { id: settingsDialog; onPassphraseRequested: goal => passphraseDialog.begin(goal); onDataRequested: dataDialog.begin() }
+    PassphraseDialog { id: passphraseDialog }
+    DataDialog { id: dataDialog; onNetworksWanted: networksDialog.begin() }
+    NetworksDialog { id: networksDialog }
+    RestoreDialog { id: restoreDialog }
     AccountDialog { id: accountDialog }
     AwayDialog { id: awayDialog }
     CallPreview { id: callPreview }
@@ -495,6 +525,8 @@ ApplicationWindow {
             { name: qsTr("Members"), keys: "", run: () => window.toggleSide("members") },
             { name: qsTr("Security"), keys: "", run: () => securityDialog.open() },
             { name: qsTr("Settings"), keys: "Ctrl+,", run: () => settingsDialog.open() },
+            { name: qsTr("Lock Ferrix"), keys: "Ctrl+L", run: () => window.lock() },
+            { name: qsTr("My data on this device"), keys: "", run: () => dataDialog.begin() },
             { name: qsTr("Dark theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "dark" } }) },
             { name: qsTr("Light theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "light" } }) }
         ]
@@ -524,6 +556,7 @@ ApplicationWindow {
     Key { sequence: "Ctrl+W"; onActivated: window.closeCurrent() }
     Key { sequences: ["Ctrl+/", "Ctrl+Shift+7"]; onActivated: helpDialog.open() }
     Key { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
+    Key { sequence: "Ctrl+L"; enabled: Ferrix.overview.stage === "ready"; onActivated: window.lock() }
     Key { sequence: "Ctrl+N"; enabled: Ferrix.overview.stage === "ready" && Ferrix.dialogs === 0; onActivated: networkDialog.begin(null) }
     Key { sequences: ["Ctrl+Tab", "Alt+Down"]; onActivated: Ferrix.ask("step", { by: 1, unread: false }) }
     Key { sequences: ["Ctrl+Shift+Tab", "Ctrl+Backtab", "Alt+Up"]; onActivated: Ferrix.ask("step", { by: -1, unread: false }) }

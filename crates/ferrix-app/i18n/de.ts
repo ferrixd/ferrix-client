@@ -542,6 +542,49 @@
     </message>
 </context>
 <context>
+    <name>Certificates</name>
+    <message>
+        <source>From the next connection on, this device logs in with its certificate.</source>
+        <translation>Ab der nächsten Verbindung meldet sich dieses Gerät mit seinem Zertifikat an.</translation>
+    </message>
+    <message>
+        <source>Certificates</source>
+        <translation>Zertifikate</translation>
+    </message>
+    <message>
+        <source>With a certificate, this device logs in without sending a password. Its key is only in the encrypted database here.</source>
+        <translation>Mit einem Zertifikat meldet sich dieses Gerät an, ohne ein Passwort zu senden. Sein Schlüssel liegt nur hier in der verschlüsselten Datenbank.</translation>
+    </message>
+    <message>
+        <source>This device</source>
+        <translation>Dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Another device</source>
+        <translation>Ein anderes Gerät</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>This device needs the password again then.</source>
+        <translation>Dieses Gerät braucht dann wieder das Passwort.</translation>
+    </message>
+    <message>
+        <source>It does not log in any more then.</source>
+        <translation>Es meldet sich dann nicht mehr an.</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten …</translation>
+    </message>
+    <message>
+        <source>Log in with a certificate from now on</source>
+        <translation>Ab jetzt mit Zertifikat anmelden</translation>
+    </message>
+</context>
+<context>
     <name>ChannelDialog</name>
     <message>
         <source>Only with an invitation</source>
@@ -979,6 +1022,149 @@
     <message>
         <source>Call…</source>
         <translation>Anrufen …</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+</context>
+<context>
+    <name>DataDialog</name>
+    <message>
+        <source>My data on this device</source>
+        <translation>Meine Daten auf diesem Gerät</translation>
+    </message>
+    <message>
+        <source>The backup is written. Keep its passphrase: nobody can restore it.</source>
+        <translation>Die Sicherung ist geschrieben. Bewahre ihre Passphrase gut auf: Niemand kann sie wiederherstellen.</translation>
+    </message>
+    <message>
+        <source>Messages written: %1</source>
+        <translation>Geschriebene Nachrichten: %1</translation>
+    </message>
+    <message>
+        <source>Networks written: %1</source>
+        <translation>Geschriebene Netzwerke: %1</translation>
+    </message>
+    <message>
+        <source>Backup</source>
+        <translation>Sicherung</translation>
+    </message>
+    <message>
+        <source>Everything that is here: networks, passwords and messages, encrypted with a passphrase. Only the keys of this device for encrypted conversations are left out. A new Ferrix can restore it at its first start.</source>
+        <translation>Alles, was hier liegt: Netzwerke, Passwörter und Nachrichten, verschlüsselt mit einer Passphrase. Nur die Schlüssel dieses Geräts für verschlüsselte Unterhaltungen bleiben draußen. Ein neues Ferrix kann sie beim ersten Start einspielen.</translation>
+    </message>
+    <message>
+        <source>Passphrase for the backup</source>
+        <translation>Passphrase für die Sicherung</translation>
+    </message>
+    <message>
+        <source>At least %1 characters.</source>
+        <translation>Mindestens %1 Zeichen.</translation>
+    </message>
+    <message>
+        <source>The same passphrase again</source>
+        <translation>Noch einmal dieselbe Passphrase</translation>
+    </message>
+    <message>
+        <source>This is not the same.</source>
+        <translation>Das ist nicht dasselbe.</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten …</translation>
+    </message>
+    <message>
+        <source>Networks</source>
+        <translation>Netzwerke</translation>
+    </message>
+    <message>
+        <source>The list of your networks with their channels, for another device or for somebody else. Passwords are not in it, but your names are.</source>
+        <translation>Die Liste deiner Netzwerke mit ihren Channels, für ein anderes Gerät oder für jemand anderen. Passwörter stehen nicht darin, deine Namen schon.</translation>
+    </message>
+    <message>
+        <source>Add networks from a file…</source>
+        <translation>Netzwerke aus einer Datei hinzufügen …</translation>
+    </message>
+    <message>
+        <source>Messages</source>
+        <translation>Nachrichten</translation>
+    </message>
+    <message>
+        <source>Which ones</source>
+        <translation>Welche</translation>
+    </message>
+    <message>
+        <source>All conversations</source>
+        <translation>Alle Unterhaltungen</translation>
+    </message>
+    <message>
+        <source>Only %1</source>
+        <translation>Nur %1</translation>
+    </message>
+    <message>
+        <source>Such a file is not encrypted, also where the conversation is. Whoever has the file can read it.</source>
+        <translation>So eine Datei ist nicht verschlüsselt, auch wenn die Unterhaltung es ist. Wer die Datei hat, kann sie lesen.</translation>
+    </message>
+    <message>
+        <source>Delete messages…</source>
+        <translation>Nachrichten löschen …</translation>
+    </message>
+    <message>
+        <source>Really delete those of %1</source>
+        <translation>Die von %1 wirklich löschen</translation>
+    </message>
+    <message>
+        <source>Really delete all messages</source>
+        <translation>Wirklich alle Nachrichten löschen</translation>
+    </message>
+    <message>
+        <source>The messages are deleted on this device.</source>
+        <translation>Die Nachrichten sind auf diesem Gerät gelöscht.</translation>
+    </message>
+    <message>
+        <source>Deleting is only for this device. Bookmarks go as well. What the server keeps can come back from there.</source>
+        <translation>Gelöscht wird nur auf diesem Gerät, auch die Lesezeichen. Was der Server aufbewahrt, kann von dort wiederkommen.</translation>
+    </message>
+    <message>
+        <source>Delete everything</source>
+        <translation>Alles löschen</translation>
+    </message>
+    <message>
+        <source>Networks, passwords, messages, keys and settings on this device. Ferrix begins anew then. Your accounts on the servers stay, and so do files you have saved. Nobody can undo this.</source>
+        <translation>Netzwerke, Passwörter, Nachrichten, Schlüssel und Einstellungen auf diesem Gerät. Ferrix beginnt danach von vorn. Deine Konten auf den Servern bleiben, ebenso gespeicherte Dateien. Niemand kann das rückgängig machen.</translation>
+    </message>
+    <message>
+        <source>Really delete everything here</source>
+        <translation>Hier wirklich alles löschen</translation>
+    </message>
+    <message>
+        <source>Delete everything…</source>
+        <translation>Alles löschen …</translation>
+    </message>
+    <message>
+        <source>Open the folder</source>
+        <translation>Ordner öffnen</translation>
+    </message>
+    <message>
+        <source>Files go to your folder for downloads, each with a name of its own.</source>
+        <translation>Dateien landen in deinem Download-Ordner, jede unter eigenem Namen.</translation>
+    </message>
+    <message>
+        <source>Write a backup</source>
+        <translation>Sicherung schreiben</translation>
+    </message>
+    <message>
+        <source>Write networks</source>
+        <translation>Netzwerke schreiben</translation>
+    </message>
+    <message>
+        <source>Write as text</source>
+        <translation>Als Text schreiben</translation>
+    </message>
+    <message>
+        <source>Write as JSON</source>
+        <translation>Als JSON schreiben</translation>
     </message>
 </context>
 <context>
@@ -1864,6 +2050,98 @@
         <source>This waited for a connection for more than a day. It was not sent by itself any more.</source>
         <translation>Das hat mehr als einen Tag auf eine Verbindung gewartet. Es wurde nicht mehr von selbst gesendet.</translation>
     </message>
+    <message>
+        <source>The passphrase is wrong.</source>
+        <translation>Die Passphrase ist falsch.</translation>
+    </message>
+    <message>
+        <source>The passphrase is too short.</source>
+        <translation>Die Passphrase ist zu kurz.</translation>
+    </message>
+    <message>
+        <source>This system has no key store that Ferrix can use. The passphrase stays.</source>
+        <translation>Dieses System hat keinen Schlüsselspeicher, den Ferrix verwenden kann. Die Passphrase bleibt.</translation>
+    </message>
+    <message>
+        <source>Ferrix can only be locked once it has a passphrase.</source>
+        <translation>Ferrix lässt sich erst sperren, wenn es eine Passphrase hat.</translation>
+    </message>
+    <message>
+        <source>The file cannot be there. Choose another place.</source>
+        <translation>Die Datei kann dort nicht liegen. Wähle einen anderen Ort.</translation>
+    </message>
+    <message>
+        <source>This is no file with networks from Ferrix.</source>
+        <translation>Das ist keine Datei mit Netzwerken von Ferrix.</translation>
+    </message>
+    <message>
+        <source>This file comes from a newer Ferrix.</source>
+        <translation>Diese Datei stammt von einem neueren Ferrix.</translation>
+    </message>
+    <message>
+        <source>There is something in this file that cannot be right. Nothing was taken from it.</source>
+        <translation>In dieser Datei steht etwas, das nicht stimmen kann. Es wurde nichts daraus übernommen.</translation>
+    </message>
+    <message>
+        <source>There is no certificate in this file.</source>
+        <translation>In dieser Datei ist kein Zertifikat.</translation>
+    </message>
+    <message>
+        <source>There is no key in this file that Ferrix can use. It has to be in the same file, without a password.</source>
+        <translation>In dieser Datei ist kein Schlüssel, den Ferrix verwenden kann. Er muss in derselben Datei stehen, ohne Passwort.</translation>
+    </message>
+    <message>
+        <source>The server has not seen a certificate.</source>
+        <translation>Der Server hat kein Zertifikat gesehen.</translation>
+    </message>
+    <message>
+        <source>The server does not accept this certificate.</source>
+        <translation>Der Server nimmt dieses Zertifikat nicht an.</translation>
+    </message>
+    <message>
+        <source>This certificate belongs to another account already.</source>
+        <translation>Dieses Zertifikat gehört schon zu einem anderen Konto.</translation>
+    </message>
+    <message>
+        <source>The account has as many certificates as the server allows.</source>
+        <translation>Das Konto hat so viele Zertifikate, wie der Server erlaubt.</translation>
+    </message>
+    <message>
+        <source>The account does not know this certificate any more.</source>
+        <translation>Das Konto kennt dieses Zertifikat nicht mehr.</translation>
+    </message>
+    <message>
+        <source>The proxy does not work</source>
+        <translation>Der Proxy funktioniert nicht</translation>
+    </message>
+    <message>
+        <source>Check in the settings whether it is right, and whether the proxy or Tor is running. Ferrix does not go around it.</source>
+        <translation>Prüfe in den Einstellungen, ob er stimmt und ob der Proxy oder Tor läuft. Ferrix umgeht ihn nicht.</translation>
+    </message>
+    <message>
+        <source>This network needs a proxy</source>
+        <translation>Dieses Netzwerk braucht einen Proxy</translation>
+    </message>
+    <message>
+        <source>Set up Tor or another proxy in the settings. Ferrix does not connect without it.</source>
+        <translation>Richte in den Einstellungen Tor oder einen anderen Proxy ein. Ohne ihn verbindet sich Ferrix nicht.</translation>
+    </message>
+    <message>
+        <source>The password is missing</source>
+        <translation>Das Passwort fehlt</translation>
+    </message>
+    <message>
+        <source>Enter it in the settings of the network.</source>
+        <translation>Gib es in den Einstellungen des Netzwerks ein.</translation>
+    </message>
+    <message>
+        <source>The certificate is missing</source>
+        <translation>Das Zertifikat fehlt</translation>
+    </message>
+    <message>
+        <source>Choose one in the settings of the network, or log in another way.</source>
+        <translation>Wähle eines in den Einstellungen des Netzwerks oder melde dich anders an.</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -1917,6 +2195,10 @@
     <message>
         <source>Play from %1</source>
         <translation>Von %1 abspielen</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Zeigen</translation>
     </message>
 </context>
 <context>
@@ -2039,6 +2321,10 @@
     <message>
         <source>Inbox: unread, mentions, bookmarks</source>
         <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix</source>
+        <translation>Ferrix sperren</translation>
     </message>
 </context>
 <context>
@@ -2512,6 +2798,26 @@
     <message>
         <source>Into the archive, or back</source>
         <translation>Ins Archiv oder zurück</translation>
+    </message>
+    <message>
+        <source>Set a passphrase</source>
+        <translation>Passphrase setzen</translation>
+    </message>
+    <message>
+        <source>The passphrase is set.</source>
+        <translation>Die Passphrase ist gesetzt.</translation>
+    </message>
+    <message>
+        <source>The passphrase is removed.</source>
+        <translation>Die Passphrase ist entfernt.</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix</source>
+        <translation>Ferrix sperren</translation>
+    </message>
+    <message>
+        <source>My data on this device</source>
+        <translation>Meine Daten auf diesem Gerät</translation>
     </message>
 </context>
 <context>
@@ -3120,6 +3426,165 @@
         <source>Log in with a passkey…</source>
         <translation>Mit Passkey anmelden …</translation>
     </message>
+    <message>
+        <source>Can stay empty.</source>
+        <translation>Kann leer bleiben.</translation>
+    </message>
+    <message>
+        <source>Access token</source>
+        <translation>Zugangstoken</translation>
+    </message>
+    <message>
+        <source>From the central login of the server. When it runs out, Ferrix needs a new one.</source>
+        <translation>Von der zentralen Anmeldung des Servers. Wenn es abläuft, braucht Ferrix ein neues.</translation>
+    </message>
+    <message>
+        <source>Show more settings</source>
+        <translation>Weitere Einstellungen zeigen</translation>
+    </message>
+    <message>
+        <source>Way to the server</source>
+        <translation>Weg zum Server</translation>
+    </message>
+    <message>
+        <source>There is no proxy in the settings yet. Until then, Ferrix does not connect here.</source>
+        <translation>In den Einstellungen gibt es noch keinen Proxy. Bis dahin verbindet sich Ferrix hier nicht.</translation>
+    </message>
+    <message>
+        <source>The proxy itself is in the settings of Ferrix.</source>
+        <translation>Der Proxy selbst steht in den Einstellungen von Ferrix.</translation>
+    </message>
+    <message>
+        <source>As in the settings</source>
+        <translation>Wie in den Einstellungen</translation>
+    </message>
+    <message>
+        <source>Direct</source>
+        <translation>Direkt</translation>
+    </message>
+    <message>
+        <source>Only through the proxy</source>
+        <translation>Nur über den Proxy</translation>
+    </message>
+    <message>
+        <source>How to log in</source>
+        <translation>Art der Anmeldung</translation>
+    </message>
+    <message>
+        <source>Password, never sent</source>
+        <translation>Passwort, nie gesendet</translation>
+    </message>
+    <message>
+        <source>Certificate</source>
+        <translation>Zertifikat</translation>
+    </message>
+    <message>
+        <source>The server gets only a proof that you know it. Some servers cannot do that.</source>
+        <translation>Der Server bekommt nur einen Beweis, dass du es kennst. Manche Server können das nicht.</translation>
+    </message>
+    <message>
+        <source>Certificate of this device</source>
+        <translation>Zertifikat dieses Geräts</translation>
+    </message>
+    <message>
+        <source>A new one is made when you save. Its fingerprint is in the security overview then; the account has to know it.</source>
+        <translation>Beim Speichern entsteht ein neues. Sein Fingerabdruck steht dann in der Sicherheitsübersicht; das Konto muss ihn kennen.</translation>
+    </message>
+    <message>
+        <source>It is removed when you save.</source>
+        <translation>Es wird beim Speichern entfernt.</translation>
+    </message>
+    <message>
+        <source>None yet. It is easier to log in with the password first, and to add a certificate under “Account and devices”.</source>
+        <translation>Noch keines. Einfacher ist es, dich erst mit dem Passwort anzumelden und unter „Konto und Geräte“ ein Zertifikat hinzuzufügen.</translation>
+    </message>
+    <message>
+        <source>Make a new one</source>
+        <translation>Neues erstellen</translation>
+    </message>
+    <message>
+        <source>From a file…</source>
+        <translation>Aus einer Datei …</translation>
+    </message>
+    <message>
+        <source>Own authority (PEM file)</source>
+        <translation>Eigene Zertifizierungsstelle (PEM-Datei)</translation>
+    </message>
+    <message>
+        <source>Only for servers whose certificate comes from an authority of your own.</source>
+        <translation>Nur für Server, deren Zertifikat von einer eigenen Zertifizierungsstelle kommt.</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>Auswählen …</translation>
+    </message>
+    <message>
+        <source>Choose a certificate with its key</source>
+        <translation>Zertifikat mit Schlüssel auswählen</translation>
+    </message>
+    <message>
+        <source>PEM files (%1)</source>
+        <translation>PEM-Dateien (%1)</translation>
+    </message>
+    <message>
+        <source>All files (%1)</source>
+        <translation>Alle Dateien (%1)</translation>
+    </message>
+    <message>
+        <source>Choose the certificate of the authority</source>
+        <translation>Zertifikat der Zertifizierungsstelle auswählen</translation>
+    </message>
+</context>
+<context>
+    <name>NetworksDialog</name>
+    <message>
+        <source>Networks from a file</source>
+        <translation>Netzwerke aus einer Datei</translation>
+    </message>
+    <message>
+        <source>Choose a file with networks</source>
+        <translation>Datei mit Netzwerken auswählen</translation>
+    </message>
+    <message>
+        <source>Networks (%1)</source>
+        <translation>Netzwerke (%1)</translation>
+    </message>
+    <message>
+        <source>All files (%1)</source>
+        <translation>Alle Dateien (%1)</translation>
+    </message>
+    <message>
+        <source>Ferrix connects to what you choose here. Passwords are not in such a file; enter them afterwards.</source>
+        <translation>Ferrix verbindet sich mit dem, was du hier auswählst. Passwörter stehen nicht in so einer Datei; gib sie danach ein.</translation>
+    </message>
+    <message>
+        <source>There are no networks in this file.</source>
+        <translation>In dieser Datei sind keine Netzwerke.</translation>
+    </message>
+    <message>
+        <source>You have this one already.</source>
+        <translation>Das hast du schon.</translation>
+    </message>
+    <message>
+        <source>Not encrypted</source>
+        <translation>Nicht verschlüsselt</translation>
+    </message>
+    <message>
+        <source>Account %1</source>
+        <translation>Konto %1</translation>
+    </message>
+    <message>
+        <source>As %1, without an account</source>
+        <translation>Als %1, ohne Konto</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Add</source>
+        <translation>Hinzufügen</translation>
+    </message>
 </context>
 <context>
     <name>Passkeys</name>
@@ -3194,6 +3659,65 @@
     <message>
         <source>Add</source>
         <translation>Hinzufügen</translation>
+    </message>
+</context>
+<context>
+    <name>PassphraseDialog</name>
+    <message>
+        <source>Remove the passphrase</source>
+        <translation>Passphrase entfernen</translation>
+    </message>
+    <message>
+        <source>Change the passphrase</source>
+        <translation>Passphrase ändern</translation>
+    </message>
+    <message>
+        <source>Set a passphrase</source>
+        <translation>Passphrase setzen</translation>
+    </message>
+    <message>
+        <source>The key store of the system opens your messages then. Whoever can use your login on this computer can read them. Ferrix cannot be locked any more.</source>
+        <translation>Dann öffnet der Schlüsselspeicher des Systems deine Nachrichten. Wer deine Anmeldung an diesem Computer benutzen kann, kann sie lesen. Ferrix lässt sich nicht mehr sperren.</translation>
+    </message>
+    <message>
+        <source>It encrypts your messages and passwords on this device. Ferrix asks for it at every start, and when it was locked. Nobody can restore it: without it, everything here is lost.</source>
+        <translation>Sie verschlüsselt deine Nachrichten und Passwörter auf diesem Gerät. Ferrix fragt bei jedem Start danach und nach jeder Sperre. Niemand kann sie wiederherstellen: Ohne sie ist hier alles verloren.</translation>
+    </message>
+    <message>
+        <source>Current passphrase</source>
+        <translation>Aktuelle Passphrase</translation>
+    </message>
+    <message>
+        <source>New passphrase</source>
+        <translation>Neue Passphrase</translation>
+    </message>
+    <message>
+        <source>At least %1 characters. Several words are easier to remember.</source>
+        <translation>Mindestens %1 Zeichen. Mehrere Wörter merkt man sich leichter.</translation>
+    </message>
+    <message>
+        <source>The same passphrase again</source>
+        <translation>Noch einmal dieselbe Passphrase</translation>
+    </message>
+    <message>
+        <source>This is not the same.</source>
+        <translation>Das ist nicht dasselbe.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten …</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Save</source>
+        <translation>Speichern</translation>
     </message>
 </context>
 <context>
@@ -3661,6 +4185,57 @@
     </message>
 </context>
 <context>
+    <name>RestoreDialog</name>
+    <message>
+        <source>Restore a backup</source>
+        <translation>Sicherung einspielen</translation>
+    </message>
+    <message>
+        <source>Choose a backup</source>
+        <translation>Sicherung auswählen</translation>
+    </message>
+    <message>
+        <source>Backups of Ferrix (%1)</source>
+        <translation>Sicherungen von Ferrix (%1)</translation>
+    </message>
+    <message>
+        <source>All files (%1)</source>
+        <translation>Alle Dateien (%1)</translation>
+    </message>
+    <message>
+        <source>The passphrase is wrong, or this is no backup of Ferrix.</source>
+        <translation>Die Passphrase ist falsch, oder das ist keine Sicherung von Ferrix.</translation>
+    </message>
+    <message>
+        <source>No file chosen</source>
+        <translation>Keine Datei ausgewählt</translation>
+    </message>
+    <message>
+        <source>Choose…</source>
+        <translation>Auswählen …</translation>
+    </message>
+    <message>
+        <source>Passphrase of the backup</source>
+        <translation>Passphrase der Sicherung</translation>
+    </message>
+    <message>
+        <source>For encrypted conversations this is a new device: another device of yours has to approve it. Connections begin at once.</source>
+        <translation>Für verschlüsselte Unterhaltungen ist das ein neues Gerät: Ein anderes Gerät von dir muss es bestätigen. Die Verbindungen beginnen sofort.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Please wait…</source>
+        <translation>Bitte warten …</translation>
+    </message>
+    <message>
+        <source>Restore</source>
+        <translation>Einspielen</translation>
+    </message>
+</context>
+<context>
     <name>RingingCard</name>
     <message>
         <source>%1 invites you to the call in %2</source>
@@ -3792,6 +4367,26 @@
         <source>Features in use</source>
         <translation>Genutzte Funktionen</translation>
     </message>
+    <message>
+        <source>Way to the server</source>
+        <translation>Weg zum Server</translation>
+    </message>
+    <message>
+        <source>direct</source>
+        <translation>direkt</translation>
+    </message>
+    <message>
+        <source>through Tor</source>
+        <translation>über Tor</translation>
+    </message>
+    <message>
+        <source>through the proxy</source>
+        <translation>über den Proxy</translation>
+    </message>
+    <message>
+        <source>Own certificate (SHA-256)</source>
+        <translation>Eigenes Zertifikat (SHA-256)</translation>
+    </message>
 </context>
 <context>
     <name>ServerBar</name>
@@ -3810,6 +4405,10 @@
     <message>
         <source>Inbox: unread, mentions, bookmarks (Ctrl+J)</source>
         <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen (Strg+J)</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix (Ctrl+L)</source>
+        <translation>Ferrix sperren (Strg+L)</translation>
     </message>
 </context>
 <context>
@@ -4054,6 +4653,130 @@
         <source>Older ones are deleted from this device when Ferrix starts, except for bookmarks. The server has its own rules.</source>
         <translation>Ältere werden beim Start von Ferrix von diesem Gerät gelöscht, außer Lesezeichen. Der Server hat eigene Regeln.</translation>
     </message>
+    <message>
+        <source>Tell others as little as possible</source>
+        <translation>Anderen so wenig wie möglich verraten</translation>
+    </message>
+    <message>
+        <source>Load pictures in messages by itself</source>
+        <translation>Bilder in Nachrichten von selbst laden</translation>
+    </message>
+    <message>
+        <source>From your own server. Otherwise each one waits for a click.</source>
+        <translation>Von deinem eigenen Server. Sonst wartet jedes auf einen Klick.</translation>
+    </message>
+    <message>
+        <source>My data on this device…</source>
+        <translation>Meine Daten auf diesem Gerät …</translation>
+    </message>
+    <message>
+        <source>Way to the servers</source>
+        <translation>Weg zu den Servern</translation>
+    </message>
+    <message>
+        <source>Proxy</source>
+        <translation>Proxy</translation>
+    </message>
+    <message>
+        <source>Behind it, servers see its address and not yours. The names of the servers are looked up there as well. Calls are off on such a network, because they would show your address.</source>
+        <translation>Dahinter sehen die Server seine Adresse und nicht deine. Auch die Namen der Server werden dort nachgeschlagen. Anrufe sind in so einem Netzwerk aus, weil sie deine Adresse zeigen würden.</translation>
+    </message>
+    <message>
+        <source>Address of the proxy</source>
+        <translation>Adresse des Proxys</translation>
+    </message>
+    <message>
+        <source>Tor has to run on this computer. The Tor Browser listens at 127.0.0.1:9150, the service at 127.0.0.1:9050. Each network gets its own way through Tor.</source>
+        <translation>Tor muss auf diesem Computer laufen. Der Tor Browser lauscht auf 127.0.0.1:9150, der Dienst auf 127.0.0.1:9050. Jedes Netzwerk bekommt seinen eigenen Weg durch Tor.</translation>
+    </message>
+    <message>
+        <source>A host and a port, such as 127.0.0.1:9050</source>
+        <translation>Ein Host und ein Port, zum Beispiel 127.0.0.1:9050</translation>
+    </message>
+    <message>
+        <source>User</source>
+        <translation>Benutzer</translation>
+    </message>
+    <message>
+        <source>Empty if it wants none.</source>
+        <translation>Leer, wenn er keinen will.</translation>
+    </message>
+    <message>
+        <source>Password</source>
+        <translation>Passwort</translation>
+    </message>
+    <message>
+        <source>unchanged</source>
+        <translation>unverändert</translation>
+    </message>
+    <message>
+        <source>For all networks</source>
+        <translation>Für alle Netzwerke</translation>
+    </message>
+    <message>
+        <source>Otherwise only for those that say so in their own settings.</source>
+        <translation>Sonst nur für die, bei denen es in den eigenen Einstellungen steht.</translation>
+    </message>
+    <message>
+        <source>Use this proxy</source>
+        <translation>Diesen Proxy verwenden</translation>
+    </message>
+    <message>
+        <source>Not in use yet.</source>
+        <translation>Noch nicht in Verwendung.</translation>
+    </message>
+    <message>
+        <source>In use.</source>
+        <translation>In Verwendung.</translation>
+    </message>
+    <message>
+        <source>Change the passphrase…</source>
+        <translation>Passphrase ändern …</translation>
+    </message>
+    <message>
+        <source>Set a passphrase…</source>
+        <translation>Passphrase setzen …</translation>
+    </message>
+    <message>
+        <source>Remove the passphrase…</source>
+        <translation>Passphrase entfernen …</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix when nobody uses it</source>
+        <translation>Ferrix sperren, wenn es niemand benutzt</translation>
+    </message>
+    <message>
+        <source>This needs a passphrase.</source>
+        <translation>Dafür braucht es eine Passphrase.</translation>
+    </message>
+    <message>
+        <source>Never</source>
+        <translation>Nie</translation>
+    </message>
+    <message>
+        <source>5 minutes</source>
+        <translation>5 Minuten</translation>
+    </message>
+    <message>
+        <source>15 minutes</source>
+        <translation>15 Minuten</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 Stunde</translation>
+    </message>
+    <message>
+        <source>Nobody sees that you write or what you have read, no picture in a message loads by itself, the search stays here, and notifications do not show the text. This does not make you anonymous: the server still knows your address, unless you use Tor.</source>
+        <translation>Niemand sieht, dass du schreibst oder was du gelesen hast, kein Bild in einer Nachricht lädt von selbst, die Suche bleibt hier, und Benachrichtigungen zeigen den Text nicht. Anonym macht dich das nicht: Der Server kennt weiter deine Adresse, außer du benutzt Tor.</translation>
+    </message>
+    <message>
+        <source>While it is locked, Ferrix is not connected, and its database is closed. This never happens during a call.</source>
+        <translation>Solange es gesperrt ist, ist Ferrix nicht verbunden und seine Datenbank geschlossen. Während eines Anrufs geschieht das nie.</translation>
+    </message>
+    <message>
+        <source>No proxy</source>
+        <translation>Kein Proxy</translation>
+    </message>
 </context>
 <context>
     <name>SoundView</name>
@@ -4151,6 +4874,30 @@
     <message>
         <source>Unlock</source>
         <translation>Entsperren</translation>
+    </message>
+    <message>
+        <source>Restore a backup…</source>
+        <translation>Sicherung einspielen …</translation>
+    </message>
+    <message>
+        <source>Networks from a file…</source>
+        <translation>Netzwerke aus einer Datei …</translation>
+    </message>
+    <message>
+        <source>Passphrase forgotten?</source>
+        <translation>Passphrase vergessen?</translation>
+    </message>
+    <message>
+        <source>Nobody can open your messages without it. You can only delete everything on this device and begin anew, or restore a backup then.</source>
+        <translation>Ohne sie kann niemand deine Nachrichten öffnen. Du kannst nur alles auf diesem Gerät löschen und von vorn beginnen oder danach eine Sicherung einspielen.</translation>
+    </message>
+    <message>
+        <source>Really delete everything here</source>
+        <translation>Hier wirklich alles löschen</translation>
+    </message>
+    <message>
+        <source>Delete everything…</source>
+        <translation>Alles löschen …</translation>
     </message>
 </context>
 <context>

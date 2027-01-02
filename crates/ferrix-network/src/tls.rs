@@ -9,7 +9,7 @@ use rustls::client::WebPkiServerVerifier;
 use rustls::client::danger::{HandshakeSignatureValid, ServerCertVerified, ServerCertVerifier};
 use rustls::crypto::{CryptoProvider, aws_lc_rs, verify_tls12_signature, verify_tls13_signature};
 use rustls::pki_types::pem::PemObject as _;
-use rustls::pki_types::{CertificateDer, PrivateKeyDer, ServerName, UnixTime};
+use rustls::pki_types::{CertificateDer, ServerName, UnixTime};
 use rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, NamedGroup, RootCertStore, SignatureScheme,
 };
@@ -18,7 +18,7 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 use tokio_rustls::client::TlsStream;
 
-use crate::ConnectError;
+use crate::{ClientCertificate, ConnectError};
 
 /// The oldest TLS version that is accepted.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -47,7 +47,7 @@ pub enum PostQuantum {
 pub struct Fingerprint([u8; 32]);
 
 impl Fingerprint {
-    fn of(certificate: &CertificateDer<'_>) -> Self {
+    pub(crate) fn of(certificate: &CertificateDer<'_>) -> Self {
         let digest = ::aws_lc_rs::digest::digest(&::aws_lc_rs::digest::SHA256, certificate);
         let mut out = [0; 32];
         out.copy_from_slice(digest.as_ref());
@@ -152,8 +152,8 @@ pub struct TlsPolicy {
     pub pin: Option<Fingerprint>,
     /// A PEM file with further certification authorities.
     pub ca_file: Option<PathBuf>,
-    /// A PEM file with a client certificate and its key.
-    pub client_certificate: Option<PathBuf>,
+    /// What this device shows when the server asks who it is.
+    pub client_certificate: Option<ClientCertificate>,
 }
 
 /// What a TLS connection settled on.
@@ -290,10 +290,8 @@ impl Config {
             .map_err(|e| invalid(&e))?
             .dangerous()
             .with_custom_certificate_verifier(Arc::new(verifier));
-        let config = if let Some(path) = &policy.client_certificate {
-            let chain =
-                CertificateDer::pem_file_iter(path).and_then(Iterator::collect).map_err(|e| invalid(&e))?;
-            let key = PrivateKeyDer::from_pem_file(path).map_err(|e| invalid(&e))?;
+        let config = if let Some(certificate) = &policy.client_certificate {
+            let (chain, key) = certificate.parts().map_err(|e| invalid(&e))?;
             builder.with_client_auth_cert(chain, key).map_err(|e| invalid(&e))?
         } else {
             builder.with_no_client_auth()
@@ -306,7 +304,6 @@ impl Config {
         host: &str,
         stream: TcpStream,
     ) -> Result<(TlsStream<TcpStream>, TlsInfo), ConnectError> {
-        let host = host.trim_start_matches('[').trim_end_matches(']').trim_end_matches('.');
         let name = ServerName::try_from(host.to_owned())
             .map_err(|_| ConnectError::Policy(format!("{host} is no valid server name")))?;
         let result = TlsConnector::from(self.config).connect(name, stream).await;

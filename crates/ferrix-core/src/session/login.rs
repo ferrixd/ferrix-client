@@ -84,6 +84,10 @@ impl Session {
         if self.identity.credentials.is_none() {
             wanted.retain(|name| *name != "sasl");
         }
+        // Then the server can tell a caller at once.
+        if !self.options.calls {
+            wanted.retain(|name| *name != super::calls::CAP);
+        }
         let mut lines: Vec<String> = Vec::new();
         for name in wanted {
             match lines.last_mut() {

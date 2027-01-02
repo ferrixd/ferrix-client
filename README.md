@@ -19,7 +19,11 @@ Ferrix talks only to the servers you enter.
 - Loading what you missed, and older messages as you scroll
 - End-to-end encrypted messages, with keys to compare and devices to approve,
   together with the web client of ferrixd
-- Login with a password or with a passkey on a security key
+- Login with a password, a passkey on a security key, a client certificate or a
+  token of a central login
+- SOCKS5 proxies and Tor, for everything or for single networks
+- A lock with a passphrase, also by itself after some time; a strict mode for
+  privacy; encrypted backups, and export of messages and networks
 - Files, pictures, videos and voice messages, encrypted before the upload
 - Calls with sound, camera and shared screens, between two people and in channels
 - Profiles, moderation, ignoring people, and the commands of bots

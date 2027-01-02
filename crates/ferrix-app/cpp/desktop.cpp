@@ -1,6 +1,7 @@
 #include "desktop.h"
 
 #include <QtCore/QCoreApplication>
+#include <QtCore/QDateTime>
 #include <QtCore/QPointer>
 #include <QtGui/QFileOpenEvent>
 #include <QtGui/QGuiApplication>
@@ -82,6 +83,8 @@ Desktop::Desktop(QObject *parent)
     : QObject(parent)
 {
     current = this;
+    m_used.start();
+    m_usedAt = QDateTime::currentMSecsSinceEpoch();
     QCoreApplication::instance()->installEventFilter(this);
 }
 
@@ -94,8 +97,30 @@ QStringList Desktop::waiting()
     return all;
 }
 
+double Desktop::idle() const
+{
+    // The first clock may stand still while the computer sleeps.
+    const qint64 asleep = QDateTime::currentMSecsSinceEpoch() - m_usedAt;
+    return double(qMax(m_used.elapsed(), asleep));
+}
+
 bool Desktop::eventFilter(QObject *watched, QEvent *event)
 {
+    switch (event->type()) {
+    case QEvent::KeyPress:
+    case QEvent::InputMethod:
+    case QEvent::MouseMove:
+    case QEvent::MouseButtonPress:
+    case QEvent::Wheel:
+    case QEvent::TouchBegin:
+    case QEvent::TouchUpdate:
+    case QEvent::TabletMove:
+        m_used.restart();
+        m_usedAt = QDateTime::currentMSecsSinceEpoch();
+        break;
+    default:
+        break;
+    }
     if (watched == QCoreApplication::instance()) {
         if (event->type() == QEvent::FileOpen) {
             // This is how macOS hands over links.

@@ -10,7 +10,10 @@ Item {
     readonly property var overview: core.overview ? JSON.parse(core.overview) : { stage: "starting", networks: 0, mentions: 0, detail: "" }
     readonly property var current: core.current ? JSON.parse(core.current) : { id: "", name: "", topic: "", kind: "server", network: null }
     readonly property var network: current.network
-    readonly property var settings: core.settings ? JSON.parse(core.settings) : defaults
+    readonly property var bothSettings: core.settings ? JSON.parse(core.settings) : { chosen: defaults, now: defaults }
+    /// The settings as they work; the strict mode overrules some.
+    readonly property var settings: bothSettings.now
+    readonly property bool strict: !!settings.privacy && settings.privacy.strict === true
     // Until the settings are read. Only what the interface needs to draw.
     readonly property var defaults: ({
         general: { language: "system" },
@@ -40,6 +43,21 @@ Item {
 
     /// How many dialogs are open. The shortcuts of the window wait for them.
     property int dialogs: 0
+
+    /// Ferrix was locked: nothing of what was shown may stay.
+    signal locked
+    readonly property string stage: overview.stage
+    onStageChanged: {
+        if (stage !== "locked")
+            return;
+        pictures = {};
+        pictureOrder = [];
+        pictureCount += 1;
+        selected = null;
+        recording = null;
+        sound = { link: "", state: "stopped", at: 0, of: null, problem: null };
+        locked();
+    }
 
     /// The message in which text is selected. The input keeps the focus then,
     /// and copies from here.
@@ -178,6 +196,10 @@ Item {
             return true;
         return !!settings.privacy && settings.privacy.external_media && /^https:/i.test(address);
     }
+    /// Whether a picture in a message is loaded without asking.
+    function mayShow(address) {
+        return (!settings.privacy || settings.privacy.load_pictures !== false) && mayLoad(address);
+    }
     function picture(want, link) {
         return pictureCount >= 0 ? pictures[want + " " + link] || null : null;
     }
@@ -216,6 +238,27 @@ Item {
         }
     }
 
+    /// Why something with the data on this device was not done, in words.
+    function safeProblem(problem) {
+        switch (problem.why) {
+        case "wrong": return qsTr("The passphrase is wrong.");
+        case "short": return qsTr("The passphrase is too short.");
+        case "no-key-store": return qsTr("This system has no key store that Ferrix can use. The passphrase stays.");
+        case "no-passphrase": return qsTr("Ferrix can only be locked once it has a passphrase.");
+        case "place": return qsTr("The file cannot be there. Choose another place.");
+        case "foreign": return qsTr("This is no file with networks from Ferrix.");
+        case "too-new": return qsTr("This file comes from a newer Ferrix.");
+        case "invalid": return qsTr("There is something in this file that cannot be right. Nothing was taken from it.");
+        case "no-certificate": return qsTr("There is no certificate in this file.");
+        case "no-key": return qsTr("There is no key in this file that Ferrix can use. It has to be in the same file, without a password.");
+        default: return problem.detail || problem.why;
+        }
+    }
+    /// The path of a file as the person knows it.
+    function localPath(address) {
+        return decodeURIComponent(address.toString().replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, ""));
+    }
+
     function timeZone() {
         return core.timeZone();
     }
@@ -246,7 +289,7 @@ Item {
 
     /// Changes some settings: `{ group: { name: value } }`.
     function change(changes) {
-        const all = JSON.parse(core.settings);
+        const all = JSON.parse(core.settings).chosen;
         for (const group in changes)
             Object.assign(all[group], changes[group]);
         ask("settings", { settings: all });
@@ -336,6 +379,11 @@ Item {
         case "INVALID_CODE": return qsTr("The code is wrong or too old.");
         case "ACCOUNT_EXISTS": return qsTr("There is already an account with this name.");
         case "ACCOUNT_READONLY": return qsTr("The operator of the server manages this account. Only they can change it.");
+        case "NO_CERTIFICATE": return qsTr("The server has not seen a certificate.");
+        case "INVALID_CERT": return qsTr("The server does not accept this certificate.");
+        case "CERT_IN_USE": return qsTr("This certificate belongs to another account already.");
+        case "TOO_MANY_CERTS": return qsTr("The account has as many certificates as the server allows.");
+        case "NO_SUCH_CERT": return qsTr("The account does not know this certificate any more.");
         case "NO_KEY": return qsTr("No security key was found. Plug it in and try again.");
         case "SEVERAL_KEYS": return qsTr("There are several security keys. Leave only one plugged in.");
         case "KEY_CLOSED": return qsTr("The security key cannot be opened. Perhaps another program uses it, or the system does not allow it.") + " " + answer.text;
@@ -475,6 +523,14 @@ Item {
             return words(qsTr("The identity of the server is not confirmed"), certificateReason(problem.reason));
         case "tls":
             return words(qsTr("No secure connection is possible"), qsTr("The server does not offer encryption that is good enough for your settings."));
+        case "proxy":
+            return words(qsTr("The proxy does not work"), qsTr("Check in the settings whether it is right, and whether the proxy or Tor is running. Ferrix does not go around it."));
+        case "needs-proxy":
+            return words(qsTr("This network needs a proxy"), qsTr("Set up Tor or another proxy in the settings. Ferrix does not connect without it."));
+        case "password-missing":
+            return words(qsTr("The password is missing"), qsTr("Enter it in the settings of the network."));
+        case "certificate-missing":
+            return words(qsTr("The certificate is missing"), qsTr("Choose one in the settings of the network, or log in another way."));
         case "plaintext-forbidden":
             return words(qsTr("Connections without encryption are off"), qsTr("Use the TLS port of the server. The security settings can allow connections without encryption."));
         case "settings":

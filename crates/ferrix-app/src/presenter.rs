@@ -6,6 +6,7 @@
 mod calls;
 mod order;
 mod render;
+mod safe;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::PathBuf;
@@ -15,10 +16,12 @@ use std::time::Duration;
 use ferrix_audio::Audio;
 use ferrix_auth::Secret;
 use ferrix_core::passkey::KeyHolder;
-use ferrix_core::vault::{self, Vault, VaultError};
+use ferrix_core::profiles;
+use ferrix_core::vault::{self, VaultError};
 use ferrix_core::{
-    Bookmark, Browse, BufferId, BufferKind, BufferView, ChatMessage, Command, Engine, Fetched, Member,
-    MessageKind, NetworkView, Phase, Profile, Purpose, Update, UploadView, Want, bots, input,
+    Bookmark, Browse, BufferId, BufferKind, BufferView, ChatMessage, ClientCertificate, Command, Engine,
+    Fetched, Member, MessageKind, NetworkView, Phase, Profile, Purpose, Safe, Update, UploadView, Want, bots,
+    input,
 };
 use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
@@ -79,6 +82,8 @@ pub(crate) trait Screen {
 pub(crate) struct Paths {
     pub(crate) settings: PathBuf,
     pub(crate) data: PathBuf,
+    /// For what the person takes along.
+    pub(crate) downloads: PathBuf,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -103,8 +108,21 @@ pub(crate) struct Presenter<S> {
     screen: S,
     paths: Paths,
     settings: Settings,
+    /// The settings as they work.
+    now: Settings,
     stage: Stage,
     engine: Option<Engine>,
+    updates: Option<mpsc::UnboundedReceiver<Update>>,
+    /// The database that the engine works with.
+    safe: Option<Safe>,
+    /// Whether the person has to type a passphrase to open it.
+    protected: bool,
+    /// What is written to a file right now.
+    work: Option<std::thread::JoinHandle<()>>,
+    /// A client certificate for a network that is not saved yet.
+    certificate: Option<ClientCertificate>,
+    /// The networks of a file, until the person has chosen.
+    offered: Vec<profiles::Profile>,
     networks: Vec<NetworkView>,
     buffers: Vec<BufferView>,
     /// The network in the navigation.
@@ -166,8 +184,15 @@ impl<S: Screen> Presenter<S> {
             screen,
             paths,
             settings: Settings::default(),
+            now: Settings::default(),
             stage: Stage::Starting,
             engine: None,
+            updates: None,
+            safe: None,
+            protected: false,
+            work: None,
+            certificate: None,
+            offered: Vec::new(),
             networks: Vec::new(),
             buffers: Vec::new(),
             network: None,
@@ -206,7 +231,7 @@ impl<S: Screen> Presenter<S> {
 
     /// Runs until the interface is gone.
     pub(crate) async fn run(mut self, mut requests: mpsc::UnboundedReceiver<Request>) {
-        let mut updates = self.start();
+        self.start();
         let Some(mut sounds) = self.sounds.take() else { return };
         let Some(mut studio) = self.studio_events.take() else { return };
         let Some(mut found) = self.take_found.take() else { return };
@@ -216,17 +241,12 @@ impl<S: Screen> Presenter<S> {
                 Some(event) = studio.recv() => self.studio_event(event),
                 Some(event) = found.recv() => self.screen.event(event.to_string()),
                 request = requests.recv() => match request {
-                    Some(Request::Unlock { passphrase }) => {
-                        if let Some(new) = self.unlock(passphrase.0) {
-                            updates = Some(new);
-                        }
-                    }
                     Some(request) => self.request(request),
-                    None => return,
+                    None => return self.finish(),
                 },
-                update = next(&mut updates) => match update {
+                update = next(&mut self.updates) => match update {
                     Some(update) => self.update(update),
-                    None => updates = None,
+                    None => self.updates = None,
                 },
             }
         }
@@ -234,39 +254,41 @@ impl<S: Screen> Presenter<S> {
 
     // --- start ---
 
-    fn start(&mut self) -> Option<mpsc::UnboundedReceiver<Update>> {
+    /// A file must not stay half written.
+    fn finish(mut self) {
+        self.finish_work();
+    }
+
+    fn start(&mut self) {
         let result = Settings::load(&self.paths.settings);
         match result {
-            Ok(settings) => self.settings = settings,
+            Ok(settings) => {
+                self.now = settings.effective();
+                self.settings = settings;
+            }
             Err(error) => {
                 return self.fail(&format!("{}\n\n{error}", self.paths.settings.display()));
             }
         }
         self.show_settings();
-        match vault::open(&self.paths.data) {
-            Ok(Vault::Open(store)) => self.begin(*store),
-            Ok(Vault::Locked { new }) => {
-                self.stage = Stage::Locked { new };
-                self.show_overview();
-                None
-            }
-            Err(error) => self.fail(&error.to_string()),
-        }
+        self.open_vault();
     }
 
-    fn fail(&mut self, text: &str) -> Option<mpsc::UnboundedReceiver<Update>> {
+    fn fail(&mut self, text: &str) {
         self.stage = Stage::Failed(text.to_owned());
         self.show_settings();
         self.show_overview();
-        None
     }
 
-    fn unlock(&mut self, passphrase: String) -> Option<mpsc::UnboundedReceiver<Update>> {
+    fn unlock(&mut self, passphrase: String) {
         if !matches!(self.stage, Stage::Locked { .. }) {
-            return None;
+            return;
         }
         let why = match vault::open_with_passphrase(&self.paths.data, Zeroizing::new(passphrase)) {
-            Ok(store) => return self.begin(store),
+            Ok(store) => {
+                self.protected = true;
+                return self.begin(store);
+            }
             Err(VaultError::TooShort) => json!({ "what": "unlock-failed", "why": "short" }),
             Err(VaultError::Storage(StorageError::WrongKey)) => {
                 json!({ "what": "unlock-failed", "why": "wrong" })
@@ -274,11 +296,11 @@ impl<S: Screen> Presenter<S> {
             Err(error) => json!({ "what": "unlock-failed", "why": "other", "detail": error.to_string() }),
         };
         self.screen.event(why.to_string());
-        None
     }
 
-    fn begin(&mut self, store: Store) -> Option<mpsc::UnboundedReceiver<Update>> {
-        match Engine::start(store, self.settings.clone()) {
+    fn begin(&mut self, store: Store) {
+        self.safe = Some(store.safe());
+        match Engine::start(store, self.now.clone()) {
             Ok((mut engine, updates)) => {
                 if let Some(media) = engine.take_media() {
                     let tell = self.tell_studio.clone();
@@ -286,7 +308,7 @@ impl<S: Screen> Presenter<S> {
                 }
                 engine.send(Command::UseKey(KeyHolder(Arc::new(ferrix_passkey::UsbKey))));
                 self.engine = Some(engine);
-                Some(updates)
+                self.updates = Some(updates);
             }
             Err(error) => self.fail(&error.to_string()),
         }
@@ -308,13 +330,33 @@ impl<S: Screen> Presenter<S> {
 
     fn request(&mut self, request: Request) {
         match request {
-            // Handled by `run`, which gets the new receiver.
-            Request::Unlock { .. } => {}
-            Request::AddNetwork { config, password, channels } => {
-                self.adding = Some(self.latest_network());
-                self.send(Command::AddNetwork { config, password: Secret::new(password.0), channels });
+            Request::Unlock { passphrase } => self.unlock(passphrase.0),
+            Request::Lock => self.lock(),
+            Request::Protect { old, new } => self.protect(old, new),
+            Request::BackUp { passphrase } => self.back_up(passphrase),
+            Request::Restore { file, passphrase } => self.restore(&file, passphrase),
+            Request::WriteMessages { form, id } => self.write_messages(form, id),
+            Request::WriteNetworks => self.write_networks(),
+            Request::ReadNetworks { file } => self.read_networks(&file),
+            Request::TakeNetworks { which } => self.take_networks(&which),
+            Request::ReadCertificate { file } => self.read_certificate(&file),
+            Request::ProxyPassword { password } => {
+                self.send(Command::ProxyPassword(Secret::new(password.0)));
             }
-            Request::EditNetwork { id, mut config, password } => {
+            Request::ForgetMessages { id } => self.send(Command::ForgetMessages(id.map(|id| id.0))),
+            Request::Wipe => self.wipe(),
+            Request::AddNetwork { config, password, channels, certificate } => {
+                let certificate = self.certify(certificate);
+                self.adding = Some(self.latest_network());
+                self.send(Command::AddNetwork {
+                    config,
+                    password: Secret::new(password.0),
+                    channels,
+                    certificate,
+                });
+            }
+            Request::EditNetwork { id, mut config, password, certificate } => {
+                let certificate = self.certify(certificate);
                 // What was confirmed for one server says nothing about another.
                 let moved = self.networks.iter().find(|n| n.id == id).is_none_or(|network| {
                     (&network.config.host, network.config.port) != (&config.host, config.port)
@@ -323,7 +365,7 @@ impl<S: Screen> Presenter<S> {
                     config.pin = None;
                 }
                 let password = password.map(|password| Secret::new(password.0));
-                self.send(Command::UpdateNetwork { id, config, password });
+                self.send(Command::UpdateNetwork { id, config, password, certificate });
             }
             Request::RemoveNetwork { id } => self.send(Command::RemoveNetwork(id)),
             Request::Connect { id } => self.send(Command::Connect(id)),
@@ -445,9 +487,10 @@ impl<S: Screen> Presenter<S> {
         let checked = settings.to_toml().and_then(|text| Settings::parse(&text));
         match checked.and_then(|settings| settings.save(&self.paths.settings).map(|()| settings)) {
             Ok(settings) => {
-                let redraw = self.settings.interface != settings.interface;
+                let before = std::mem::replace(&mut self.now, settings.effective());
+                let redraw = before.interface != self.now.interface;
                 self.settings = settings;
-                self.send(Command::Settings(Box::new(self.settings.clone())));
+                self.send(Command::Settings(Box::new(self.now.clone())));
                 if redraw {
                     self.show_messages();
                 }
@@ -747,8 +790,12 @@ impl<S: Screen> Presenter<S> {
     }
 
     fn show_settings(&mut self) {
-        match serde_json::to_value(&self.settings) {
-            Ok(value) => self.show_part(Part::Settings, &value),
+        // What the person has chosen, and what that comes to.
+        match serde_json::to_value((&self.settings, &self.now)) {
+            Ok(value) => {
+                let value = json!({ "chosen": value[0], "now": value[1] });
+                self.show_part(Part::Settings, &value);
+            }
             Err(error) => tracing::error!("settings: {error}"),
         }
     }
@@ -768,6 +815,7 @@ impl<S: Screen> Presenter<S> {
             "mentions": self.buffers.iter().filter(|b| !b.muted).map(|b| b.mentions).sum::<usize>(),
             "unread": self.buffers.iter().filter(|b| !b.muted).map(|b| b.unread).sum::<usize>(),
             "minPassphrase": vault::MIN_PASSPHRASE,
+            "protected": self.protected,
         });
         self.show_part(Part::Overview, &value);
     }
@@ -905,7 +953,7 @@ impl<S: Screen> Presenter<S> {
             .find(|n| self.open.as_ref().is_some_and(|open| open.network == n.id))
             .map_or("", |n| n.nick.as_str());
         let shown = self.messages.iter().filter(|m| {
-            self.settings.interface.show_join_part
+            self.now.interface.show_join_part
                 || !matches!(m.kind, MessageKind::Event(e) if render::is_minor(e))
         });
         let by_msgid: HashMap<&str, &Arc<ChatMessage>> =
@@ -920,8 +968,8 @@ impl<S: Screen> Presenter<S> {
                 reply: message.reply_to.as_deref().and_then(|id| by_msgid.get(id)).map(|m| Arc::clone(m)),
                 first_unread: self.first_unread == Some(message.id),
                 nick: nick.to_owned(),
-                markdown: self.settings.interface.markdown,
-                previews: self.settings.interface.link_previews,
+                markdown: self.now.interface.markdown,
+                previews: self.now.interface.link_previews,
                 profile: self.profiles.get(&self.mapping.fold(&message.nick)).cloned(),
                 work: self
                     .workflows
