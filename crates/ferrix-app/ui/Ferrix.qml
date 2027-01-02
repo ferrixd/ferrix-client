@@ -559,9 +559,19 @@ Item {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
+    /// The day it is now, so that what is called "Yesterday" changes with it.
+    property string today: new Date().toDateString()
+    readonly property Timer midnight: Timer {
+        interval: 30000
+        repeat: true
+        triggeredOnStart: true
+        running: ferrix.inFront
+        onTriggered: ferrix.today = new Date().toDateString()
+    }
+
     /// When something was, in a few letters.
     function when(ms) {
-        const date = new Date(ms), now = new Date();
+        const date = new Date(ms), now = new Date(today);
         if (date.toDateString() === now.toDateString())
             return time(ms);
         now.setDate(now.getDate() - 1);
@@ -588,12 +598,11 @@ Item {
     }
 
     function day(ms) {
-        const date = new Date(ms);
-        const today = new Date();
-        if (date.toDateString() === today.toDateString())
+        const date = new Date(ms), now = new Date(today);
+        if (date.toDateString() === now.toDateString())
             return qsTr("Today");
-        today.setDate(today.getDate() - 1);
-        if (date.toDateString() === today.toDateString())
+        now.setDate(now.getDate() - 1);
+        if (date.toDateString() === now.toDateString())
             return qsTr("Yesterday");
         return date.toLocaleDateString(locale(), Locale.LongFormat);
     }

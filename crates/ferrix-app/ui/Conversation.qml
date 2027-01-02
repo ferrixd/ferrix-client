@@ -273,16 +273,19 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: bannerRow.implicitHeight + 20
             color: Theme.tint(Theme.warning, 0.14)
-            RowLayout {
+            // On a phone, the buttons are below the words.
+            GridLayout {
                 id: bannerRow
+                columns: conversation.narrow ? 2 : 3
                 anchors.fill: parent
                 anchors.margins: 10
                 anchors.leftMargin: 16
-                spacing: 12
+                columnSpacing: 12
+                rowSpacing: 8
                 Icon { name: "warning"; color: Theme.warning; size: 22 }
                 ColumnLayout {
                     spacing: 2
-                    Label { text: banner.words.title; font.weight: Font.DemiBold; Layout.fillWidth: true; Accessible.role: Accessible.AlertMessage }
+                    Label { text: banner.words.title; font.weight: Font.DemiBold; wrapMode: Text.Wrap; Layout.fillWidth: true; Accessible.role: Accessible.AlertMessage }
                     Label {
                         visible: text !== ""
                         Layout.fillWidth: true
@@ -291,25 +294,30 @@ Rectangle {
                         font.pixelSize: Theme.small
                     }
                 }
-                TextButton {
-                    visible: !!conversation.problem && ["host-not-found", "unreachable", "timeout", "tls", "proxy", "lost"].includes(conversation.problem.kind)
-                    text: qsTr("Find out why…")
-                    onClicked: conversation.diagnosisRequested()
-                }
-                TextButton {
-                    readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""
-                    readonly property bool settings: ["login-refused", "login-impossible", "account-required", "settings", "plaintext-forbidden", "password-missing", "certificate-missing"].includes(kindOf)
-                    readonly property bool proxy: kindOf === "proxy" || kindOf === "needs-proxy"
-                    text: proxy ? qsTr("Settings") : kindOf === "certificate" ? qsTr("Check…") : settings ? qsTr("Edit…") : qsTr("Connect now")
-                    onClicked: {
-                        if (kindOf === "certificate")
-                            conversation.certificateRequested();
-                        else if (settings)
-                            conversation.editRequested();
-                        else if (proxy)
-                            conversation.settingsRequested();
-                        else
-                            Ferrix.ask("connect", { id: conversation.current.network.id });
+                RowLayout {
+                    Layout.column: conversation.narrow ? 1 : 2
+                    Layout.row: conversation.narrow ? 1 : 0
+                    spacing: 8
+                    TextButton {
+                        visible: !!conversation.problem && ["host-not-found", "unreachable", "timeout", "tls", "proxy", "lost"].includes(conversation.problem.kind)
+                        text: qsTr("Find out why…")
+                        onClicked: conversation.diagnosisRequested()
+                    }
+                    TextButton {
+                        readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""
+                        readonly property bool settings: ["login-refused", "login-impossible", "account-required", "settings", "plaintext-forbidden", "password-missing", "certificate-missing"].includes(kindOf)
+                        readonly property bool proxy: kindOf === "proxy" || kindOf === "needs-proxy"
+                        text: proxy ? qsTr("Settings") : kindOf === "certificate" ? qsTr("Check…") : settings ? qsTr("Edit…") : qsTr("Connect now")
+                        onClicked: {
+                            if (kindOf === "certificate")
+                                conversation.certificateRequested();
+                            else if (settings)
+                                conversation.editRequested();
+                            else if (proxy)
+                                conversation.settingsRequested();
+                            else
+                                Ferrix.ask("connect", { id: conversation.current.network.id });
+                        }
                     }
                 }
             }

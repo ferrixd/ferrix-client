@@ -24,6 +24,8 @@ Rectangle {
     /// Looks for a text in all conversations.
     function look(text) {
         input.text = text;
+        // Also for the same text as before: there may be new messages.
+        delay.restart();
         input.input.forceActiveFocus();
         input.input.cursorPosition = input.text.length;
     }

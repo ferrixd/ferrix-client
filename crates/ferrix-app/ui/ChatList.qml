@@ -15,6 +15,7 @@ Rectangle {
     readonly property var found: wanted === "" ? [] : Ferrix.everywhere().filter(one => one.kind !== "server" && one.name.toLowerCase().includes(wanted))
     readonly property int others: Ferrix.overview.networks || 0
 
+    signal networkChosen(int id)
     signal addRequested
     signal editRequested
     signal joinRequested
@@ -49,6 +50,7 @@ Rectangle {
     PlaceSheet { id: placeSheet; onFolderRequested: conversation => chats.folderRequested(conversation) }
     NetworkSheet {
         id: networkSheet
+        onNetworkChosen: id => chats.networkChosen(id)
         onAddRequested: chats.addRequested()
         onEditRequested: chats.editRequested()
         onSecurityRequested: chats.securityRequested()

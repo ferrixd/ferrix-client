@@ -16,6 +16,7 @@ Item {
             Ferrix.fetch("face", address, network);
     }
     onAllowedChanged: load()
+    onAddressChanged: load()
     Component.onCompleted: load()
 
     implicitWidth: size

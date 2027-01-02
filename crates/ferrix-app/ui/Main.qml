@@ -128,6 +128,18 @@ ApplicationWindow {
         Ferrix.ask("lock", {});
     }
     // Nobody is here any more. During a call, somebody is.
+    // A network was chosen on a phone. It opens a conversation on its own, unless
+    // it has none: so this does not wait for long.
+    Timer {
+        id: listing
+        property int network: 0
+        interval: 2000
+        function begin(id) {
+            network = id;
+            restart();
+            Ferrix.ask("show-network", { id: id });
+        }
+    }
     Timer {
         id: watch
         readonly property int minutes: Ferrix.settings.security ? Ferrix.settings.security.lock_after_minutes || 0 : 0
@@ -265,7 +277,10 @@ ApplicationWindow {
             case "opened":
                 window.staff = false;
                 window.tab = "chats";
-                if (window.narrow)
+                // Who has chosen another network wants to see its list.
+                if (listing.running && event.id.startsWith(listing.network + "/"))
+                    listing.stop();
+                else if (window.narrow)
                     window.showsList = false;
                 break;
             case "talk":
@@ -522,14 +537,21 @@ ApplicationWindow {
                 window.side = "search";
                 search.look(text);
             }
-            onChosen: window.showsList = false
+            onNetworkChosen: id => listing.begin(id)
+            onChosen: {
+                listing.stop();
+                window.showsList = false;
+            }
         }
         PhonePages {
             visible: window.paged
             Layout.fillHeight: true
             Layout.fillWidth: true
             tab: window.tab
-            onNetworkChosen: window.tab = "chats"
+            onNetworkChosen: id => {
+                listing.begin(id);
+                window.tab = "chats";
+            }
             onConversationChosen: window.showsList = false
             onAddRequested: networkDialog.begin(null)
             onEditRequested: networkDialog.begin(Ferrix.network)

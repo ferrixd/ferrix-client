@@ -9,6 +9,8 @@ Pressable {
 
     property string symbol
     property string detail
+    /// For names that people gave: they stay as they are.
+    property bool exact: false
     property color color: Theme.text
     property int badge: 0
     /// Whether it leads on to something else.
@@ -46,7 +48,7 @@ Pressable {
             Label {
                 Layout.fillWidth: true
                 // On a phone, everything leads on to something.
-                text: item.text.replace(/\s*…$/, "")
+                text: item.exact ? item.text : item.text.replace(/\s*…$/, "")
                 color: item.color
                 font.weight: item.tiled ? Font.Medium : Font.Normal
                 elide: Text.ElideRight

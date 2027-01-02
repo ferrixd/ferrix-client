@@ -119,7 +119,7 @@ Pressable {
                 spacing: 6
                 // The same height with and without a number.
                 Layout.minimumHeight: Theme.small + 7
-                Icon { visible: !!row.last && (row.last.lost || row.last.waits); name: row.last && row.last.lost ? "warning" : "clock"; size: 13; color: row.last && row.last.lost ? Theme.error : Theme.muted }
+                Icon { visible: !!row.last && (row.last.lost || row.last.waits); name: failed ? "warning" : "clock"; size: 13; color: failed ? Theme.error : Theme.muted; readonly property bool failed: !!row.last && row.last.lost && !row.last.waits }
                 Label {
                     Layout.fillWidth: true
                     text: row.words

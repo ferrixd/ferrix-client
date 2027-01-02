@@ -77,6 +77,7 @@ Sheet {
             symbol: here ? "check" : "folder"
             color: here ? Theme.primary : Theme.text
             text: modelData
+            exact: true
             onClicked: sheet.put({ folder: modelData, favorite: false, archived: false })
         }
     }

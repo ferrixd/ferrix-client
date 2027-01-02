@@ -16,7 +16,7 @@ Rectangle {
     readonly property var people: tab === "calls" && Phone.here && network ? Ferrix.everywhere().filter(one => one.kind === "direct" && one.online && one.id.startsWith(network.id + "/")) : []
     readonly property var calls: tab === "calls" && Phone.here ? Phone.here.channels : []
 
-    signal networkChosen
+    signal networkChosen(int id)
     signal conversationChosen
     signal addRequested
     signal editRequested
@@ -71,10 +71,7 @@ Rectangle {
                     NetworkRow {
                         required property string json
                         network: JSON.parse(json)
-                        onClicked: {
-                            Ferrix.ask("show-network", { id: network.id });
-                            pages.networkChosen();
-                        }
+                        onClicked: pages.networkChosen(network.id)
                     }
                 }
             }
@@ -91,6 +88,7 @@ Rectangle {
                     tiled: true
                     tone: Theme.ok
                     symbol: "phone"
+                    exact: true
                     text: Phone.active ? Phone.active.name || Phone.active.channel || "" : ""
                     detail: Phone.status
                     more: true
@@ -108,6 +106,7 @@ Rectangle {
                         tone: Theme.primary
                         symbol: "hash"
                         text: modelData.channel || ""
+                        exact: true
                         more: true
                         onClicked: { Ferrix.open(modelData.buffer); pages.conversationChosen(); }
                     }

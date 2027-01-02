@@ -137,8 +137,8 @@ fn plain(environment: &[(String, PathBuf)]) -> Vec<(String, PathBuf)> {
 const PAGES: &str = "link-arg=-Wl,-z,max-page-size=16384";
 
 /// An app for Android: what can be installed, and with `release` also what
-/// goes to a store. The files are in `out`; the result is the first of them.
-pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, String> {
+/// goes to a store. The files are in `out`; the result has those to install.
+pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<Vec<String>, String> {
     let sdk = place("ANDROID_HOME", "the SDK of Android")?;
     let qt = place("FERRIX_QT", "the directory with the kits of Qt, such as ~/Qt/6.11.3")?;
     let wanted = std::env::var("FERRIX_ABIS").ok();
@@ -200,7 +200,7 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
     if !release {
         let file = format!("ferrix-{VERSION}-android-debug.apk");
         copy(&apk, &out.join(&file))?;
-        return Ok(file);
+        return Ok(vec![file]);
     }
     bundle(&build, out)?;
     let key = if signed { Key::Given } else { Key::Made(test_key(work)?) };
@@ -209,7 +209,7 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
     for arch in &archs {
         made.push(only(arch, &archs, &apk, work, out, &sdk, &key)?);
     }
-    made.into_iter().next().ok_or_else(|| "There is no app".to_owned())
+    Ok(made)
 }
 
 /// What an app is signed with.
@@ -262,6 +262,9 @@ fn only(
     }
     // Gradle leaves the classes as they are. Packed, they are half as large.
     let classes = work.join("classes");
+    if classes.exists() {
+        std::fs::remove_dir_all(&classes).map_err(|error| at(&classes, &error))?;
+    }
     std::fs::create_dir_all(&classes).map_err(|error| at(&classes, &error))?;
     run(Command::new("unzip").args(["-q", "-o"]).arg(&part).arg("classes*.dex").arg("-d").arg(&classes))?;
     let dex: Vec<PathBuf> = files(&classes)?;

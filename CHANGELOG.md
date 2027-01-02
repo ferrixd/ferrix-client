@@ -15,6 +15,7 @@ What is new for people who use Ferrix. The versions follow
   reach of the thumb, and can be pushed away
 - The pages for servers, calls and the profile are in order
 - From the inbox, the way back leads to where one came from
+- What is wrong with a connection can be read, with its buttons below
 
 ### Android
 

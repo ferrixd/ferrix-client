@@ -10,6 +10,7 @@ Sheet {
     property bool choosing: false
     readonly property var network: Ferrix.network
     readonly property bool online: !!network && network.phase === "online"
+    signal networkChosen(int id)
     signal addRequested
     signal editRequested
     signal securityRequested
@@ -33,7 +34,7 @@ Sheet {
         NetworkRow {
             required property string json
             network: JSON.parse(json)
-            onClicked: sheet.run(() => Ferrix.ask("show-network", { id: network.id }))
+            onClicked: sheet.run(() => sheet.networkChosen(network.id))
         }
     }
     SheetItem { visible: sheet.choosing; symbol: "plus"; text: qsTr("Add a network"); onClicked: sheet.run(() => sheet.addRequested()) }
