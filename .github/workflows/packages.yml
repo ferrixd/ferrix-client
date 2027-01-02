@@ -475,6 +475,7 @@ jobs:
       - name: Build it for the simulator
         run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask build --platform ios
       - name: It starts
+        timeout-minutes: 30
         run: sh packaging/mobile/smoke-ios.sh target/mobile/ios/image/Payload/Ferrix.app
       - name: Make the package
         run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package ios
