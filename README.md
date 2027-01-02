@@ -36,7 +36,8 @@ and useful with any other server.
 - **Nobody in between.** No telemetry, no account with us, no service of ours:
   Ferrix talks only to the servers you enter.
 - **Private by design.** Messages, files and calls can be encrypted from one end
-  to the other, and what is on your device is encrypted as well.
+  to the other, and the database on your device is encrypted.
+  [What that covers, and what it does not](docs/security/README.md).
 - **IRC as it can be today.** Replies, reactions, files, voice messages and calls
   where the server has them, and plain IRC everywhere else.
 

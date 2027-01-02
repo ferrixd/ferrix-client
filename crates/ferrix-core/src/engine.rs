@@ -326,6 +326,8 @@ pub enum Update {
     Members {
         buffer: BufferId,
         members: Vec<Member>,
+        /// Whether this person is an operator of the channel.
+        operator: bool,
     },
     Typing {
         buffer: BufferId,
@@ -1897,7 +1899,11 @@ impl State {
             });
         }
         if dirty.contains(&Dirty::Members) {
-            send(Update::Members { buffer: open.clone(), members: session.members(&open.key) });
+            send(Update::Members {
+                buffer: open.clone(),
+                members: session.members(&open.key),
+                operator: session.is_operator(&open.key),
+            });
         }
         if dirty.contains(&Dirty::Typing) {
             send(Update::Typing { buffer: open.clone(), nicks: session.typing(&open.key) });

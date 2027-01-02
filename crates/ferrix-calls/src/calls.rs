@@ -56,6 +56,8 @@ pub struct Calls {
     available: bool,
     info: Info,
     privacy: Privacy,
+    /// Whether the person has changed it, and waits to hear if that works.
+    chosen: bool,
     /// Whether a call goes on in another network.
     pub busy: bool,
     /// Whether channel calls are started encrypted.
@@ -97,6 +99,7 @@ impl Calls {
         self.ice = None;
         self.group.abandoned.clear();
         self.available = available;
+        self.chosen = false;
         if !available {
             if self.active.is_some() {
                 self.finish("lost");
@@ -265,7 +268,14 @@ impl Calls {
                         }
                     }
                     // Nobody has asked for these: Ferrix does so by itself.
-                    Some(&("INFO" | "LIST" | "PRIVACY")) => {}
+                    Some(&("INFO" | "LIST")) => {}
+                    Some(&"PRIVACY") => {
+                        // At each connection Ferrix says it by itself, and a server
+                        // may not take it from guests.
+                        if std::mem::take(&mut self.chosen) || code != "ACCOUNT_REQUIRED" {
+                            self.problem(problem_of(code));
+                        }
+                    }
                     _ => self.problem(problem_of(code)),
                 }
                 true
@@ -549,6 +559,7 @@ impl Calls {
     pub fn set_privacy(&mut self, privacy: Privacy) {
         self.privacy = privacy;
         if self.available {
+            self.chosen = true;
             self.command(["PRIVACY", privacy.name()]);
         }
     }

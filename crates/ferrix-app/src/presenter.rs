@@ -143,6 +143,8 @@ pub(crate) struct Presenter<S> {
     messages: Vec<Arc<ChatMessage>>,
     complete: bool,
     members: Vec<Member>,
+    /// Whether this person is an operator of the open channel.
+    operator: bool,
     typing: Vec<String>,
     /// How many messages were unread when the conversation was opened, until
     /// it is known which one is the first.
@@ -221,6 +223,7 @@ impl<S: Screen> Presenter<S> {
             messages: Vec::new(),
             complete: false,
             members: Vec::new(),
+            operator: false,
             typing: Vec::new(),
             unread: 0,
             first_unread: None,
@@ -662,6 +665,7 @@ impl<S: Screen> Presenter<S> {
                 self.show_bots();
                 self.messages.clear();
                 self.members.clear();
+                self.operator = false;
                 self.typing.clear();
                 self.drawn.clear();
                 self.show_networks();
@@ -678,9 +682,10 @@ impl<S: Screen> Presenter<S> {
                     self.show_current();
                 }
             }
-            Update::Members { buffer, members } => {
+            Update::Members { buffer, members, operator } => {
                 if self.open.as_ref() == Some(&buffer) {
                     self.members = members;
+                    self.operator = operator;
                     self.show_members();
                     self.show_calls();
                     self.show_current();
@@ -1030,8 +1035,7 @@ impl<S: Screen> Presenter<S> {
             }
             if let Some(network) = network {
                 value["network"]["profile"] = json!(self.profiles.get(&self.mapping.fold(&network.nick)));
-                let me = self.members.iter().find(|m| self.mapping.eq(&m.nick, &network.nick));
-                value["operator"] = json!(me.is_some_and(|m| m.prefixes.contains(['@', '&', '~'])));
+                value["operator"] = json!(self.operator);
             }
             value["canRedact"] = json!(can_write && has("draft/message-redaction"));
         }

@@ -597,5 +597,9 @@ jobs:
           find all -type f -not -path '*-pictures/*' -not -path '*/port/*' -not -name '*-android-test.*' \
             -not -name '*-ios-*' -not -name '*.aab*' -exec mv -n -t files {} +
           cd files
+          # All that is in the release, and nothing else.
+          rm SHA256SUMS
+          sha256sum -- * > ../SHA256SUMS
+          mv ../SHA256SUMS .
           gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Ferrix ${GITHUB_REF_NAME#v}" \
             --notes-file ../notes.md -- *

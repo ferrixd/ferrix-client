@@ -362,6 +362,16 @@ fn direct_messages_find_their_conversation() {
 }
 
 #[test]
+fn operators_are_known_by_the_ranks_of_the_server() {
+    let mut session = online();
+    assert!(session.is_operator("#c"));
+    receive(&mut session, &[":anna!a@h MODE #c -o+v me me"]);
+    assert!(!session.is_operator("#c"));
+    receive(&mut session, &[":s 005 me PREFIX=(yov)!@+ :are supported", ":anna!a@h MODE #c +y me"]);
+    assert!(session.is_operator("#c"), "with a sign that other servers do not have");
+}
+
+#[test]
 fn members_follow_what_happens() {
     let mut session = online();
     let nicks =
