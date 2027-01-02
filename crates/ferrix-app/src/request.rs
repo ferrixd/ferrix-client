@@ -162,6 +162,8 @@ pub(crate) enum Request {
     },
     /// Closes the database until the passphrase comes again.
     Lock,
+    /// Plays the tone of a notification.
+    Chime,
     /// Sets a passphrase, or takes it away.
     Protect {
         old: Option<Password>,

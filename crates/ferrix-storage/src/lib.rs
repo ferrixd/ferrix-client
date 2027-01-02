@@ -73,6 +73,8 @@ pub struct Arrangement {
     pub archived: bool,
     /// Until when it is silent, in milliseconds; [`i64::MAX`] is for good.
     pub muted: i64,
+    /// Tell about every message, and not only about those to this person.
+    pub every: bool,
 }
 
 /// Somebody the person does not want to hear from.
@@ -210,6 +212,16 @@ CREATE TABLE passkeys (
     key BLOB NOT NULL
 );
 CREATE INDEX messages_newest ON messages(time, id);
+",
+    "
+ALTER TABLE buffers ADD COLUMN every INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE media (
+    link TEXT PRIMARY KEY,
+    file TEXT NOT NULL UNIQUE,
+    sealed TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    used INTEGER NOT NULL
+) WITHOUT ROWID;
 ",
 ];
 
@@ -423,7 +435,7 @@ impl Store {
     pub fn buffers(&self, network: i64) -> Result<Vec<(String, SavedBuffer)>> {
         let db = self.db();
         let mut statement = db.prepare(
-            "SELECT key, name, read, draft, channel_key, favorite, folder, archived, muted FROM buffers
+            "SELECT key, name, read, draft, channel_key, favorite, folder, archived, muted, every FROM buffers
              WHERE network = ?1 ORDER BY key",
         )?;
         let rows = statement.query_map([network], |row| {
@@ -437,6 +449,7 @@ impl Store {
                     folder: row.get(6)?,
                     archived: row.get(7)?,
                     muted: row.get(8)?,
+                    every: row.get(9)?,
                 },
             };
             Ok((row.get(0)?, buffer))
@@ -480,8 +493,10 @@ impl Store {
             }
             tx.execute(
                 "INSERT INTO buffers
-                   (network, key, name, read, draft, channel_key, favorite, folder, archived, muted)
-                 SELECT network, ?3, ?4, read, draft, channel_key, favorite, folder, archived, muted
+                   (network, key, name, read, draft, channel_key, favorite, folder, archived, muted,
+                    every)
+                 SELECT network, ?3, ?4, read, draft, channel_key, favorite, folder, archived, muted,
+                    every
                  FROM buffers WHERE network = ?1 AND key = ?2
                  ON CONFLICT DO UPDATE SET read = max(read, excluded.read)",
                 params![network, from, to, name],
@@ -526,9 +541,9 @@ impl Store {
     /// Remembers how the person arranged a conversation.
     pub fn arrange(&self, network: i64, key: &str, place: &Arrangement) -> Result<()> {
         self.db().execute(
-            "UPDATE buffers SET favorite = ?3, folder = ?4, archived = ?5, muted = ?6
+            "UPDATE buffers SET favorite = ?3, folder = ?4, archived = ?5, muted = ?6, every = ?7
              WHERE network = ?1 AND key = ?2",
-            params![network, key, place.favorite, place.folder, place.archived, place.muted],
+            params![network, key, place.favorite, place.folder, place.archived, place.muted, place.every],
         )?;
         Ok(())
     }

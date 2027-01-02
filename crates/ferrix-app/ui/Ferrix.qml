@@ -119,8 +119,24 @@ Item {
         return core.checkField(key, value);
     }
 
+    /// Whether nobody wants to be disturbed now.
+    function quiet() {
+        const hours = settings.general.quiet_hours;
+        if (!hours.on)
+            return false;
+        const now = Qt.formatTime(new Date(), "HH:mm");
+        return hours.from <= hours.until ? now >= hours.from && now < hours.until : now >= hours.from || now < hours.until;
+    }
+    property real chimed: 0
     function notify(conversation, title, body) {
+        if (quiet())
+            return;
         core.notify(conversation, title, body);
+        // Not once per message when many come.
+        if (settings.general.notification_sound && !Phone.active && Date.now() - chimed > 3000) {
+            chimed = Date.now();
+            ask("chime", {});
+        }
     }
 
     // --- files ---

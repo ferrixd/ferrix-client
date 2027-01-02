@@ -63,8 +63,37 @@ pub struct General {
     pub language: Language,
     /// What the system shows when somebody writes to this person.
     pub notifications: Notifications,
+    /// Play a tone with them.
+    pub notification_sound: bool,
+    pub quiet_hours: QuietHours,
     /// Go on without a window when it is closed.
     pub background: bool,
+}
+
+/// A part of each day without notifications, in the time of this device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct QuietHours {
+    pub on: bool,
+    /// Such as `22:00`. It may end on the next day.
+    pub from: String,
+    pub until: String,
+}
+
+impl Default for QuietHours {
+    fn default() -> Self {
+        Self { on: false, from: "22:00".to_owned(), until: "07:00".to_owned() }
+    }
+}
+
+/// Whether this is a time such as `07:30`.
+fn is_clock(text: &str) -> bool {
+    let fits = |part: &str, below: u8| {
+        part.len() == 2
+            && part.bytes().all(|b| b.is_ascii_digit())
+            && part.parse::<u8>().is_ok_and(|number| number < below)
+    };
+    text.split_once(':').is_some_and(|(hour, minute)| fits(hour, 24) && fits(minute, 60))
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -295,8 +324,10 @@ impl Settings {
     /// The text is not valid TOML, or a setting has no such value.
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text).map_err(|e| SettingsError::Invalid(e.to_string()))?;
-        let Self { interface, network, security, .. } = &settings;
+        let Self { general, interface, network, security, .. } = &settings;
+        let quiet = &general.quiet_hours;
         let in_range = [
+            ("general.quiet_hours", is_clock(&quiet.from) && is_clock(&quiet.until), "times such as 22:00"),
             ("interface.font_size", (10..=32).contains(&interface.font_size), "10 to 32"),
             (
                 "network.connection_timeout_seconds",
@@ -431,6 +462,8 @@ mod tests {
             "[network.proxy]\nkind = \"tor\"",
             "[network.proxy]\nkind = \"socks5\"\naddress = \"socks5://127.0.0.1:1080\"",
             "[security]\nlock_after_minutes = 100000",
+            "[general.quiet_hours]\nfrom = \"24:00\"",
+            "[general.quiet_hours]\nuntil = \"7:+1\"",
         ] {
             assert!(Settings::parse(text).is_err(), "{text}");
         }

@@ -241,7 +241,7 @@ ApplicationWindow {
                     toast.show(qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
                 break;
             case "mentioned":
-                if (window.active)
+                if (window.active || Ferrix.quiet())
                     break;
                 window.alert(0);
                 if (Ferrix.settings.general.notifications !== "off")

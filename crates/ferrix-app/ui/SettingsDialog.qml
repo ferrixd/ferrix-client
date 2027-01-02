@@ -38,7 +38,17 @@ Dialog {
         Ferrix.change({ network: { proxy: { kind: proxyKind, address: proxyAddress.text.trim(), user: proxyKind === "socks5" ? proxyUser.text.trim() : "", all: proxyAll.checked } } });
     }
 
+    function isClock(text) {
+        return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+    }
+    function saveQuiet(on) {
+        const old = settings.general.quiet_hours;
+        Ferrix.change({ general: { quiet_hours: { on: on, from: isClock(quietFrom.text) ? quietFrom.text : old.from, until: isClock(quietUntil.text) ? quietUntil.text : old.until } } });
+    }
+
     onAboutToShow: {
+        quietFrom.text = settings.general.quiet_hours.from;
+        quietUntil.text = settings.general.quiet_hours.until;
         autostart.start = Ferrix.autostart();
         proxyKind = proxyNow.kind;
         proxyAddress.text = proxyNow.address;
@@ -127,6 +137,39 @@ Dialog {
         value: dialog.settings.general.notifications || "off"
         options: [{ value: "text", name: qsTr("With the text") }, { value: "sender", name: qsTr("Only who writes") }, { value: "off", name: qsTr("None") }]
         onChosen: value => Ferrix.change({ general: { notifications: value } })
+    }
+    Toggle {
+        text: qsTr("With a tone")
+        checked: dialog.settings.general.notification_sound === true
+        enabled: dialog.settings.general.notifications !== "off"
+        onClicked: {
+            Ferrix.change({ general: { notification_sound: checked } });
+            if (checked)
+                Ferrix.ask("chime", {});
+        }
+    }
+    Toggle {
+        text: qsTr("Quiet hours")
+        hint: qsTr("No notifications between these times. The messages are in the inbox afterwards.")
+        checked: dialog.settings.general.quiet_hours.on === true
+        onClicked: dialog.saveQuiet(checked)
+    }
+    RowLayout {
+        visible: dialog.settings.general.quiet_hours.on === true
+        spacing: 12
+        Layout.fillWidth: true
+        Field {
+            id: quietFrom
+            label: qsTr("From")
+            problem: dialog.isClock(text) ? "" : qsTr("A time such as 22:00")
+            input.onEditingFinished: dialog.saveQuiet(true)
+        }
+        Field {
+            id: quietUntil
+            label: qsTr("Until")
+            problem: dialog.isClock(text) ? "" : qsTr("A time such as 22:00")
+            input.onEditingFinished: dialog.saveQuiet(true)
+        }
     }
 
     Heading { text: qsTr("Privacy") }

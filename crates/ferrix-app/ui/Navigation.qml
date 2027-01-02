@@ -84,6 +84,15 @@ Rectangle {
             MenuItem { text: qsTr("For good"); onTriggered: place.put({ mute: -1 }) }
         }
         MenuItem {
+            // The others tell about every message anyway.
+            visible: place.conversation.kind === "channel"
+            height: visible ? implicitHeight : 0
+            text: qsTr("Notify of every message")
+            checkable: true
+            checked: place.conversation.every === true
+            onTriggered: place.put({ every: !place.conversation.every })
+        }
+        MenuItem {
             text: place.conversation.archived ? qsTr("Out of the archive") : qsTr("Into the archive")
             onTriggered: place.put({ archived: !place.conversation.archived })
         }

@@ -278,6 +278,7 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
         "folder": buffer.place.folder,
         "archived": buffer.place.archived,
         "muted": buffer.muted,
+        "every": buffer.place.every,
         // For good if there is no time.
         "mutedUntil": (buffer.place.muted != i64::MAX).then_some(buffer.place.muted),
     })

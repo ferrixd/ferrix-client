@@ -191,6 +191,11 @@ impl Buffer {
         self.messages.iter().filter(|m| m.own && !m.delivery.is_done())
     }
 
+    /// How many unread messages the person is told about.
+    pub(crate) fn calling(&self) -> usize {
+        if self.place.every { self.unread } else { self.mentions }
+    }
+
     #[must_use]
     pub const fn is_muted(&self, now: i64) -> bool {
         self.place.muted > now

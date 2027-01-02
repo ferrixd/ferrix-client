@@ -1031,6 +1031,11 @@ fn silence_and_the_archive() {
     receive(&mut session, &["@msgid=2 :anna!a@h PRIVMSG #c :hi me"]);
     assert_eq!(mentions(&mut session), 1);
     assert!(!place(&session).archived);
+    receive(&mut session, &["@msgid=3 :anna!a@h PRIVMSG #c :hi all"]);
+    assert_eq!(mentions(&mut session), 0);
+    session.arrange("#c", Arrange { every: Some(true), ..Default::default() });
+    receive(&mut session, &["@msgid=4 :anna!a@h PRIVMSG #c :hi all"]);
+    assert_eq!(mentions(&mut session), 1);
     session.arrange("", Arrange { favorite: Some(true), ..Default::default() });
     assert!(!session.buffer("").unwrap().place.favorite);
 }

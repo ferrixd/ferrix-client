@@ -386,7 +386,7 @@ impl Session {
         {
             self.changes.typing.insert(key.clone());
         }
-        let before = self.buffers.get(&key).map_or(0, |b| b.mentions);
+        let before = self.buffers.get(&key).map_or(0, |b| b.calling());
         let msgid = chat.msgid.clone();
         if chat.sealed.is_some() {
             if self.add_message(&key, chat.clone()) {
@@ -395,7 +395,7 @@ impl Session {
             return;
         }
         self.add_message(&key, chat);
-        if let Some(buffer) = self.buffers.get(&key).filter(|b| b.mentions > before)
+        if let Some(buffer) = self.buffers.get(&key).filter(|b| b.calling() > before)
             && let Some(last) = buffer.messages.iter().rev().find(|m| m.msgid == msgid)
         {
             self.changes.notices.push(Notice::Mentioned {

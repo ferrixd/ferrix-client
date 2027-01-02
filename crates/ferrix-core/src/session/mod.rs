@@ -153,6 +153,8 @@ pub struct Arrange {
     pub archived: Option<bool>,
     /// For how many minutes it is silent: 0 for not at all, less for good.
     pub mute: Option<i64>,
+    /// Tell about every message.
+    pub every: Option<bool>,
 }
 
 /// A short text for the person, outside of any conversation.
@@ -781,6 +783,7 @@ impl Session {
         let place = &mut buffer.place;
         place.favorite = arrange.favorite.unwrap_or(place.favorite);
         place.archived = arrange.archived.unwrap_or(place.archived);
+        place.every = arrange.every.unwrap_or(place.every);
         if let Some(folder) = arrange.folder {
             folder.trim().clone_into(&mut place.folder);
         }

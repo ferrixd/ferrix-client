@@ -57,23 +57,65 @@ impl Tone {
     }
 }
 
+/// Plays the short tone of a notification.
+pub fn chime(speaker: String) {
+    let run = move || {
+        let mut output = match Output::open(&speaker) {
+            Ok(output) => output,
+            Err(error) => {
+                tracing::info!("no tone: {error}");
+                return;
+            }
+        };
+        let rate = output.rate();
+        let samples: Vec<f32> = (0..rate * 7 / 10)
+            .flat_map(|n| [strikes(&[(0.0, 784.0), (0.12, 1046.5)], f64::from(n) / f64::from(rate), 9.0); 2])
+            .map(|sample| (sample * 0.12) as f32)
+            .collect();
+        let mut parts = samples.chunks(rate as usize / 25).peekable();
+        // The device plays only as long as it is there, and may never begin.
+        let ends = std::time::Instant::now() + Duration::from_secs(3);
+        while (parts.peek().is_some() || output.lead() > Duration::ZERO)
+            && !output.failed()
+            && std::time::Instant::now() < ends
+        {
+            while output.lead() < Duration::from_millis(100)
+                && let Some(part) = parts.next()
+            {
+                output.write(part);
+            }
+            thread::sleep(Duration::from_millis(10));
+        }
+    };
+    if let Err(error) = thread::Builder::new().name("ferrix-chime".into()).spawn(run) {
+        tracing::error!("no thread for the tone: {error}");
+    }
+}
+
+fn wave(pitch: f64, at: f64) -> f64 {
+    (at * pitch * std::f64::consts::TAU).sin()
+}
+
+/// Small bells, each struck at a time with a pitch, and how they sound then.
+fn strikes(notes: &[(f64, f64)], at: f64, fades: f64) -> f64 {
+    let ring = |(start, pitch): &(f64, f64)| {
+        let since = at - start;
+        if since < 0.0 {
+            return 0.0;
+        }
+        let strike = (since / 0.005).min(1.0) * (-since * fades).exp();
+        (wave(*pitch, since) + 0.3 * wave(pitch * 2.0, since)) * strike
+    };
+    notes.iter().map(ring).sum()
+}
+
 /// What the tone is at this time, in seconds.
 fn sample(what: Ringing, time: f64) -> f32 {
-    let wave = |pitch: f64, at: f64| (at * pitch * std::f64::consts::TAU).sin();
     let sound = match what {
         // Like a small bell, twice.
         Ringing::Here => {
             let notes = [(0.0, 659.3), (0.18, 880.0), (0.6, 659.3), (0.78, 880.0)];
-            let at = time % 3.0;
-            let ring = |(start, pitch): &(f64, f64)| {
-                let since = at - start;
-                if since < 0.0 {
-                    return 0.0;
-                }
-                let strike = (since / 0.005).min(1.0) * (-since * 5.0).exp();
-                (wave(*pitch, since) + 0.3 * wave(pitch * 2.0, since)) * strike
-            };
-            notes.iter().map(ring).sum::<f64>() * 0.16
+            strikes(&notes, time % 3.0, 5.0) * 0.16
         }
         Ringing::There => {
             let at = time % 5.0;

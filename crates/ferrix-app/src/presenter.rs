@@ -332,6 +332,7 @@ impl<S: Screen> Presenter<S> {
         match request {
             Request::Unlock { passphrase } => self.unlock(passphrase.0),
             Request::Lock => self.lock(),
+            Request::Chime => ferrix_audio::chime(self.settings.calls.speaker.clone()),
             Request::Protect { old, new } => self.protect(old, new),
             Request::BackUp { passphrase } => self.back_up(passphrase),
             Request::Restore { file, passphrase } => self.restore(&file, passphrase),

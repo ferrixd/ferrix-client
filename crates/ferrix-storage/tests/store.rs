@@ -182,7 +182,7 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let db = rusqlite::Connection::open(&path).unwrap();
     db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
     db.execute_batch(
-        "DROP TABLE passkeys; DROP INDEX messages_newest; DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
+        "ALTER TABLE buffers DROP COLUMN every; DROP TABLE media; DROP TABLE passkeys; DROP INDEX messages_newest; DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
          DROP TABLE outbox; DROP TABLE bookmarks; ALTER TABLE buffers DROP COLUMN favorite;
          ALTER TABLE buffers DROP COLUMN folder; ALTER TABLE buffers DROP COLUMN archived;
          ALTER TABLE buffers DROP COLUMN muted; DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
@@ -308,7 +308,13 @@ fn what_was_not_sent_is_still_there_later() {
 #[test]
 fn the_arrangement_moves_with_the_name() {
     let (mut store, n) = store();
-    let place = Arrangement { favorite: true, folder: "Arbeit".into(), archived: false, muted: i64::MAX };
+    let place = Arrangement {
+        favorite: true,
+        folder: "Arbeit".into(),
+        archived: false,
+        muted: i64::MAX,
+        every: true,
+    };
     store.arrange(n, "#a", &place).unwrap();
     store.rename_buffer(n, "#a", "#b", "#B").unwrap();
     assert_eq!(store.buffers(n).unwrap()[0].1.place, place);
