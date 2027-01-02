@@ -198,6 +198,8 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
     // package only: another one with the same name cannot take its place.
     let file = format!("ferrix-{VERSION}-android-test.apk");
     let key = work.join("test.keystore");
+    // That of the build before, if there was one.
+    let _ = std::fs::remove_file(&key);
     let name = ["-alias", "test", "-storepass", "testing", "-keypass", "testing", "-dname", "CN=Ferrix test"];
     run(Command::new("keytool")
         .args(["-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-validity", "365", "-keystore"])
@@ -206,7 +208,7 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
     let mut tools = std::fs::read_dir(sdk.join("build-tools")).map_err(|error| at(&sdk, &error))?;
     let signer = tools.find_map(|dir| Some(dir.ok()?.path().join("apksigner")).filter(|it| it.is_file()));
     run(Command::new(signer.ok_or("apksigner is missing; it is a part of the build-tools")?)
-        .args(["sign", "--ks-pass", "pass:testing", "--ks"])
+        .args(["sign", "--v4-signing-enabled", "false", "--ks-pass", "pass:testing", "--ks"])
         .arg(&key)
         .arg("--out")
         .arg(out.join(&file))

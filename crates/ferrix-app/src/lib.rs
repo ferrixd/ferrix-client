@@ -42,6 +42,12 @@ FERRIX_LOG=debug shows what happens inside, without passwords or messages.
 
 /// Runs the app with the arguments of this program.
 pub fn main() -> ExitCode {
+    // Otherwise the linker leaves out what nothing names: the types for QML,
+    // and the interface itself.
+    cxx_qt::init_crate!(cxx_qt);
+    cxx_qt::init_crate!(cxx_qt_lib);
+    cxx_qt::init_crate!(ferrix_app);
+    cxx_qt::init_qml_module!("chat.ferrix.core");
     let mut args = std::env::args().skip(1);
     let mut data = None;
     let mut hidden = false;

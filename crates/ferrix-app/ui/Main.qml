@@ -691,7 +691,7 @@ ApplicationWindow {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 96 + window.coveredBottom
+        anchors.bottomMargin: 96 + window.coveredBottom + (phoneBar.visible ? phoneBar.height : 0)
         z: 10
     }
 
