@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "."
 
 // A message that was found, and where.
-AbstractButton {
+Pressable {
     id: item
 
     required property string json

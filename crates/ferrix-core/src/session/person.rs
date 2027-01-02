@@ -9,6 +9,7 @@ use ferrix_storage::ChatMessage;
 use super::ask::{Asked, WHOIS_SESSION};
 use super::{BufferKind, Notice, Phase, Session, StoreOp};
 use crate::answer::{Answer, Device, Outcome, Person, Question};
+use crate::passkey;
 use crate::people::{PROFILE_KEYS, Profile, set_field};
 
 /// Larger channels are not asked about as a whole.
@@ -70,8 +71,8 @@ impl Session {
                     self.answer(Answer::Passkeys { passkeys: None });
                 }
             }
-            Question::AddPasskey { name, pin } => {
-                let asked = Asked::PasskeyChallenge { name, pin };
+            Question::AddPasskey { name, pin, own } => {
+                let asked = Asked::PasskeyChallenge { name, pin, own };
                 if !self.ask(asked, account(&["PASSKEY", "CHALLENGE"])) {
                     self.passkey_refused("NO_ANSWER", String::new());
                 }
@@ -81,6 +82,7 @@ impl Session {
             }
             Question::RemovePasskey { id } => {
                 self.ask_account("passkey-removed", account(&["PASSKEY", "DEL", &id]), None);
+                self.link.leaving_passkey = passkey::decode(&id);
             }
             Question::Certificates => {
                 let sasl = self.link.caps.value("sasl").unwrap_or_default();

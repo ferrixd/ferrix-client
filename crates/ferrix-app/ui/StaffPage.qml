@@ -380,7 +380,7 @@ Rectangle {
                 Hint { text: !page.people ? qsTr("Asking the server…") : page.people.large && !page.people.text ? qsTr("There are %1 people here. Enter a name or a mask to find somebody.").arg(page.people.total) : page.people.total > page.people.users.length ? qsTr("%1 found, the first %2:").arg(page.people.total).arg(page.people.users.length) : qsTr("%1 found").arg(page.people.total) }
                 List {
                     model: page.people ? page.people.users : []
-                    delegate: AbstractButton {
+                    delegate: Pressable {
                         id: person
                         required property var modelData
                         width: ListView.view.width - 10

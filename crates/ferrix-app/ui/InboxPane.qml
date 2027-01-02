@@ -80,7 +80,7 @@ Rectangle {
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Unread conversations")
             ScrollBar.vertical: ScrollBar {}
-            delegate: AbstractButton {
+            delegate: Pressable {
                 id: entry
                 required property var modelData
                 width: ListView.view.width

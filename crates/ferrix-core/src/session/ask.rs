@@ -6,6 +6,7 @@ use ferrix_irc::{Message, format, time};
 use super::{Notice, Phase, Session};
 use crate::answer::{Answer, Outcome};
 use crate::batch::Item;
+use crate::passkey;
 
 /// The batch of one connection in an answer to `WHOIS`.
 pub(super) const WHOIS_SESSION: &str = "obby.world/whois-session";
@@ -38,6 +39,7 @@ pub(super) enum Asked {
     PasskeyChallenge {
         name: String,
         pin: ferrix_auth::Secret,
+        own: bool,
     },
     /// A login token in place of this one.
     LoginToken(ferrix_auth::Secret),
@@ -159,7 +161,7 @@ impl Session {
                 let certificates = whole.then(|| of("CERT").map(|m| format::clean(m.last())).collect());
                 self.answer(Answer::Certificates { certificates });
             }
-            Asked::PasskeyChallenge { name, pin } => self.on_passkey_challenge(name, pin, answer),
+            Asked::PasskeyChallenge { name, pin, own } => self.on_passkey_challenge(name, pin, own, answer),
             Asked::LoginToken(old) => self.on_login_token(&old, answer),
             Asked::Devices => {
                 self.answer(Answer::Devices { devices: super::person::devices(answer, time::now()) })
@@ -185,11 +187,23 @@ impl Session {
                 if let Outcome::Done { .. } = outcome {
                     match what {
                         "password" => self.changes.password = password,
-                        "delete" => self.changes.account_deleted = true,
+                        "delete" => {
+                            self.changes.account_deleted = true;
+                            self.changes.lost_passkeys =
+                                self.link.passkeys.iter().filter_map(|id| passkey::decode(id)).collect();
+                        }
                         // These also end the login token of this device.
-                        "logins" | "passkey-removed" => self.renew_login(),
+                        "logins" => self.renew_login(),
+                        "passkey-removed" => {
+                            self.changes.lost_passkeys.extend(self.link.leaving_passkey.take());
+                            self.renew_login();
+                        }
                         _ => {}
                     }
+                } else if what == "passkey-added"
+                    && matches!(&outcome, Outcome::Refused { code, .. } if code != "NO_ANSWER")
+                {
+                    self.changes.lost_passkeys.extend(self.link.added_passkey.take());
                 }
                 self.answer(Answer::Done { what, outcome });
             }

@@ -108,6 +108,7 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         files: None,
         keys: ferrix_core::Standing::default(),
         staff: false,
+        passwordless: false,
         commands: Vec::new(),
         certificate: None,
         proxied: false,

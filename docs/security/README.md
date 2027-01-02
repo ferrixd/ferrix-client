@@ -43,11 +43,15 @@
   decrypts the video into a directory only the person can read, in memory where
   the system has one, and deletes it when the player closes. After a crash it
   can stay behind. Lists that lead to other addresses are not played.
-- **Passkeys** stay on the security key. Ferrix signs as
-  `https://<domain of the server>`, always asks the key to check the person, and
-  only does so over TLS. What it keeps afterwards is a login token of the
-  server, stored like a password; it is replaced at every start, and the old one
-  is revoked.
+- **Passkeys** on a security key, or in Windows, stay there. Those that Ferrix
+  keeps itself are in the encrypted database, so they are as safe as the key or
+  passphrase of it, and a backup holds them as well. To the server, Ferrix says
+  that the person was checked; for its own passkeys, that means that the database
+  was unlocked. Ferrix signs as `https://<domain of the server>` and only does
+  so over TLS. What it keeps afterwards is a login token of the server, stored
+  like a password; it is replaced at every start, and the old one is revoked.
+- **The recovery code** of an account without a password is a random password
+  that the server asks for. Ferrix shows it once and does not keep it.
 - **Calls** use DTLS and SRTP like a browser. Calls between two people are also
   encrypted end to end if both programs can do it, and those in channels if they
   are started so; the code in the call shows whether somebody is in between.

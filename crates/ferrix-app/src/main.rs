@@ -112,13 +112,16 @@ fn paths(data: Option<PathBuf>) -> Option<Paths> {
 }
 
 fn run(address: &str, link: &str) -> ExitCode {
+    // Qt takes it away for itself.
+    let token = std::env::var("XDG_ACTIVATION_TOKEN").unwrap_or_default();
+    bridge::prefer_wayland();
     let mut app = QGuiApplication::new();
     if let Some(mut app) = app.as_mut() {
         app.as_mut().set_application_name(&QString::from("Ferrix"));
         app.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
     }
     bridge::introduce();
-    if bridge::hand_over(address, link) {
+    if bridge::hand_over(address, link, &token) {
         return ExitCode::SUCCESS;
     }
     notify::prepare();

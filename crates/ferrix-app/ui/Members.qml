@@ -23,9 +23,32 @@ Rectangle {
 
     /// What was typed to find somebody.
     readonly property string wanted: filter.visible ? filter.text.trim().toLowerCase() : ""
-    function fits(member) {
-        const name = member.profile && member.profile["display-name"] || "";
-        return !wanted || [member.nick, member.account || "", name].some(text => text.toLowerCase().includes(wanted));
+    /// The rows that fit. Rows that are only hidden would all be made at
+    /// once, which takes long in a big channel.
+    property var found: []
+    function find() {
+        const rows = [];
+        // Within a row the text is JSON, so a backslash is there twice.
+        const raw = JSON.stringify(wanted).slice(1, -1);
+        for (let at = 0; wanted && at < Ferrix.members.size(); at++) {
+            const json = Ferrix.members.get(at);
+            if (!json.toLowerCase().includes(raw))
+                continue;
+            const member = JSON.parse(json);
+            const name = member.profile && member.profile["display-name"] || "";
+            if ([member.nick, member.account || "", name].some(text => text.toLowerCase().includes(wanted)))
+                rows.push(json);
+        }
+        found = rows;
+    }
+    onWantedChanged: find()
+    Connections {
+        target: Ferrix.members
+        enabled: members.wanted !== ""
+        function onRowsInserted() { Qt.callLater(members.find); }
+        function onRowsRemoved() { Qt.callLater(members.find); }
+        function onDataChanged() { Qt.callLater(members.find); }
+        function onModelReset() { Qt.callLater(members.find); }
     }
     Connections {
         target: Ferrix
@@ -37,7 +60,7 @@ Rectangle {
 
     Field {
         id: filter
-        visible: list.count > 12
+        visible: text !== "" || activeFocus || list.count > 12
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
         label: qsTr("Find a member")
     }
@@ -47,21 +70,20 @@ Rectangle {
         topMargin: 6
         bottomMargin: 10
         clip: true
-        model: Ferrix.members
+        model: members.wanted ? members.found : Ferrix.members
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Members")
         ScrollBar.vertical: ScrollBar {}
 
         delegate: Column {
             id: entry
-            required property string json
+            required property var model
+            readonly property string json: model.json ?? model.modelData ?? "{}"
             readonly property var member: JSON.parse(json)
 
             readonly property string name: entry.member.profile && entry.member.profile["display-name"] || entry.member.nick
 
             width: ListView.view.width
-            visible: members.fits(entry.member)
-            height: visible ? implicitHeight : 0
             Label {
                 visible: entry.member.heads && !members.wanted
                 leftPadding: 14
@@ -72,7 +94,7 @@ Rectangle {
                 font.pixelSize: Theme.small
                 font.weight: Font.DemiBold
             }
-            AbstractButton {
+            Pressable {
                 id: button
                 x: 8
                 width: parent.width - 16

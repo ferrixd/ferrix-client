@@ -30,7 +30,7 @@ Rectangle {
                 anchors.centerIn: parent
                 symbol: "inbox"
                 size: 22
-                text: qsTr("Inbox: unread, mentions, bookmarks (Ctrl+J)")
+                text: Shortcuts.hint(qsTr("Inbox: unread, mentions, bookmarks"), "inbox")
                 checked: bar.inbox
                 onClicked: bar.inboxRequested()
             }
@@ -52,7 +52,7 @@ Rectangle {
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Networks")
 
-            delegate: AbstractButton {
+            delegate: Pressable {
                 id: item
                 required property string json
                 readonly property var network: JSON.parse(json)
@@ -119,7 +119,7 @@ Rectangle {
                 IconButton {
                     anchors.centerIn: parent
                     symbol: "plus"
-                    text: qsTr("Add a network (Ctrl+N)")
+                    text: Shortcuts.hint(qsTr("Add a network"), "add-network")
                     onClicked: bar.addRequested()
                 }
             }
@@ -128,13 +128,13 @@ Rectangle {
             Layout.alignment: Qt.AlignHCenter
             visible: Ferrix.overview.protected === true
             symbol: "lock"
-            text: qsTr("Lock Ferrix (Ctrl+L)")
+            text: Shortcuts.hint(qsTr("Lock Ferrix"), "lock")
             onClicked: bar.lockRequested()
         }
         IconButton {
             Layout.alignment: Qt.AlignHCenter
             symbol: "gear"
-            text: qsTr("Settings (Ctrl+,)")
+            text: Shortcuts.hint(qsTr("Settings"), "settings")
             onClicked: bar.settingsRequested()
         }
     }

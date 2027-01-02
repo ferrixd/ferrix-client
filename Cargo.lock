@@ -1686,6 +1686,7 @@ dependencies = [
  "ferrix-settings",
  "ferrix-storage",
  "ferrix-video",
+ "futures-lite",
  "jiff",
  "notify-rust",
  "pulldown-cmark",
@@ -1698,6 +1699,7 @@ dependencies = [
  "url",
  "winreg",
  "winresource",
+ "zbus 6.12.0",
  "zeroize",
 ]
 
@@ -1866,6 +1868,7 @@ dependencies = [
  "ctap-hid-fido2",
  "ferrix-core",
  "tracing",
+ "windows-sys 0.61.2",
 ]
 
 [[package]]

@@ -48,6 +48,8 @@ the interface goes through `qsTr`. After a change, run `cargo xtask
 translations` and complete `i18n/de.ts`; a test fails as long as something is
 missing.
 
+How fast it is, and how to measure it: [performance.md](performance.md).
+
 ## License
 
 The project has no license yet. These points matter for the decision:

@@ -443,6 +443,7 @@ pub(super) fn network(network: &NetworkView) -> Value {
         "caps": network.caps,
         "away": network.away,
         "staff": network.staff,
+        "passwordless": network.passwordless,
         "commands": network.commands,
         "files": network.files,
         "keys": network.keys,

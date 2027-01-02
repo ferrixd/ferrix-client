@@ -8,6 +8,9 @@ import "."
 ColumnLayout {
     id: composer
 
+    /// Where the keyboard goes back to from here.
+    property Item before: null
+
     /// The conversation the text belongs to.
     property string conversation: ""
     /// The message that is answered, or null.
@@ -100,17 +103,18 @@ ColumnLayout {
         sent();
     }
 
-    /// Completes the command or the name before the cursor.
+    /// Completes the command or the name before the cursor. False if there is
+    /// nothing to complete.
     function complete() {
         if (suggestions.length > 0) {
             input.text = "/" + suggestions[suggestion].name + " ";
             input.cursorPosition = input.length;
-            return;
+            return true;
         }
         const before = input.text.slice(0, input.cursorPosition);
         const word = before.match(/\S+$/);
         if (!word)
-            return;
+            return false;
         const start = word[0].toLowerCase();
         for (let i = 0; i < Ferrix.members.size(); i++) {
             const nick = Ferrix.row(Ferrix.members, i).nick;
@@ -118,9 +122,10 @@ ColumnLayout {
                 const from = before.length - start.length;
                 input.remove(from, before.length);
                 input.insert(from, nick + (from === 0 ? ": " : " "));
-                return;
+                return true;
             }
         }
+        return false;
     }
 
     Timer {
@@ -150,7 +155,7 @@ ColumnLayout {
             clip: true
             model: composer.suggestions
             currentIndex: composer.suggestion
-            delegate: AbstractButton {
+            delegate: Pressable {
                 id: command
                 required property var modelData
                 required property int index
@@ -325,8 +330,12 @@ ColumnLayout {
                             return;
                         composer.send();
                         event.accepted = true;
-                    } else if (event.key === Qt.Key_Tab && input.text) {
-                        composer.complete();
+                    } else if (event.key === Qt.Key_Backtab || event.key === Qt.Key_Tab) {
+                        // Without anything to complete it goes on, so that
+                        // nobody with only a keyboard has to stay here.
+                        const on = event.key === Qt.Key_Tab;
+                        if (!on || !composer.complete())
+                            (on ? sendButton : attachButton.visible ? attachButton : composer.before).forceActiveFocus(on ? Qt.TabFocusReason : Qt.BacktabFocusReason);
                         event.accepted = true;
                     } else if (list && (event.key === Qt.Key_Down || event.key === Qt.Key_Up) && !event.modifiers) {
                         composer.suggestion = (composer.suggestion + (event.key === Qt.Key_Down ? 1 : list - 1)) % list;
@@ -380,6 +389,8 @@ ColumnLayout {
         }
         IconButton {
             id: attachButton
+            Keys.onBacktabPressed: composer.before.forceActiveFocus(Qt.BacktabFocusReason)
+            Keys.onTabPressed: input.forceActiveFocus(Qt.TabFocusReason)
             visible: composer.canAttach && !composer.recording
             anchors.left: parent.left
             anchors.bottom: parent.bottom

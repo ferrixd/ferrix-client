@@ -288,6 +288,8 @@ Item {
     function readLink(link) {
         return JSON.parse(core.readLink(link));
     }
+    /// A password that is only written down, or nothing if that fails.
+    function recoveryCode() { return core.recoveryCode(); }
     /// `on`, `off`, or `no` if the system cannot do it.
     function autostart() { return core.autostart(); }
     function setAutostart(on) { return core.setAutostart(on); }
@@ -297,6 +299,11 @@ Item {
         const all = JSON.parse(core.settings).chosen;
         for (const group in changes)
             Object.assign(all[group], changes[group]);
+        // What was chosen for some keys goes with a `null`.
+        for (const action in all.keys) {
+            if (all.keys[action] === null)
+                delete all.keys[action];
+        }
         ask("settings", { settings: all });
     }
 
@@ -373,6 +380,8 @@ Item {
 
     /// Why a server refused a change, in words.
     function refusal(answer) {
+        if (/origin not allowed/.test(answer.text))
+            return qsTr("The server takes passkeys only from its web page so far. Its operator can change that: “https://” and the domain of the passkeys have to be among the “origins”.");
         switch (answer.code) {
         case "NO_ANSWER": return qsTr("The server did not answer.") + (answer.text ? " " + answer.text : "");
         case "UNSENDABLE": return qsTr("This cannot be sent. Passwords cannot have spaces here.");
@@ -400,8 +409,11 @@ Item {
         case "PIN_BLOCKED": return qsTr("The key is locked after too many wrong PINs.");
         case "PIN_NOT_SET": return qsTr("This key has no PIN yet. Set one first, with the program of its maker or in a browser.");
         case "NOT_TOUCHED": return qsTr("The key was not touched in time, or did not know the finger.");
-        case "UNKNOWN_HERE": return qsTr("This key has no passkey for this server.");
-        case "ALREADY": return qsTr("This key already has a passkey for your account.");
+        case "UNKNOWN_HERE": return qsTr("There is no passkey for this server.");
+        case "ALREADY": return qsTr("There is already a passkey for your account.");
+        case "NONE_HERE": return qsTr("There is no passkey for this server on this device.");
+        case "KEY_BROKEN": return qsTr("The passkey on this device cannot be used.");
+        case "NOT_SAVED": return qsTr("The passkey could not be saved.") + " " + answer.text;
         case "NO_PASSKEYS": return qsTr("This server has no passkeys.");
         case "UNPROTECTED": return qsTr("This needs an encrypted connection.");
         case "LOGIN_REFUSED": return qsTr("The server refused the login.") + (answer.text ? " " + answer.text : "");

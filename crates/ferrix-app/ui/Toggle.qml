@@ -4,7 +4,7 @@ import QtQuick.Layouts
 import "."
 
 // A switch with an explanation. `changed` comes only from the person.
-AbstractButton {
+Pressable {
     id: toggle
 
     property string hint

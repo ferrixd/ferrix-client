@@ -45,7 +45,7 @@ Dialog {
         spacing: 10
         Repeater {
             model: dialog.surfaces || []
-            AbstractButton {
+            Pressable {
                 id: surface
                 required property var modelData
                 width: (flow.width - 20) / (flow.width > 500 ? 3 : 2) - 1

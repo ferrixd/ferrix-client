@@ -3,7 +3,7 @@ import QtQuick.Controls
 import "."
 
 // A small button that is on or off.
-AbstractButton {
+Pressable {
     id: chip
 
     checkable: false

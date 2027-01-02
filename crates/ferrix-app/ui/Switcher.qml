@@ -73,7 +73,7 @@ Popup {
             Layout.preferredHeight: Math.min(360, count * 40)
             clip: true
             model: switcher.found
-            delegate: AbstractButton {
+            delegate: Pressable {
                 id: item
                 required property var modelData
                 required property int index

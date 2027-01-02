@@ -256,6 +256,8 @@ pub struct Changes {
     pub password: Option<Secret>,
     /// A passkey to make, for [`Session::passkey_made`].
     pub passkey: Option<Make>,
+    /// The ids of passkeys that the account does not have, or not any more.
+    pub lost_passkeys: Vec<Vec<u8>>,
     /// The account is gone.
     pub account_deleted: bool,
     /// A conversation the person asked for and wants to see.
@@ -307,6 +309,10 @@ struct Link {
     many_channels: Option<bool>,
     /// The ids of the passkeys of the account, as far as they were listed.
     passkeys: Vec<String>,
+    /// The id of the passkey that is being removed.
+    leaving_passkey: Option<Vec<u8>>,
+    /// The id of the one that the server is asked to take.
+    added_passkey: Option<Vec<u8>>,
     /// The name for the passkey that is being made, and what it signs.
     new_passkey: Option<(String, Vec<u8>)>,
     /// Channels whose members were asked about.

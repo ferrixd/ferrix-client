@@ -19,8 +19,9 @@ Ferrix talks only to the servers you enter.
 - Loading what you missed, and older messages as you scroll
 - End-to-end encrypted messages, with keys to compare and devices to approve,
   together with the web client of ferrixd
-- Login with a password, a passkey on a security key, a client certificate or a
-  token of a central login
+- Accounts and login with a passkey or a password, as you like: passkeys on this
+  device, on security keys and, on Windows, in the system. Also client
+  certificates and tokens of a central login
 - SOCKS5 proxies and Tor, for everything or for single networks
 - A lock with a passphrase, also by itself after some time; a strict mode for
   privacy; encrypted backups, and export of messages and networks
@@ -39,6 +40,7 @@ Ferrix talks only to the servers you enter.
   and starting with the computer
 - Dark, light, black and high-contrast themes; a modern, a compact and a
   classic layout; narrow windows
+- Everything works with the keyboard, and the shortcuts can be changed
 - German and English
 
 Not there yet: the mobile apps.
@@ -46,7 +48,7 @@ Not there yet: the mobile apps.
 
 | Platform | State |
 | -------- | ----- |
-| Linux | Built, tested and packaged in CI, and tried by hand with X11 |
+| Linux | Built, tested and packaged in CI, and tried by hand. Wayland is the standard; X11 is there for desktops without it |
 | Windows, macOS | Built, tested and packaged in CI, where the window opens; nobody has tried it by hand yet |
 | FreeBSD | The same, but calls have no camera and no screen of one's own |
 | Android, iOS | Not there |
@@ -58,7 +60,7 @@ Qt 6.4 or later. On Debian 13 or Ubuntu 24.04:
 
 ```sh
 sudo apt install build-essential perl cmake libgl-dev libasound2-dev qt6-base-dev qt6-declarative-dev qt6-l10n-tools \
-  libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev \
+  libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev qt6-wayland \
   qml6-module-qtqml-workerscript qml6-module-qtquick qml6-module-qtquick-controls \
   qml6-module-qtquick-layouts qml6-module-qtquick-shapes qml6-module-qtquick-templates \
   qml6-module-qtquick-window qml6-module-qtquick-dialogs qml6-module-qt-labs-folderlistmodel qml6-module-qt-labs-platform fonts-noto-color-emoji

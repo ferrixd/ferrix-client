@@ -17,10 +17,13 @@ static constexpr qint64 MOST = 4096;
 static QPointer<Desktop> current;
 static QStringList early;
 
-static void tell(const QString &link)
+/// Whether the platform was chosen here, and not by the person.
+static bool chosen = false;
+
+static void tell(const QString &link, const QString &token = {})
 {
     if (current)
-        Q_EMIT current->asked(link);
+        Q_EMIT current->asked(link, token);
     else
         early.append(link);
 }
@@ -37,16 +40,20 @@ static void listen(QLocalSocket *socket)
         socket->deleteLater();
         // Whoever only looks whether somebody is there says nothing.
         if (all.startsWith("open "))
-            tell(QString::fromUtf8(all.mid(5)));
+        {
+            // No link has a line break.
+            const QString said = QString::fromUtf8(all.mid(5));
+            tell(said.section(u'\n', 0, 0), said.section(u'\n', 1, 1));
+        }
     });
 }
 
-bool handOver(const QString &address, const QString &link)
+bool handOver(const QString &address, const QString &link, const QString &token)
 {
     QLocalSocket socket;
     socket.connectToServer(address);
     if (socket.waitForConnected(1000)) {
-        socket.write("open " + link.toUtf8());
+        socket.write("open " + link.toUtf8() + "\n" + token.toUtf8());
         while (socket.bytesToWrite() > 0 && socket.waitForBytesWritten(1000)) { }
         socket.disconnectFromServer();
         if (socket.state() != QLocalSocket::UnconnectedState)
@@ -70,8 +77,21 @@ bool handOver(const QString &address, const QString &link)
     return false;
 }
 
+void preferWayland()
+{
+#if defined(Q_OS_UNIX) && !defined(Q_OS_MACOS)
+    const bool there = !qEnvironmentVariableIsEmpty("WAYLAND_DISPLAY") || qEnvironmentVariableIsSet("WAYLAND_SOCKET");
+    chosen = there && !qEnvironmentVariableIsSet("QT_QPA_PLATFORM");
+    if (chosen)
+        qputenv("QT_QPA_PLATFORM", "wayland;xcb");
+#endif
+}
+
 void introduce()
 {
+    // It is not for the programs that Ferrix starts.
+    if (chosen)
+        qunsetenv("QT_QPA_PLATFORM");
     QGuiApplication::setDesktopFileName(QStringLiteral("chat.ferrix.Ferrix"));
     // On macOS, the bundle has a better one.
 #ifndef Q_OS_MACOS
@@ -95,6 +115,13 @@ QStringList Desktop::waiting()
     QStringList all;
     all.swap(early);
     return all;
+}
+
+void Desktop::allow(const QString &token)
+{
+    // Qt takes it from there with the next request.
+    if (!token.isEmpty())
+        qputenv("XDG_ACTIVATION_TOKEN", token.toUtf8());
 }
 
 double Desktop::idle() const

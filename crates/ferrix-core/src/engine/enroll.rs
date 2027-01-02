@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
-use ferrix_auth::Secret;
+use ferrix_auth::{Credentials, Exchange, Method, Secret};
 use ferrix_irc::Message;
 use ferrix_network::{Endpoint, LineReader, connect};
 use serde::{Deserialize, Serialize};
@@ -14,7 +14,7 @@ use tokio::time::timeout;
 
 use crate::answer::Outcome;
 use crate::config::Problem;
-use crate::passkey::{self, KeyHolder, KeyProblem};
+use crate::passkey::{self, KeyHolder, KeyProblem, SecurityKey};
 use crate::session::outcome;
 
 /// How long a server may think about a password, or about sending a mail.
@@ -57,7 +57,28 @@ pub enum Enroll {
         /// Of the device, if it has one.
         #[serde(default)]
         pin: Secret,
+        /// Only with a passkey that Ferrix keeps itself.
+        #[serde(default)]
+        own: bool,
     },
+    /// Log in with the password once, and with a new passkey from then on.
+    AddPasskey {
+        account: String,
+        password: Secret,
+        name: String,
+        #[serde(default)]
+        pin: Secret,
+        /// Ferrix keeps it itself, and needs no other device.
+        #[serde(default)]
+        own: bool,
+    },
+}
+
+impl Enroll {
+    /// Whether it is about the passkeys that Ferrix keeps itself.
+    pub(super) fn own(&self) -> bool {
+        matches!(self, Self::Passkey { own: true, .. } | Self::AddPasskey { own: true, .. })
+    }
 }
 
 /// What a server wants for a new account.
@@ -112,7 +133,7 @@ pub enum Enrolled {
 
 fn request(step: &Enroll) -> Option<Message> {
     Some(match step {
-        Enroll::Ask | Enroll::Passkey { .. } => return None,
+        Enroll::Ask | Enroll::Passkey { .. } | Enroll::AddPasskey { .. } => return None,
         Enroll::Register { account, email, password } => {
             let email = if email.trim().is_empty() { "*" } else { email.trim() };
             Message::new("REGISTER", [account, email, password.expose()])
@@ -132,8 +153,8 @@ pub(super) async fn run(
     key: Option<KeyHolder>,
 ) -> Enrolled {
     let end = async {
-        if let Enroll::Passkey { account, pin } = step {
-            return timeout(limit * 2 + ANSWER + TOUCH, login(endpoint, limit, &account, &pin, key)).await;
+        if matches!(step, Enroll::Passkey { .. } | Enroll::AddPasskey { .. }) {
+            return timeout(limit * 2 + ANSWER + TOUCH, login(endpoint, limit, step, key)).await;
         }
         timeout(limit * 2 + ANSWER, talk(endpoint, limit, step)).await
     };
@@ -214,12 +235,22 @@ fn refused(code: &str, text: &str) -> Enrolled {
     Enrolled::Answer(Outcome::Refused { code: code.to_owned(), text: ferrix_irc::format::to_plain(text) })
 }
 
-/// Logs in with a passkey, and out again with a login token.
+/// Lets the device do something that waits for the person.
+async fn with_key<T: Send + 'static>(
+    key: &KeyHolder,
+    act: impl FnOnce(&dyn SecurityKey) -> Result<T, KeyProblem> + Send + 'static,
+) -> Result<T, KeyProblem> {
+    let key = key.clone();
+    let done = tokio::task::spawn_blocking(move || act(&*key.0)).await;
+    done.unwrap_or_else(|_| Err(KeyProblem::new("KEY_FAILED")))
+}
+
+/// Logs in with a passkey, or with the password to make one, and out again
+/// with a login token.
 async fn login(
     endpoint: Endpoint,
     limit: Duration,
-    account: &str,
-    pin: &Secret,
+    step: Enroll,
     key: Option<KeyHolder>,
 ) -> Result<Enrolled, Problem> {
     let Some(key) = key else { return Ok(refused("NO_KEY", "")) };
@@ -227,13 +258,24 @@ async fn login(
     if endpoint.tls.is_none() {
         return Ok(refused("UNPROTECTED", ""));
     }
+    let (account, pin, mut new) = match step {
+        Enroll::Passkey { account, pin, .. } => (account, pin, None),
+        Enroll::AddPasskey { account, password, name, pin, own } => {
+            (account, pin, Some((password, name, own)))
+        }
+        _ => return Ok(refused("IMPOSSIBLE", "")),
+    };
     let lost = |error: std::io::Error| Problem::Lost(error.to_string());
     let stream = connect(&endpoint, limit).await?.stream;
     let (reader, mut writer) = tokio::io::split(stream);
     let mut reader = LineReader::new(reader);
     let mut caps = String::new();
+    let mut exchange = None;
     let mut challenge = passkey::Login::default();
-    let mut name = None;
+    let mut asked = false;
+    // The id of a passkey, until the server has taken it.
+    let mut untaken: Option<Vec<u8>> = None;
+    let mut name = account.clone();
     let mut send = vec![Message::new("CAP", ["LS", "302"])];
     loop {
         for message in send.drain(..) {
@@ -258,22 +300,39 @@ async fn login(
                 }
                 send.push(Message::new("CAP", ["REQ", "sasl standard-replies"]));
             }
-            "CAP" if message.param(1) == "ACK" => send.push(Message::new("AUTHENTICATE", ["WEBAUTHN"])),
+            "CAP" if message.param(1) == "ACK" => {
+                let mechanism = if let Some((password, ..)) = &new {
+                    let (account, password) = (account.clone(), password.clone());
+                    let credentials = Credentials { account, password, method: Method::Auto };
+                    let offered = caps.split(' ').find_map(|cap| cap.strip_prefix("sasl="));
+                    let Ok(begun) = Exchange::start(credentials, offered.unwrap_or_default(), true) else {
+                        return Ok(refused("IMPOSSIBLE", ""));
+                    };
+                    exchange.insert(begun).mechanism()
+                } else {
+                    "WEBAUTHN"
+                };
+                send.push(Message::new("AUTHENTICATE", [mechanism]));
+            }
             "CAP" if message.param(1) == "NAK" => return Ok(refused("IMPOSSIBLE", "")),
+            "AUTHENTICATE" if exchange.is_some() => {
+                let answer = exchange.as_mut().map(|exchange| exchange.answer(message.param(0)));
+                let Some(Ok(parts)) = answer else { return Ok(refused("IMPOSSIBLE", "")) };
+                send.extend(parts.into_iter().map(|part| Message::new("AUTHENTICATE", [part])));
+            }
             // The first one asks for the name.
-            "AUTHENTICATE" if message.param(0) == "+" && name.is_none() => {
-                let answer = STANDARD.encode(account);
+            "AUTHENTICATE" if message.param(0) == "+" && !asked => {
+                let answer = STANDARD.encode(&account);
                 send.push(Message::new("AUTHENTICATE", [if account.is_empty() { "+" } else { &answer }]));
-                name = Some(account.to_owned());
+                asked = true;
             }
             "AUTHENTICATE" => {
-                let Ok(sign) = challenge.read(message.param(0), pin) else {
+                let Ok(sign) = challenge.read(message.param(0), &pin) else {
                     return Ok(refused("IMPOSSIBLE", ""));
                 };
                 let Some(sign) = sign else { continue };
-                let (holder, what) = (key.clone(), sign.clone());
-                let signed = tokio::task::spawn_blocking(move || holder.0.sign(&what)).await;
-                match signed.unwrap_or_else(|_| Err(KeyProblem::new("KEY_FAILED"))) {
+                let what = sign.clone();
+                match with_key(&key, move |key| key.sign(&what)).await {
                     Ok(signed) => send.extend(
                         passkey::assertion(&sign, &signed)
                             .into_iter()
@@ -282,20 +341,46 @@ async fn login(
                     Err(problem) => return Ok(refused(problem.code, &problem.text)),
                 }
             }
-            "900" => name = Some(message.param(2).to_owned()),
+            "900" => message.param(2).clone_into(&mut name),
             "902" | "904" | "905" | "906" | "908" => return Ok(refused("LOGIN_REFUSED", message.last())),
             "903" => {
+                // A server that does not know the password must not pass for the right one.
+                if exchange.as_ref().is_some_and(|exchange| !exchange.may_succeed()) {
+                    return Ok(refused("IMPOSSIBLE", ""));
+                }
                 let nick = format!("ferrix{}", ferrix_irc::time::now() % 100_000);
                 send.push(Message::new("NICK", [nick.as_str()]));
                 send.push(Message::new("USER", ["ferrix", "0", "*", "Ferrix"]));
                 send.push(Message::new("CAP", ["END"]));
             }
+            "001" if new.is_some() => send.push(Message::new("ACCOUNT", ["PASSKEY", "CHALLENGE"])),
             "001" => send.push(Message::new("ACCOUNT", ["LOGINTOKEN"])),
+            "NOTE" if message.param(0) == "ACCOUNT" && message.param(1) == "PASSKEY_CHALLENGE" => {
+                let Some((_, title, own)) = new.take() else { continue };
+                let Some(make) = passkey::to_make(&message, Vec::new(), pin.clone(), own) else {
+                    return Ok(refused("IMPOSSIBLE", ""));
+                };
+                let client_data = make.client_data.clone();
+                match with_key(&key, move |key| key.make(&make)).await {
+                    Ok(made) => {
+                        untaken = passkey::made_id(&made).map(<[u8]>::to_vec);
+                        send.extend(passkey::to_add(&client_data, &made, &title));
+                    }
+                    Err(problem) => return Ok(refused(problem.code, &problem.text)),
+                }
+            }
+            "NOTE" if message.param(0) == "ACCOUNT" && message.param(1) == "PASSKEY_ADDED" => {
+                untaken = None;
+                send.push(Message::new("ACCOUNT", ["LOGINTOKEN"]));
+            }
             "NOTE" | "FAIL" if message.param(0) == "ACCOUNT" => {
                 let _ = writer.write_all(b"QUIT\r\n").await;
                 let _ = writer.shutdown().await;
                 if let Some(token) = passkey::token(std::slice::from_ref(&message)) {
-                    return Ok(Enrolled::Login { account: name.unwrap_or_default(), token });
+                    return Ok(Enrolled::Login { account: name, token });
+                }
+                if let Some(id) = untaken {
+                    key.0.forget(&id);
                 }
                 return Ok(refused(message.param(1), message.last()));
             }

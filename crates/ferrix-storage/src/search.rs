@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 
 use rusqlite::types::ToSql;
-use rusqlite::{Connection, params_from_iter};
+use rusqlite::{Connection, OptionalExtension as _, params_from_iter};
 
 use crate::{ChatMessage, StorageError, model};
 
@@ -159,7 +159,7 @@ pub(crate) fn run(
     if query.is_empty() {
         return Ok(Vec::new());
     }
-    let mut sql = format!("SELECT {}, m.network, m.buffer FROM messages m WHERE 1", model::COLUMNS);
+    let mut sql = String::new();
     let mut values: Vec<Box<dyn ToSql>> = Vec::new();
     let mut matched: Vec<String> = query.words.iter().filter_map(|word| Some(quoted(word)? + "*")).collect();
     if matched.is_empty() && !query.words.is_empty() {
@@ -184,9 +184,10 @@ pub(crate) fn run(
         sql.push_str(" AND m.own = 0");
     }
     if !matched.is_empty() {
-        sql.push_str(" AND m.id IN (SELECT rowid FROM messages_index WHERE messages_index MATCH ?)");
+        sql.push_str(MATCHES);
         values.push(Box::new(matched.join(" AND ")));
     }
+    let frequent = !matched.is_empty() && is_frequent(db, &matched.join(" AND "))?;
     if let Some(from) = &query.from {
         sql.push_str(" AND (m.nick = ? COLLATE NOCASE OR m.account = ? COLLATE NOCASE)");
         values.push(Box::new(from.clone()));
@@ -217,16 +218,71 @@ pub(crate) fn run(
         sql.push_str(" AND m.time >= ?");
         values.push(Box::new(after));
     }
-    sql.push_str(" ORDER BY m.time DESC, m.id DESC");
     let names = |hit: &Hit| {
         let nick = networks.iter().find(|network| network.id == hit.network).map_or("", |n| n.nick.as_str());
         ferrix_irc::format::mentions(&hit.message.text, nick)
     };
-    let mut statement = db.prepare(&sql)?;
-    let rows = statement.query_map(params_from_iter(values), hit)?;
-    let wanted = rows
-        .filter(|hit| hit.as_ref().map_or(true, |hit| (!query.mention || names(hit)) && fits(&hit.message)));
-    Ok(wanted.take(limit).collect::<Result<_, _>>()?)
+    let look = |part: &str| -> Result<Vec<Hit>, StorageError> {
+        let mut statement = db.prepare(&format!(
+            "SELECT {}, m.network, m.buffer FROM messages m WHERE 1{part} ORDER BY m.time DESC, m.id DESC",
+            model::COLUMNS
+        ))?;
+        let rows = statement.query_map(params_from_iter(values.iter()), hit)?;
+        let wanted = rows.filter(|hit| {
+            hit.as_ref().map_or(true, |hit| (!query.mention || names(hit)) && fits(&hit.message))
+        });
+        Ok(wanted.take(limit).collect::<Result<_, _>>()?)
+    };
+    if frequent {
+        // All matches would have to be read to find the newest. So first only
+        // the newest messages are looked through.
+        for count in NEWEST {
+            let Some((time, first, last)) = newest(db, count)? else { break };
+            // The times and numbers are ours, not typed by anybody.
+            let some = sql.replace(
+                MATCHES,
+                &format!(
+                    " AND m.time >= {time} AND m.id IN (SELECT rowid FROM messages_index
+                     WHERE messages_index MATCH ? AND rowid BETWEEN {first} AND {last})"
+                ),
+            );
+            let hits = look(&some)?;
+            if hits.len() >= limit {
+                return Ok(hits);
+            }
+        }
+    }
+    look(&sql)
+}
+
+const MATCHES: &str = " AND m.id IN (SELECT rowid FROM messages_index WHERE messages_index MATCH ?)";
+
+/// From so many matches on it is worth it to start with the newest messages.
+const FREQUENT: i64 = 2000;
+/// How many of the newest messages are looked through, one after the other.
+const NEWEST: [i64; 3] = [2_000, 20_000, 200_000];
+
+fn is_frequent(db: &Connection, matched: &str) -> Result<bool, StorageError> {
+    let count: i64 = db.query_row(
+        "SELECT count(*) FROM (SELECT 1 FROM messages_index WHERE messages_index MATCH ?1 LIMIT ?2)",
+        (matched, FREQUENT),
+        |row| row.get(0),
+    )?;
+    Ok(count >= FREQUENT)
+}
+
+/// The time of the oldest of the newest messages, and their lowest and highest
+/// id. None when there are not that many.
+fn newest(db: &Connection, count: i64) -> Result<Option<(i64, i64, i64)>, StorageError> {
+    let time: Option<i64> = db
+        .query_row("SELECT time FROM messages ORDER BY time DESC LIMIT 1 OFFSET ?1", [count], |row| {
+            row.get(0)
+        })
+        .optional()?;
+    let Some(time) = time else { return Ok(None) };
+    Ok(Some(db.query_row("SELECT ?1, min(id), max(id) FROM messages WHERE time >= ?1", [time], |row| {
+        Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+    })?))
 }
 
 /// The messages with a reminder up to this time.

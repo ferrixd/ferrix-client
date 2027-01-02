@@ -57,7 +57,7 @@ Dialog {
         model: dialog.channels || []
         Accessible.role: Accessible.List
         ScrollBar.vertical: ScrollBar {}
-        delegate: AbstractButton {
+        delegate: Pressable {
             id: entry
             required property var modelData
             width: ListView.view.width

@@ -335,36 +335,12 @@
         <translation>Die Moderation hat dich stummgeschaltet.</translation>
     </message>
     <message>
-        <source>Turn off the microphone (Alt+M)</source>
-        <translation>Mikrofon ausschalten (Alt+M)</translation>
-    </message>
-    <message>
-        <source>Turn on the microphone (Alt+M)</source>
-        <translation>Mikrofon einschalten (Alt+M)</translation>
-    </message>
-    <message>
-        <source>Turn off the camera (Alt+V)</source>
-        <translation>Kamera ausschalten (Alt+V)</translation>
-    </message>
-    <message>
-        <source>Turn on the camera (Alt+V)</source>
-        <translation>Kamera einschalten (Alt+V)</translation>
-    </message>
-    <message>
         <source>Stop showing the screen</source>
         <translation>Bildschirm nicht mehr zeigen</translation>
     </message>
     <message>
         <source>Show your screen…</source>
         <translation>Bildschirm zeigen …</translation>
-    </message>
-    <message>
-        <source>Lower your hand (Alt+H)</source>
-        <translation>Hand senken (Alt+H)</translation>
-    </message>
-    <message>
-        <source>Raise your hand (Alt+H)</source>
-        <translation>Hand heben (Alt+H)</translation>
     </message>
     <message>
         <source>Invite somebody…</source>
@@ -425,6 +401,30 @@
     <message>
         <source>End</source>
         <translation>Beenden</translation>
+    </message>
+    <message>
+        <source>Turn off the microphone</source>
+        <translation>Mikrofon ausschalten</translation>
+    </message>
+    <message>
+        <source>Turn on the microphone</source>
+        <translation>Mikrofon einschalten</translation>
+    </message>
+    <message>
+        <source>Turn off the camera</source>
+        <translation>Kamera ausschalten</translation>
+    </message>
+    <message>
+        <source>Turn on the camera</source>
+        <translation>Kamera einschalten</translation>
+    </message>
+    <message>
+        <source>Lower your hand</source>
+        <translation>Hand senken</translation>
+    </message>
+    <message>
+        <source>Raise your hand</source>
+        <translation>Hand heben</translation>
     </message>
 </context>
 <context>
@@ -924,10 +924,6 @@
         <translation>Servermeldungen</translation>
     </message>
     <message>
-        <source>Search (Ctrl+F)</source>
-        <translation>Suchen (Strg+F)</translation>
-    </message>
-    <message>
         <source>Members</source>
         <translation>Mitglieder</translation>
     </message>
@@ -1026,6 +1022,10 @@
     <message>
         <source>Settings</source>
         <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Suchen</translation>
     </message>
 </context>
 <context>
@@ -1416,10 +1416,6 @@
         <translation>Steck den Schlüssel ein und berühre ihn, wenn er blinkt.</translation>
     </message>
     <message>
-        <source>For a passkey on a security key with USB. Ferrix gets a login from the server for the next times, and renews it by itself.</source>
-        <translation>Für einen Passkey auf einem Sicherheitsschlüssel mit USB. Ferrix bekommt vom Server eine Anmeldung für die nächsten Male und erneuert sie selbst.</translation>
-    </message>
-    <message>
         <source>Account (optional)</source>
         <translation>Konto (freiwillig)</translation>
     </message>
@@ -1434,6 +1430,114 @@
     <message>
         <source>Log in</source>
         <translation>Anmelden</translation>
+    </message>
+    <message>
+        <source>Follow the window of the system.</source>
+        <translation>Folge dem Fenster des Systems.</translation>
+    </message>
+    <message>
+        <source>The system gives no random numbers.</source>
+        <translation>Das System liefert keine Zufallszahlen.</translation>
+    </message>
+    <message>
+        <source>Ferrix</source>
+        <translation>Ferrix</translation>
+    </message>
+    <message>
+        <source>Security key</source>
+        <translation>Sicherheitsschlüssel</translation>
+    </message>
+    <message>
+        <source>Looking for a passkey on this device…</source>
+        <translation>Suche einen Passkey auf diesem Gerät …</translation>
+    </message>
+    <message>
+        <source>The account is there. Making the passkey…</source>
+        <translation>Das Konto ist da. Der Passkey wird erstellt …</translation>
+    </message>
+    <message>
+        <source>The account is there, but it has no passkey yet.</source>
+        <translation>Das Konto ist da, hat aber noch keinen Passkey.</translation>
+    </message>
+    <message>
+        <source>There is no passkey for this server in Ferrix yet. Windows shows the others: those of Windows Hello, of a phone, or of a security key.</source>
+        <translation>In Ferrix gibt es noch keinen Passkey für diesen Server. Windows zeigt die anderen: die von Windows Hello, von einem Handy oder von einem Sicherheitsschlüssel.</translation>
+    </message>
+    <message>
+        <source>There is no passkey for this server on this device yet. Take a security key with USB. Or log in with the password once: under “Account and devices” you can then make a passkey for this device.</source>
+        <translation>Auf diesem Gerät gibt es noch keinen Passkey für diesen Server. Nimm einen Sicherheitsschlüssel mit USB. Oder melde dich einmal mit dem Passwort an: Unter „Konto und Geräte“ kannst du dann einen Passkey für dieses Gerät erstellen.</translation>
+    </message>
+    <message>
+        <source>How to log in later</source>
+        <translation>Wie du dich später anmeldest</translation>
+    </message>
+    <message>
+        <source>With a passkey</source>
+        <translation>Mit Passkey</translation>
+    </message>
+    <message>
+        <source>With a password</source>
+        <translation>Mit Passwort</translation>
+    </message>
+    <message>
+        <source>There is nothing to think of, and nothing that anybody could guess or steal from the server.</source>
+        <translation>Du musst dir nichts merken, und niemand kann etwas erraten oder vom Server stehlen.</translation>
+    </message>
+    <message>
+        <source>Where the passkey is</source>
+        <translation>Wo der Passkey liegt</translation>
+    </message>
+    <message>
+        <source>On this device</source>
+        <translation>Auf diesem Gerät</translation>
+    </message>
+    <message>
+        <source>Windows Hello, phone or key</source>
+        <translation>Windows Hello, Handy oder Schlüssel</translation>
+    </message>
+    <message>
+        <source>On a security key</source>
+        <translation>Auf einem Sicherheitsschlüssel</translation>
+    </message>
+    <message>
+        <source>Ferrix keeps it in its encrypted database, and in your backups.</source>
+        <translation>Ferrix bewahrt ihn in der verschlüsselten Datenbank und in deinen Sicherungen auf.</translation>
+    </message>
+    <message>
+        <source>It is plugged in over USB. You can use it on other computers as well.</source>
+        <translation>Er wird über USB angesteckt. Du kannst ihn auch an anderen Computern nutzen.</translation>
+    </message>
+    <message>
+        <source>For a new password if you lose the passkey. Only the operator of the server can see it.</source>
+        <translation>Für ein neues Passwort, falls du den Passkey verlierst. Nur der Betreiber des Servers kann sie sehen.</translation>
+    </message>
+    <message>
+        <source>Your account is ready, and logs in with the passkey.</source>
+        <translation>Dein Konto ist fertig und meldet sich mit dem Passkey an.</translation>
+    </message>
+    <message>
+        <source>Your account is ready, without a passkey so far. This device uses the password below.</source>
+        <translation>Dein Konto ist fertig, bisher ohne Passkey. Dieses Gerät benutzt das Passwort unten.</translation>
+    </message>
+    <message>
+        <source>If the passkey is lost one day, this password is the way back in. Write it down and keep it in a safe place. Ferrix shows it only now.</source>
+        <translation>Falls der Passkey einmal verloren geht, kommst du mit diesem Passwort wieder hinein. Schreib es auf und bewahre es sicher auf. Ferrix zeigt es nur jetzt.</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Only with a password</source>
+        <translation>Nur mit Passwort</translation>
+    </message>
+    <message>
+        <source>I have written it down</source>
+        <translation>Ich habe es notiert</translation>
+    </message>
+    <message>
+        <source>Make the passkey</source>
+        <translation>Passkey erstellen</translation>
     </message>
 </context>
 <context>
@@ -2023,14 +2127,6 @@
         <translation>Der Schlüssel wurde nicht rechtzeitig berührt oder hat den Finger nicht erkannt.</translation>
     </message>
     <message>
-        <source>This key has no passkey for this server.</source>
-        <translation>Dieser Schlüssel hat keinen Passkey für diesen Server.</translation>
-    </message>
-    <message>
-        <source>This key already has a passkey for your account.</source>
-        <translation>Dieser Schlüssel hat schon einen Passkey für dein Konto.</translation>
-    </message>
-    <message>
         <source>This server has no passkeys.</source>
         <translation>Dieser Server hat keine Passkeys.</translation>
     </message>
@@ -2174,6 +2270,30 @@
         <source>The server asks back: this would hit yourself, or a large part of the people here.</source>
         <translation>Der Server fragt nach: Das würde dich selbst treffen oder einen großen Teil der Personen hier.</translation>
     </message>
+    <message>
+        <source>There is no passkey for this server.</source>
+        <translation>Es gibt keinen Passkey für diesen Server.</translation>
+    </message>
+    <message>
+        <source>There is already a passkey for your account.</source>
+        <translation>Für dein Konto gibt es schon einen Passkey.</translation>
+    </message>
+    <message>
+        <source>There is no passkey for this server on this device.</source>
+        <translation>Auf diesem Gerät gibt es keinen Passkey für diesen Server.</translation>
+    </message>
+    <message>
+        <source>The passkey on this device cannot be used.</source>
+        <translation>Der Passkey auf diesem Gerät lässt sich nicht benutzen.</translation>
+    </message>
+    <message>
+        <source>The passkey could not be saved.</source>
+        <translation>Der Passkey ließ sich nicht speichern.</translation>
+    </message>
+    <message>
+        <source>The server takes passkeys only from its web page so far. Its operator can change that: “https://” and the domain of the passkeys have to be among the “origins”.</source>
+        <translation>Der Server nimmt Passkeys bisher nur von seiner Webseite. Der Betreiber kann das ändern: „https://“ und die Domain der Passkeys müssen unter „origins“ stehen.</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -2263,50 +2383,6 @@
         <translation>Tasten und Befehle</translation>
     </message>
     <message>
-        <source>Switch the conversation</source>
-        <translation>Unterhaltung wechseln</translation>
-    </message>
-    <message>
-        <source>All actions</source>
-        <translation>Alle Aktionen</translation>
-    </message>
-    <message>
-        <source>Search here</source>
-        <translation>Hier suchen</translation>
-    </message>
-    <message>
-        <source>Search everywhere</source>
-        <translation>Überall suchen</translation>
-    </message>
-    <message>
-        <source>Previous and next conversation</source>
-        <translation>Vorige und nächste Unterhaltung</translation>
-    </message>
-    <message>
-        <source>Previous and next unread conversation</source>
-        <translation>Vorige und nächste ungelesene Unterhaltung</translation>
-    </message>
-    <message>
-        <source>Join or write to somebody</source>
-        <translation>Beitreten oder jemandem schreiben</translation>
-    </message>
-    <message>
-        <source>Close conversation</source>
-        <translation>Unterhaltung schließen</translation>
-    </message>
-    <message>
-        <source>Add a network</source>
-        <translation>Netzwerk hinzufügen</translation>
-    </message>
-    <message>
-        <source>Settings</source>
-        <translation>Einstellungen</translation>
-    </message>
-    <message>
-        <source>This overview</source>
-        <translation>Diese Übersicht</translation>
-    </message>
-    <message>
         <source>Enter</source>
         <translation>Enter</translation>
     </message>
@@ -2347,16 +2423,12 @@
         <translation>Befehle</translation>
     </message>
     <message>
-        <source>In a call: microphone, camera, raise a hand</source>
-        <translation>Im Anruf: Mikrofon, Kamera, Hand heben</translation>
+        <source>none</source>
+        <translation>keine</translation>
     </message>
     <message>
-        <source>Inbox: unread, mentions, bookmarks</source>
-        <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen</translation>
-    </message>
-    <message>
-        <source>Lock Ferrix</source>
-        <translation>Ferrix sperren</translation>
+        <source>Choose your own keys…</source>
+        <translation>Eigene Tasten wählen …</translation>
     </message>
 </context>
 <context>
@@ -2568,6 +2640,49 @@
     <message>
         <source>Removes all other devices. The people you write to are told that your key has changed.</source>
         <translation>Entfernt alle anderen Geräte. Die Leute, denen du schreibst, erfahren, dass sich dein Schlüssel geändert hat.</translation>
+    </message>
+</context>
+<context>
+    <name>KeysDialog</name>
+    <message>
+        <source>Choose your own keys</source>
+        <translation>Eigene Tasten wählen</translation>
+    </message>
+    <message>
+        <source>Choose “Change”, then press the keys. Esc leaves them as they are, Backspace takes them away.</source>
+        <translation>Wähle „Ändern“ und drücke dann die Tasten. Esc lässt sie, wie sie sind, die Rücktaste entfernt sie.</translation>
+    </message>
+    <message>
+        <source>none</source>
+        <translation>keine</translation>
+    </message>
+    <message>
+        <source>As before</source>
+        <translation>Wie zuvor</translation>
+    </message>
+    <message>
+        <source>%1: as before</source>
+        <translation>%1: wie zuvor</translation>
+    </message>
+    <message>
+        <source>Press the keys…</source>
+        <translation>Tasten drücken …</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändern</translation>
+    </message>
+    <message>
+        <source>%1: change the keys</source>
+        <translation>%1: Tasten ändern</translation>
+    </message>
+    <message>
+        <source>All as before</source>
+        <translation>Alle wie zuvor</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
     </message>
 </context>
 <context>
@@ -2858,6 +2973,10 @@
     <message>
         <source>Administration of the server</source>
         <translation>Verwaltung des Servers</translation>
+    </message>
+    <message>
+        <source>Choose your own keys</source>
+        <translation>Eigene Tasten wählen</translation>
     </message>
 </context>
 <context>
@@ -3180,10 +3299,6 @@
 <context>
     <name>Navigation</name>
     <message>
-        <source>Join or write to somebody (Ctrl+T)</source>
-        <translation>Beitreten oder jemandem schreiben (Strg+T)</translation>
-    </message>
-    <message>
         <source>Network</source>
         <translation>Netzwerk</translation>
     </message>
@@ -3371,6 +3486,10 @@
         <source>Log in as a server operator…</source>
         <translation>Als Server-Operator anmelden …</translation>
     </message>
+    <message>
+        <source>Join or write to somebody</source>
+        <translation>Beitreten oder jemandem schreiben</translation>
+    </message>
 </context>
 <context>
     <name>NetworkDialog</name>
@@ -3401,10 +3520,6 @@
     <message>
         <source>Nickname</source>
         <translation>Nickname</translation>
-    </message>
-    <message>
-        <source>I have an account on this server</source>
-        <translation>Ich habe ein Konto auf diesem Server</translation>
     </message>
     <message>
         <source>Account</source>
@@ -3471,10 +3586,6 @@
         <translation>Passwort vergessen?</translation>
     </message>
     <message>
-        <source>Log in with a passkey…</source>
-        <translation>Mit Passkey anmelden …</translation>
-    </message>
-    <message>
         <source>Can stay empty.</source>
         <translation>Kann leer bleiben.</translation>
     </message>
@@ -3513,10 +3624,6 @@
     <message>
         <source>Only through the proxy</source>
         <translation>Nur über den Proxy</translation>
-    </message>
-    <message>
-        <source>How to log in</source>
-        <translation>Art der Anmeldung</translation>
     </message>
     <message>
         <source>Password, never sent</source>
@@ -3582,6 +3689,38 @@
         <source>Choose the certificate of the authority</source>
         <translation>Zertifikat der Zertifizierungsstelle auswählen</translation>
     </message>
+    <message>
+        <source>Log in</source>
+        <translation>Anmelden</translation>
+    </message>
+    <message>
+        <source>As a guest</source>
+        <translation>Als Gast</translation>
+    </message>
+    <message>
+        <source>With a passkey</source>
+        <translation>Mit Passkey</translation>
+    </message>
+    <message>
+        <source>With a password</source>
+        <translation>Mit Passwort</translation>
+    </message>
+    <message>
+        <source>This device is logged in. Ferrix renews that by itself.</source>
+        <translation>Dieses Gerät ist angemeldet. Ferrix erneuert das von selbst.</translation>
+    </message>
+    <message>
+        <source>From this device, or from a security key. There is no password to think of.</source>
+        <translation>Von diesem Gerät oder von einem Sicherheitsschlüssel. Du musst dir kein Passwort merken.</translation>
+    </message>
+    <message>
+        <source>Log in again…</source>
+        <translation>Neu anmelden …</translation>
+    </message>
+    <message>
+        <source>How the password is used</source>
+        <translation>Wie das Passwort benutzt wird</translation>
+    </message>
 </context>
 <context>
     <name>NetworksDialog</name>
@@ -3645,10 +3784,6 @@
         <translation>Passkeys</translation>
     </message>
     <message>
-        <source>With a passkey you log in without the password. Ferrix uses those on security keys with USB.</source>
-        <translation>Mit einem Passkey meldest du dich ohne Passwort an. Ferrix nutzt Passkeys auf Sicherheitsschlüsseln mit USB.</translation>
-    </message>
-    <message>
         <source>Passkey</source>
         <translation>Passkey</translation>
     </message>
@@ -3707,6 +3842,30 @@
     <message>
         <source>Add</source>
         <translation>Hinzufügen</translation>
+    </message>
+    <message>
+        <source>With a passkey you log in without the password. It is on this device, or wherever Windows finds it: in Windows Hello, on a phone, on a security key.</source>
+        <translation>Mit einem Passkey meldest du dich ohne Passwort an. Er liegt auf diesem Gerät oder dort, wo Windows ihn findet: in Windows Hello, auf einem Handy, auf einem Sicherheitsschlüssel.</translation>
+    </message>
+    <message>
+        <source>With a passkey you log in without the password. It is on this device, or on a security key with USB.</source>
+        <translation>Mit einem Passkey meldest du dich ohne Passwort an. Er liegt auf diesem Gerät oder auf einem Sicherheitsschlüssel mit USB.</translation>
+    </message>
+    <message>
+        <source>On this device</source>
+        <translation>Auf diesem Gerät</translation>
+    </message>
+    <message>
+        <source>Passkey for this device</source>
+        <translation>Passkey für dieses Gerät</translation>
+    </message>
+    <message>
+        <source>Passkey of the system…</source>
+        <translation>Passkey des Systems …</translation>
+    </message>
+    <message>
+        <source>Follow the window of the system.</source>
+        <translation>Folge dem Fenster des Systems.</translation>
     </message>
 </context>
 <context>
@@ -4443,20 +4602,20 @@
         <translation>Netzwerke</translation>
     </message>
     <message>
-        <source>Add a network (Ctrl+N)</source>
-        <translation>Netzwerk hinzufügen (Strg+N)</translation>
+        <source>Inbox: unread, mentions, bookmarks</source>
+        <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen</translation>
     </message>
     <message>
-        <source>Settings (Ctrl+,)</source>
-        <translation>Einstellungen (Strg+,)</translation>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
     </message>
     <message>
-        <source>Inbox: unread, mentions, bookmarks (Ctrl+J)</source>
-        <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen (Strg+J)</translation>
+        <source>Lock Ferrix</source>
+        <translation>Ferrix sperren</translation>
     </message>
     <message>
-        <source>Lock Ferrix (Ctrl+L)</source>
-        <translation>Ferrix sperren (Strg+L)</translation>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
     </message>
 </context>
 <context>
@@ -4824,6 +4983,93 @@
     <message>
         <source>No proxy</source>
         <translation>Kein Proxy</translation>
+    </message>
+</context>
+<context>
+    <name>Shortcuts</name>
+    <message>
+        <source>Switch the conversation</source>
+        <translation>Unterhaltung wechseln</translation>
+    </message>
+    <message>
+        <source>All actions</source>
+        <translation>Alle Aktionen</translation>
+    </message>
+    <message>
+        <source>Search here</source>
+        <translation>Hier suchen</translation>
+    </message>
+    <message>
+        <source>Search everywhere</source>
+        <translation>Überall suchen</translation>
+    </message>
+    <message>
+        <source>Inbox: unread, mentions, bookmarks</source>
+        <translation>Posteingang: Ungelesenes, Erwähnungen, Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Previous conversation</source>
+        <translation>Vorherige Unterhaltung</translation>
+    </message>
+    <message>
+        <source>Next conversation</source>
+        <translation>Nächste Unterhaltung</translation>
+    </message>
+    <message>
+        <source>Previous unread conversation</source>
+        <translation>Vorherige ungelesene Unterhaltung</translation>
+    </message>
+    <message>
+        <source>Next unread conversation</source>
+        <translation>Nächste ungelesene Unterhaltung</translation>
+    </message>
+    <message>
+        <source>Join or write to somebody</source>
+        <translation>Beitreten oder jemandem schreiben</translation>
+    </message>
+    <message>
+        <source>Close conversation</source>
+        <translation>Unterhaltung schließen</translation>
+    </message>
+    <message>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix</source>
+        <translation>Ferrix sperren</translation>
+    </message>
+    <message>
+        <source>Keys and commands</source>
+        <translation>Tasten und Befehle</translation>
+    </message>
+    <message>
+        <source>In a call: microphone</source>
+        <translation>In einem Anruf: Mikrofon</translation>
+    </message>
+    <message>
+        <source>In a call: camera</source>
+        <translation>In einem Anruf: Kamera</translation>
+    </message>
+    <message>
+        <source>In a call: raise a hand</source>
+        <translation>In einem Anruf: Hand heben</translation>
+    </message>
+    <message>
+        <source>This would be in the way when you write. Hold Ctrl or Alt as well.</source>
+        <translation>Das wäre beim Schreiben im Weg. Halte zusätzlich Strg oder Alt.</translation>
+    </message>
+    <message>
+        <source>These keys are for writing texts.</source>
+        <translation>Diese Tasten braucht man beim Schreiben.</translation>
+    </message>
+    <message>
+        <source>These keys are already for: %1</source>
+        <translation>Diese Tasten sind schon belegt: %1</translation>
     </message>
 </context>
 <context>

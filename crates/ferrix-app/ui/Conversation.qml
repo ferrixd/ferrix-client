@@ -181,7 +181,7 @@ Rectangle {
             }
             IconButton {
                 symbol: "search"
-                text: qsTr("Search (Ctrl+F)")
+                text: Shortcuts.hint(qsTr("Search"), "find")
                 checked: conversation.side === "search"
                 onClicked: conversation.sideRequested("search")
             }
@@ -289,13 +289,35 @@ Rectangle {
             model: Ferrix.messages
             topMargin: 8
             bottomMargin: 8
-            cacheBuffer: 800
+            cacheBuffer: 200
             reuseItems: false
             boundsBehavior: Flickable.StopAtBounds
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Messages")
 
+            activeFocusOnTab: true
+            onActiveFocusChanged: if (activeFocus && !currentItem?.activeFocus) go(count - 1)
+            /// Gives a message the focus of the keyboard.
+            function go(index) {
+                if (index < 0 || index >= count)
+                    return;
+                stick = index === count - 1;
+                positionViewAtIndex(index, ListView.Contain);
+                currentIndex = index;
+                if (currentItem)
+                    currentItem.forceActiveFocus(Qt.TabFocusReason);
+                more();
+            }
+            highlightFollowsCurrentItem: false
+
             delegate: MessageRow {
+                Keys.onBacktabPressed: list.nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
+                onStepRequested: by => {
+                    if (by === 0 || index + by >= list.count)
+                        conversation.focusInput();
+                    else
+                        list.go(index + by);
+                }
                 onReplyRequested: {
                     composer.answers = message;
                     composer.input.forceActiveFocus();
@@ -439,6 +461,7 @@ Rectangle {
             }
         }
         Composer {
+            before: list
             id: composer
             visible: !conversation.onlyCall
             Layout.fillWidth: true

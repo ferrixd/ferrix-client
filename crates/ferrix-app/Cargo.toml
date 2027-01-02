@@ -33,7 +33,6 @@ cxx-qt = "0.10"
 cxx-qt-lib = { version = "0.10", features = ["qt_gui", "qt_qml", "qt_quickcontrols"] }
 directories.workspace = true
 jiff.workspace = true
-notify-rust.workspace = true
 pulldown-cmark.workspace = true
 serde.workspace = true
 serde_json.workspace = true
@@ -43,6 +42,13 @@ tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
 zeroize.workspace = true
+
+[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+futures-lite.workspace = true
+zbus.workspace = true
+
+[target.'cfg(any(windows, target_os = "macos"))'.dependencies]
+notify-rust.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 winreg = "0.55"

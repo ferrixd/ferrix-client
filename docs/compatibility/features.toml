@@ -15,9 +15,9 @@ state = "interoperable"
 note = "Ferrix makes the certificate and adds it to the account, or reads one from a PEM file. Its key has to be without a password."
 
 [[feature]]
-name = "Login with a passkey"
-state = "implemented"
-note = "On security keys with USB. The protocol is tested against ferrixd with a key made of software; no real security key was tried yet. Not the passkeys of Windows, macOS or a phone. The server has to allow https://<its domain> as the origin, without a port. Windows may want administrator rights for it. Not in the command line."
+name = "Accounts and login with a passkey"
+state = "interoperable"
+note = "On this device without any hardware, tested against ferrixd. On security keys with USB: tested with a key made of software, no real one was tried yet. On Windows through the system: only compiled, never tried. macOS and Linux have nothing that Ferrix could use for the passkeys of a phone. ferrixd wants a password for a new account, so Ferrix makes a long one and shows it once as a recovery code. The server has to allow https://<its domain> in `origins`."
 
 [[feature]]
 name = "Login with OAUTHBEARER"
@@ -87,12 +87,17 @@ note = "With a passphrase. The key stores of the systems are implemented, but no
 [[feature]]
 name = "Desktop app in German and English"
 state = "implemented"
-note = "Run by hand on Linux with X11. There are no automatic tests of the QML files yet."
+note = "Run by hand on Linux with Wayland (sway) and X11. CI loads the interface with Wayland and without a screen; there are no other automatic tests of the QML files yet."
+
+[[feature]]
+name = "Keyboard and screen readers"
+state = "implemented"
+note = "Everything can be reached and done with the keyboard, and everything has a name for screen readers. The shortcuts can be changed. Tried by hand with the keyboard, not with a screen reader."
 
 [[feature]]
 name = "Notifications of the system"
 state = "implemented"
-note = "A click opens the conversation on Linux and FreeBSD only. Not tested with a desktop."
+note = "A click opens the conversation on Linux and FreeBSD only. Tried with a stand-in for the desktop, not with GNOME or KDE."
 
 [[feature]]
 name = "Markdown in messages, and previews of links from the server"

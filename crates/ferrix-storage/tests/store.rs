@@ -182,7 +182,7 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let db = rusqlite::Connection::open(&path).unwrap();
     db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
     db.execute_batch(
-        "DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
+        "DROP TABLE passkeys; DROP INDEX messages_newest; DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
          DROP TABLE outbox; DROP TABLE bookmarks; ALTER TABLE buffers DROP COLUMN favorite;
          ALTER TABLE buffers DROP COLUMN folder; ALTER TABLE buffers DROP COLUMN archived;
          ALTER TABLE buffers DROP COLUMN muted; DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
@@ -312,4 +312,23 @@ fn the_arrangement_moves_with_the_name() {
     store.arrange(n, "#a", &place).unwrap();
     store.rename_buffer(n, "#a", "#b", "#B").unwrap();
     assert_eq!(store.buffers(n).unwrap()[0].1.place, place);
+}
+
+#[test]
+fn a_frequent_word_finds_the_newest_first() {
+    let (mut store, network) = store();
+    // More than what is looked through first. The ids run against the times,
+    // like when older messages are loaded later.
+    let many: Vec<ChatMessage> = (1..=5000).map(|id| message(id, 10_000 - id, "coffee again")).collect();
+    store.save_messages(network, many.iter().map(|message| ("#a", message))).unwrap();
+    let old: Vec<ChatMessage> = (5001..=5010).map(|id| message(id, id - 5000, "coffee beans")).collect();
+    store.save_messages(network, old.iter().map(|message| ("#a", message))).unwrap();
+    let found = search(&store, "coffee");
+    assert_eq!(found.len(), 50);
+    assert!(found.iter().map(|hit| hit.message.time).eq((9950..10_000).rev()));
+    // What is further back is found as well.
+    assert_eq!(search(&store, "coffee from:anna before:1970-01-02").len(), 50);
+    let (networks, query) = ([], Query::parse("coffee"));
+    let beans = store.search(&query, &networks, |message| message.text.contains("beans"), 50).unwrap();
+    assert!(beans.iter().map(|hit| hit.message.time).eq((1..=10).rev()));
 }
