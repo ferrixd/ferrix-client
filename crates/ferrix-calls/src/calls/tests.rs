@@ -416,3 +416,17 @@ fn nobody_of_this_name_is_there() {
     assert!(table.who("alice").nobody("bob"));
     assert!(table.who("alice").view().active.is_none());
 }
+
+#[test]
+fn guests_are_only_told_when_they_call() {
+    let mut table = Table::new(&["guest"], "{}");
+    for asked in ["INFO", "LIST #c", "PRIVACY"] {
+        table.say("guest", &format!(":irc.test FAIL CALL ACCOUNT_REQUIRED {asked} :Log in first"));
+    }
+    table.run();
+    assert!(table.problems.is_empty(), "{:?}", table.problems);
+    table.who("guest").start("#c", false);
+    table.say("guest", ":irc.test FAIL CALL ACCOUNT_REQUIRED START #c :Log in first");
+    table.run();
+    assert!(format!("{:?}{:?}", table.problems, table.ended).contains("account-required"));
+}

@@ -1,6 +1,7 @@
 # Security Policy
 
-There has been no release yet. Fixes go to the branch `main`.
+Fixes go to the branch `main` and into the next version. Only the newest version
+gets them, so please stay up to date.
 
 **Please do not open a public issue for a security problem.** Report it through
 GitHub's [private vulnerability reporting](https://github.com/ferrixd/ferrix-client/security/advisories/new)

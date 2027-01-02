@@ -264,6 +264,8 @@ impl Calls {
                             self.hang_up(problem_of(code));
                         }
                     }
+                    // Nobody has asked for these: Ferrix does so by itself.
+                    Some(&("INFO" | "LIST" | "PRIVACY")) => {}
                     _ => self.problem(problem_of(code)),
                 }
                 true

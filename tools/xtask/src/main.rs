@@ -4,6 +4,7 @@ mod compat;
 mod doctor;
 mod package;
 mod regression;
+mod release;
 mod smoke;
 
 use std::env::consts::EXE_SUFFIX;
@@ -30,6 +31,8 @@ Usage: cargo xtask <command>
   package port           Writes the port for FreeBSD, with its list of crates
   regression <commit>    Measures that commit and this one, and fails if
                          something has become much slower
+  release <tag>          Says what is new in this version, or what is missing for
+                         its release
   translations           Takes new texts from the interface into the
                          translations
 ";
@@ -48,6 +51,7 @@ fn main() -> ExitCode {
         ["build", rest @ ..] => cargo(&[&["build", "-p", "ferrix-app"], rest].concat()),
         ["run", rest @ ..] => cargo(&[&["run", "-p", "ferrix-app"], rest].concat()),
         ["check"] => check(),
+        ["release", tag] => release::notes(tag).map(|notes| println!("{notes}")),
         ["test"] | ["test", "--suite", "core"] => cargo(&["test"]),
         ["test", "--suite", "app"] => cargo(&[
             "test",
@@ -125,6 +129,7 @@ fn cargo(args: &[&str]) -> Result<(), String> {
 fn check() -> Result<(), String> {
     cargo(&["fmt", "--all", "--check"])?;
     compat::check()?;
+    release::check()?;
     let lints = ["clippy", "--workspace", "--all-targets"];
     // Without Qt, the rest can still be checked.
     if doctor::qmake().is_none() {

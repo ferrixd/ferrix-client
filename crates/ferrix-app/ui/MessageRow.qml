@@ -469,6 +469,7 @@ FocusScope {
                                 contentItem: Row {
                                     spacing: 5
                                     Text {
+                                        anchors.verticalCenter: parent.verticalCenter
                                         text: reaction.modelData.emoji
                                         textFormat: Text.PlainText
                                         color: Theme.text

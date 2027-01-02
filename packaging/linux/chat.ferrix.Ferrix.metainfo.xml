@@ -12,10 +12,34 @@
   <description>
     <p>A native IRC client, made for ferrixd and useful with any other server. There is no browser inside, no telemetry, and no service in between: Ferrix talks only to the servers you enter.</p>
     <p xml:lang="de">Ein nativer IRC-Client, gemacht für ferrixd und brauchbar mit jedem anderen Server. Ohne Browser darin, ohne Telemetrie und ohne einen Dienst dazwischen: Ferrix spricht nur mit den Servern, die du einträgst.</p>
-    <p>It knows replies, reactions, files, end-to-end encrypted messages, and calls with sound, camera and shared screens.</p>
-    <p xml:lang="de">Er kennt Antworten, Reaktionen, Dateien, Ende-zu-Ende-verschlüsselte Nachrichten und Anrufe mit Ton, Kamera und geteiltem Bildschirm.</p>
+    <p>What it knows:</p>
+    <p xml:lang="de">Was er kann:</p>
+    <ul>
+      <li>Replies, reactions, files and voice messages</li>
+      <li xml:lang="de">Antworten, Reaktionen, Dateien und Sprachnachrichten</li>
+      <li>End-to-end encrypted messages</li>
+      <li xml:lang="de">Ende-zu-Ende-verschlüsselte Nachrichten</li>
+      <li>Calls with sound, camera and shared screens</li>
+      <li xml:lang="de">Anrufe mit Ton, Kamera und geteiltem Bildschirm</li>
+      <li>One inbox for all networks, and a search that needs no connection</li>
+      <li xml:lang="de">Ein Posteingang für alle Netzwerke und eine Suche, die keine Verbindung braucht</li>
+      <li>Login with passkeys, an encrypted database, Tor and SOCKS5</li>
+      <li xml:lang="de">Anmelden mit Passkeys, eine verschlüsselte Datenbank, Tor und SOCKS5</li>
+    </ul>
   </description>
   <launchable type="desktop-id">chat.ferrix.Ferrix.desktop</launchable>
+  <screenshots>
+    <screenshot type="default">
+      <image>https://raw.githubusercontent.com/ferrixd/ferrix-client/main/docs/pictures/chat.png</image>
+      <caption>A channel</caption>
+      <caption xml:lang="de">Ein Channel</caption>
+    </screenshot>
+    <screenshot>
+      <image>https://raw.githubusercontent.com/ferrixd/ferrix-client/main/docs/pictures/dark.png</image>
+      <caption>The dark theme</caption>
+      <caption xml:lang="de">Das dunkle Design</caption>
+    </screenshot>
+  </screenshots>
   <url type="homepage">https://github.com/ferrixd/ferrix-client</url>
   <url type="bugtracker">https://github.com/ferrixd/ferrix-client/issues</url>
   <provides>
@@ -32,6 +56,12 @@
     <content_attribute id="social-audio">intense</content_attribute>
   </content_rating>
   <releases>
-    <release version="0.1.0" date="2027-01-01" type="development"/>
+    <release version="1.0.0" date="2027-01-02">
+      <description>
+        <p>The first version.</p>
+        <p xml:lang="de">Die erste Version.</p>
+      </description>
+      <url>https://github.com/ferrixd/ferrix-client/blob/main/CHANGELOG.md</url>
+    </release>
   </releases>
 </component>

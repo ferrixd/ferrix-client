@@ -5,9 +5,12 @@ useful with any other server. The core is written in Rust, the interface in
 Qt Quick. There is no browser inside, no telemetry, and no service in between:
 Ferrix talks only to the servers you enter.
 
+![A channel in Ferrix](docs/pictures/chat.png)
+
 > [!NOTE]
-> Ferrix is at its beginning. Version 0.1 is for trying out. There is no
-> release yet; CI makes [packages](docs/packaging/README.md) of every version.
+> Version 1.0.0 is being prepared, see [what is new](CHANGELOG.md). Until it is
+> [released](https://github.com/ferrixd/ferrix-client/releases), CI makes
+> [packages](docs/packaging/README.md) to try out.
 
 ## What works
 
@@ -46,10 +49,15 @@ Ferrix talks only to the servers you enter.
 - Dark, light, black and high-contrast themes; a modern, a compact and a
   classic layout; own colors; narrow windows
 - Everything works with the keyboard, and the shortcuts can be changed
+- On Android: made for one hand, with pushes that only your phone can read
 - German and English
 
-- On Android: made for one hand, with pushes that only your phone can read
-[docs/compatibility](docs/compatibility) has the exact state of every feature, and says what is tested.
+[docs/compatibility](docs/compatibility/README.md) has the exact state of every
+feature, and says what is tested.
+
+| Dark, with the members | On a phone |
+| ---------------------- | ---------- |
+| ![The dark theme](docs/pictures/dark.png) | ![A channel on a phone](docs/pictures/phone.png) |
 
 | Platform | State |
 | -------- | ----- |

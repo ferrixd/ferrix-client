@@ -1,7 +1,8 @@
 name: Packages
 
 # Makes the packages and tries each one. They stay with the run, for
-# downloading; nothing is released.
+# downloading. For a tag, they are also put into the draft of a release, which
+# only a person can publish.
 on:
   workflow_dispatch:
   push:
@@ -25,7 +26,18 @@ env:
   CARGO_TERM_COLOR: always
 
 jobs:
+  # First, so that nobody waits an hour for what cannot be released.
+  ready:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Everything is there for this version
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: cargo xtask release "$GITHUB_REF_NAME"
+
   deb:
+    needs: ready
     name: deb · ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -69,6 +81,7 @@ jobs:
           if-no-files-found: error
 
   rpm:
+    needs: ready
     runs-on: ubuntu-latest
     container: fedora:43
     steps:
@@ -99,6 +112,7 @@ jobs:
   # On the oldest system with a PipeWire that is new enough. The AppImage runs
   # on all that are not older.
   appimage:
+    needs: ready
     name: appimage · ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -174,6 +188,7 @@ jobs:
           if-no-files-found: error
 
   flatpak:
+    needs: ready
     runs-on: ubuntu-latest
     container:
       image: ghcr.io/flathub-infra/flatpak-github-actions:kde-6.10
@@ -200,6 +215,7 @@ jobs:
           if-no-files-found: error
 
   windows:
+    needs: ready
     runs-on: windows-latest
     env:
       VPX_LIB_DIR: C:\vcpkg\installed\x64-windows-static-md\lib
@@ -276,6 +292,7 @@ jobs:
           if-no-files-found: error
 
   macos:
+    needs: ready
     name: macos · ${{ matrix.arch }}
     runs-on: ${{ matrix.os }}
     strategy:
@@ -342,6 +359,7 @@ jobs:
           if-no-files-found: error
 
   freebsd:
+    needs: ready
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
@@ -374,6 +392,7 @@ jobs:
           if-no-files-found: error
 
   android:
+    needs: ready
     runs-on: ubuntu-24.04
     env:
       ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/27.2.12479018
@@ -415,7 +434,18 @@ jobs:
           cache-on-failure: true
           shared-key: packages-android
       - name: Make the package
-        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package android
+        env:
+          # Only a release gets the real key, if there is one.
+          KEYSTORE: ${{ startsWith(github.ref, 'refs/tags/v') && secrets.ANDROID_KEYSTORE || '' }}
+          QT_ANDROID_KEYSTORE_ALIAS: ${{ secrets.ANDROID_KEYSTORE_ALIAS }}
+          QT_ANDROID_KEYSTORE_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          QT_ANDROID_KEYSTORE_KEY_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE" ]; then
+            export QT_ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/ferrix.keystore"
+            printf %s "$KEYSTORE" | base64 -d > "$QT_ANDROID_KEYSTORE_PATH"
+          fi
+          FERRIX_QT="$HOME/Qt/$QT" cargo xtask package android
       - name: Let the emulator use the processor
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
@@ -429,7 +459,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: sh packaging/mobile/smoke.sh target/packages/*-android-test.apk
+          script: sh packaging/mobile/smoke.sh target/packages/*-android*.apk
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -444,6 +474,7 @@ jobs:
 
   # In two jobs: a simulator leaves little of its computer for anything else.
   ios:
+    needs: ready
     strategy:
       fail-fast: false
       matrix:
@@ -517,7 +548,7 @@ jobs:
         with:
           path: all
       - run: |
-          cd all && find . -type f -printf '%P\n' | sort | tr '\n' '\0' | xargs -0 sha256sum | sed 's,  .*/,  ,' | tee ../SHA256SUMS
+          cd all && find . -type f -not -path './*-pictures/*' -not -path '*/port/*' -printf '%P\n' | sort | tr '\n' '\0' | xargs -0 sha256sum | sed 's,  .*/,  ,' | tee ../SHA256SUMS
       # Whoever has a package can ask `gh attestation verify` which commit and
       # which run it is from. Only for versions: this stays public for good.
       - name: Say where they come from
@@ -529,3 +560,28 @@ jobs:
         with:
           name: SHA256SUMS
           path: SHA256SUMS
+
+  draft:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [ready, checksums]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/download-artifact@v7
+        with:
+          path: all
+      - name: Make the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cargo xtask release "$GITHUB_REF_NAME" > notes.md
+          # Not what is only there for tests, or cannot be installed as it is.
+          mkdir files
+          find all -type f -not -path '*-pictures/*' -not -path '*/port/*' -not -name '*-android-test.*' \
+            -not -name '*-ios-*' -not -name '*.aab*' -exec mv -n -t files {} +
+          cd files
+          gh release create "$GITHUB_REF_NAME" --draft --verify-tag --title "Ferrix ${GITHUB_REF_NAME#v}" \
+            --notes-file ../notes.md -- *

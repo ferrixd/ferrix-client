@@ -1739,7 +1739,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-android"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "jni 0.21.1",
  "ndk-context",
@@ -1749,7 +1749,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-app"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "arboard",
  "base64 0.22.1",
@@ -1790,7 +1790,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-audio"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "cpal",
  "ogg",
@@ -1804,7 +1804,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-auth"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1815,7 +1815,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-calls"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1839,7 +1839,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-cli"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ferrix-auth",
  "ferrix-core",
@@ -1853,7 +1853,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-core"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1882,7 +1882,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-e2ee"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1904,7 +1904,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-files"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1928,7 +1928,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-irc"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "ferrix-protocol",
@@ -1939,7 +1939,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-network"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "futures-util",
@@ -1958,7 +1958,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-passkey"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ctap-hid-fido2",
  "ferrix-core",
@@ -1978,7 +1978,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-push"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "aws-lc-rs",
  "base64 0.22.1",
@@ -1994,7 +1994,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-settings"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ferrix-network",
  "serde",
@@ -2005,7 +2005,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-storage"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "criterion",
  "ferrix-irc",
@@ -2019,7 +2019,7 @@ dependencies = [
 
 [[package]]
 name = "ferrix-video"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ferrix-android",
  "nokhwa",
@@ -6965,7 +6965,7 @@ dependencies = [
 
 [[package]]
 name = "xtask"
-version = "0.1.0"
+version = "1.0.0"
 dependencies = [
  "ferrix-irc",
  "serde",
