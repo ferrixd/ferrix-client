@@ -90,7 +90,7 @@ Controls.Popup {
                 visible: children.length > 0 && dialog.wide
                 Layout.preferredWidth: 180
                 Layout.fillWidth: false
-                Layout.alignment: Qt.AlignTop
+                Layout.fillHeight: true
             }
             Controls.ScrollView {
                 id: scroll

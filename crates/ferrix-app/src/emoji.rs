@@ -48,8 +48,10 @@ fn one(text: &str) -> Option<usize> {
     let (_, first) = chars.next()?;
     let next = chars.peek().map(|(_, c)| *c);
     let flag = is_flag(first);
-    if !(is_emoji(first) || next == Some('\u{fe0f}') && (first.is_ascii_digit() || !first.is_alphanumeric()))
-    {
+    // Of ASCII only what is on a key of a phone: a `;` can be the end of `&amp;`.
+    let can =
+        if first.is_ascii() { matches!(first, '0'..='9' | '#' | '*') } else { !first.is_alphanumeric() };
+    if !(is_emoji(first) || next == Some('\u{fe0f}') && can) {
         return None;
     }
     if flag && next.is_some_and(is_flag) {
@@ -116,6 +118,14 @@ mod tests {
     fn tags_stay() {
         let link = "<a href=\"https://a.example/🎬\">🎬</a>";
         assert_eq!(mark(link), "<a href=\"https://a.example/🎬\"><span class=\"emoji\">🎬</span></a>");
+    }
+
+    #[test]
+    fn signs_of_html_stay_whole() {
+        for text in ["&amp;\u{fe0f}", "&lt;\u{fe0f} a", "&#39;\u{fe0f}"] {
+            assert_eq!(mark(text), text);
+        }
+        assert_eq!(mark("a ❤\u{fe0f}"), "a <span class=\"emoji\">❤\u{fe0f}</span>");
     }
 
     proptest::proptest! {

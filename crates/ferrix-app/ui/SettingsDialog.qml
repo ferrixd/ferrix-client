@@ -86,7 +86,7 @@ Dialog {
         Layout.fillWidth: true
     }
 
-    aside: Tabs { Layout.fillWidth: true; upright: true; tabs: dialog.pages; page: dialog.page; onChosen: page => dialog.page = page }
+    aside: Tabs { Layout.fillWidth: true; Layout.fillHeight: true; upright: true; tabs: dialog.pages; page: dialog.page; onChosen: page => dialog.page = page }
     header: Tabs { Layout.fillWidth: true; tabs: dialog.pages; page: dialog.page; onChosen: page => dialog.page = page }
 
     Page {

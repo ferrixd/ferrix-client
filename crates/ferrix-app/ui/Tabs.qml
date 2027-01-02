@@ -3,7 +3,8 @@ import QtQuick.Layouts
 import "."
 
 // The parts of a dialog, `[{ page, name }]`: above it, or `upright` at its side.
-// On a phone they are one line that can be pushed.
+// On a phone they are one line that can be pushed. Those at the side can be
+// pushed if the window is too low for all.
 Flickable {
     id: tabs
 
@@ -16,9 +17,10 @@ Flickable {
     implicitHeight: flow.implicitHeight
     contentWidth: pushed ? flow.childrenRect.width : width
     contentHeight: flow.implicitHeight
-    interactive: pushed
+    readonly property bool cut: upright && height < contentHeight - 1
+    interactive: pushed || cut
     boundsBehavior: Flickable.StopAtBounds
-    clip: pushed
+    clip: pushed || cut
     Accessible.role: Accessible.PageTabList
 
     Flow {
@@ -39,6 +41,10 @@ Flickable {
                 Accessible.role: Accessible.PageTab
                 Accessible.name: text
                 Accessible.selected: current
+                onVisualFocusChanged: {
+                    if (visualFocus && tabs.cut)
+                        tabs.contentY = Math.max(0, Math.min(y - (tabs.height - height) / 2, tabs.contentHeight - tabs.height));
+                }
                 onClicked: {
                     tabs.chosen(modelData.page);
                     // The next ones are to be seen as well.
