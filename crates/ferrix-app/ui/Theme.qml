@@ -123,7 +123,7 @@ QtObject {
     readonly property int large: Math.round(fontSize * 1.2)
     readonly property int title: Math.round(fontSize * 1.6)
     /// The font of the system with colored emoji.
-    readonly property string emoji: ({ "windows": "Segoe UI Emoji", "osx": "Apple Color Emoji" })[Qt.platform.os] || "Noto Color Emoji"
+    readonly property string emoji: ({ "windows": "Segoe UI Emoji", "osx": "Apple Color Emoji", "ios": "Apple Color Emoji" })[Qt.platform.os] || "Noto Color Emoji"
     /// None if the person wants so, here or in the system.
     readonly property int duration: Ferrix.settings.interface.animations && !Ferrix.lessMotion ? 120 : 0
 

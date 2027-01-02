@@ -44,6 +44,18 @@ fn is_monitor(device: &cpal::Device) -> bool {
     device.id().is_ok_and(|id| id.to_string().ends_with(MONITOR))
 }
 
+/// ALSA also lists its plugins, such as one that throws all sound away. Only
+/// cards and the sound servers are for people.
+fn is_device(device: &cpal::Device) -> bool {
+    device.id().is_ok_and(|id| {
+        id.to_string().strip_prefix("alsa:").is_none_or(|name| {
+            matches!(name, "pulse" | "pipewire")
+                || name.starts_with("sysdefault:")
+                || name.starts_with("plughw:")
+        })
+    })
+}
+
 impl Devices {
     /// Asks the system. This can take a moment.
     #[must_use]
@@ -55,8 +67,12 @@ impl Devices {
             names.dedup();
             names
         };
-        let inputs = host.input_devices().into_iter().flatten().filter(|device| !is_monitor(device));
-        let outputs = host.output_devices().into_iter().flatten();
+        let inputs = host
+            .input_devices()
+            .into_iter()
+            .flatten()
+            .filter(|device| is_device(device) && !is_monitor(device));
+        let outputs = host.output_devices().into_iter().flatten().filter(is_device);
         Self { microphones: names(inputs.collect()), speakers: names(outputs.collect()) }
     }
 }
@@ -71,7 +87,10 @@ pub(crate) enum From<'a> {
 }
 
 fn speaker(host: &cpal::Host, wanted: &str) -> Option<cpal::Device> {
-    let find = || host.output_devices().ok()?.find(|device| name(device).is_some_and(|name| name == wanted));
+    let find = || {
+        let mut all = host.output_devices().ok()?.filter(is_device);
+        all.find(|device| name(device).is_some_and(|name| name == wanted))
+    };
     (!wanted.is_empty()).then(find).flatten().or_else(|| host.default_output_device())
 }
 
@@ -80,7 +99,8 @@ fn source(from: From<'_>) -> Option<cpal::Device> {
     match from {
         From::Microphone(wanted) => {
             let find = || {
-                let mut all = host.input_devices().ok()?.filter(|device| !is_monitor(device));
+                let mut all =
+                    host.input_devices().ok()?.filter(|device| is_device(device) && !is_monitor(device));
                 all.find(|device| name(device).is_some_and(|name| name == wanted))
             };
             (!wanted.is_empty()).then(find).flatten().or_else(|| host.default_input_device())

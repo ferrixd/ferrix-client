@@ -20,7 +20,8 @@ FocusScope {
     readonly property string closed: Ferrix.sealedText(message.seal)
     readonly property bool plain: !message.seal && (speaks || message.kind === "action") && !["sending", "queued", "unsealed"].includes(message.state) && !!Ferrix.current.secrecy && Ferrix.current.secrecy.on
     readonly property bool canReact: !!message.msgid && Ferrix.current.canReact === true
-    readonly property bool canRedact: !!message.msgid && Ferrix.current.canRedact === true
+    /// The own ones, and as an operator all of the channel.
+    readonly property bool canRedact: !!message.msgid && Ferrix.current.canRedact === true && (message.own || Ferrix.current.operator === true)
     /// Shortly after somebody has jumped here.
     property bool marked: false
     /// A menu of this message is open. It has the focus then.
@@ -34,6 +35,7 @@ FocusScope {
     /// How the HTML of `markdown.rs` looks.
     readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
         + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
+        + ".emoji { font-family: '" + Theme.emoji + "'; font-size: " + Math.round(Theme.fontSize * 1.15) + "px; } .large { font-size: " + Math.round(Theme.fontSize * 2.1) + "px; } "
         + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; } "
         + ".cc { color: " + Theme.muted + "; } .cs { color: " + Theme.ok + "; } .cn { color: " + Theme.warning + "; } .cw { color: " + Theme.secondary + "; }</style>"
 

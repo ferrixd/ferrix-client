@@ -70,12 +70,35 @@ ApplicationWindow {
         placeholderText: Theme.muted
     }
 
+    Item { id: hints }
+    Component {
+        id: tipGround
+        Rectangle { radius: 7; color: Theme.raised; border.color: Theme.border }
+    }
+    Component {
+        id: tipText
+        Label {
+            property var tip
+            text: tip.text
+            font.pixelSize: Theme.small
+            padding: 2
+            Accessible.ignored: true
+        }
+    }
     Component.onCompleted: {
         // Below the bars of Android as well, on every version of it, as
         // FerrixActivity wants it. Otherwise Qt changes that back later, and
         // the window keeps the wrong height.
         if (Qt.platform.os === "android")
             flags |= Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint;
+        // All hints are this one.
+        const tip = hints.ToolTip.toolTip;
+        const ground = tipGround.createObject(hints), text = tipText.createObject(hints, { tip: tip });
+        // It only takes in what is nowhere else.
+        ground.parent = text.parent = null;
+        tip.background = ground;
+        tip.contentItem = text;
+        tip.contentWidth = Qt.binding(() => Math.min(420, text.implicitWidth));
         // In the background, the icon is the only way to the window.
         if (!Ferrix.startsHidden || !Ferrix.tray)
             show();

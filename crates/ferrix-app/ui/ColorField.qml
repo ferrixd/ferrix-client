@@ -13,6 +13,7 @@ ColumnLayout {
 
     spacing: 6
     Layout.fillWidth: true
+    opacity: enabled ? 1 : 0.5
 
     Label { text: field.label }
     Flow {
@@ -21,6 +22,7 @@ ColumnLayout {
         TextButton {
             text: qsTr("As in the theme")
             kind: field.value === "" ? "primary" : "plain"
+            opacity: 1
             onClicked: field.chosen("")
         }
         Repeater {

@@ -6,6 +6,8 @@ import "."
 Menu {
     id: menu
 
+    // Otherwise Escape and the arrows would go to the input field.
+    focus: true
     padding: 4
     // Never outside of the window.
     margins: 8
