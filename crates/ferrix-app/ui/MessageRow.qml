@@ -148,7 +148,7 @@ FocusScope {
             id: area
             width: parent.width
             height: content.height + (Theme.modern ? (row.starts && row.speaks ? 12 : 4) : 3)
-            color: row.marked ? Theme.tint(Theme.secondary, 0.2) : row.message.mentions ? Theme.tint(Theme.primary, 0.1) : hover.hovered && !row.event ? Theme.tint(Theme.text, 0.035) : "transparent"
+            color: row.marked ? Theme.tint(Theme.secondary, 0.2) : row.message.mentions ? Theme.tint(Theme.primary, 0.1) : hover.hovered && !Ferrix.touch && !row.event ? Theme.tint(Theme.text, 0.035) : "transparent"
             Behavior on color { ColorAnimation { duration: Theme.duration } }
 
             Rectangle {

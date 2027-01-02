@@ -8,6 +8,10 @@
     <string name="new_message">A new message</string>
     <string name="connected">Ferrix stays connected</string>
     <string name="in_call">Call with %1$s</string>
+    <string name="calls_you">calls you</string>
+    <string name="calls_in">calls in %1$s</string>
+    <string name="refuse">Refuse</string>
+    <string name="take">Take the call</string>
     <string name="front">Front camera</string>
     <string name="back">Back camera</string>
     <string name="person_title">Unlock Ferrix</string>

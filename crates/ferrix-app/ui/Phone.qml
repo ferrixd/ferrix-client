@@ -149,6 +149,15 @@ Item {
         if (here)
             previewWanted({ network: Ferrix.network.id, kind: "place", nick: nick, name: nick, video: video });
     }
+    /// Takes a call that rings.
+    function answer(ring, video) {
+        Ferrix.ask("call", { network: ring.network, call: { call: "accept", id: ring.id, audio: true, video: video } });
+        // Where the call will be shown.
+        if (ring.buffer)
+            Ferrix.open(ring.buffer);
+        else if (!ring.channel)
+            Ferrix.ask("send", { id: ring.network + "/", text: "/msg " + ring.from, reply: null });
+    }
     function begin(video) {
         const current = Ferrix.current;
         if (!here)

@@ -17,6 +17,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.BlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -27,6 +28,9 @@ import org.qtproject.qt.android.bindings.QtActivity;
 public class FerrixActivity extends QtActivity {
     /** What a click on a notification opens: the id of a conversation. */
     static final String OPEN = "chat.ferrix.app.OPEN";
+    /** Takes the call that rings. Any app can open this window, but none knows the proof. */
+    static final String TAKE = "chat.ferrix.app.TAKE";
+    static final String PROOF = UUID.randomUUID().toString();
 
     private static final int FIRST_CODE = 4000;
     private static volatile boolean resumed;
@@ -141,6 +145,9 @@ public class FerrixActivity extends QtActivity {
             case OPEN:
                 String id = intent.getStringExtra("id");
                 if (id != null) tellSoon(Ferrix.json("do", "open", "id", id).toString());
+                break;
+            case TAKE:
+                if (PROOF.equals(intent.getStringExtra("proof"))) tellSoon(Ferrix.json("what", "take-call").toString());
                 break;
             case Intent.ACTION_VIEW:
                 if (intent.getData() != null) {

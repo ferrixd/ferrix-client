@@ -141,7 +141,8 @@ fn run(address: &str, link: &str) -> ExitCode {
         app.as_mut().set_application_version(&QString::from(env!("CARGO_PKG_VERSION")));
     }
     bridge::introduce();
-    if bridge::hand_over(address, link, &token) {
+    // A phone never starts an app twice.
+    if !cfg!(any(target_os = "android", target_os = "ios")) && bridge::hand_over(address, link, &token) {
         return ExitCode::SUCCESS;
     }
     notify::prepare();

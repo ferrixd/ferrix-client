@@ -63,6 +63,17 @@ final class Notices {
                 context, String.valueOf(id).hashCode(), intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
 
+    /** Opens the window and takes the call that rings. */
+    private static PendingIntent take(Context context) {
+        Intent intent =
+                new Intent(context, FerrixActivity.class)
+                        .setAction(FerrixActivity.TAKE)
+                        .putExtra("proof", FerrixActivity.PROOF)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(
+                context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
     private static int mutable() {
         return Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
     }
@@ -112,11 +123,15 @@ final class Notices {
             manager(context).cancel(CALL_ID);
             return;
         }
+        String channel = it.optString("body");
+        String text =
+                channel.isEmpty() ? context.getString(R.string.calls_you) : context.getString(R.string.calls_in, channel);
+        PendingIntent refuse = act(context, NoticeReceiver.REFUSE, "", PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder builder =
                 new Notification.Builder(context, CALLS)
                         .setSmallIcon(R.drawable.notice)
                         .setContentTitle(it.optString("title"))
-                        .setContentText(it.optString("body"))
+                        .setContentText(text)
                         .setCategory(Notification.CATEGORY_CALL)
                         .setOngoing(true)
                         .setTimeoutAfter(60_000)
@@ -126,8 +141,13 @@ final class Notices {
             builder.setStyle(
                     Notification.CallStyle.forIncomingCall(
                             new Person.Builder().setName(it.optString("title")).setImportant(true).build(),
-                            act(context, NoticeReceiver.REFUSE, "", PendingIntent.FLAG_IMMUTABLE),
-                            open(context, null)));
+                            refuse, take(context)));
+        } else {
+            Icon icon = Icon.createWithResource(context, R.drawable.notice);
+            builder.addAction(
+                    new Notification.Action.Builder(icon, context.getString(R.string.refuse), refuse).build());
+            builder.addAction(
+                    new Notification.Action.Builder(icon, context.getString(R.string.take), take(context)).build());
         }
         manager(context).notify(CALL_ID, builder.build());
     }

@@ -8,6 +8,10 @@
     <string name="new_message">Eine neue Nachricht</string>
     <string name="connected">Ferrix bleibt verbunden</string>
     <string name="in_call">Anruf mit %1$s</string>
+    <string name="calls_you">ruft dich an</string>
+    <string name="calls_in">ruft in %1$s an</string>
+    <string name="refuse">Ablehnen</string>
+    <string name="take">Annehmen</string>
     <string name="front">Frontkamera</string>
     <string name="back">Rückkamera</string>
     <string name="person_title">Ferrix entsperren</string>

@@ -232,6 +232,7 @@ ApplicationWindow {
             switch (event.what) {
             case "opened":
                 window.staff = false;
+                window.tab = "chats";
                 if (window.narrow)
                     window.showsList = false;
                 break;
@@ -334,6 +335,10 @@ ApplicationWindow {
                 break;
             case "small":
                 window.small = event.on;
+                break;
+            case "take-call":
+                if (Phone.calls.ringing.length)
+                    Phone.answer(Phone.calls.ringing[0], false);
                 break;
             case "refuse-calls":
                 for (const call of Ferrix.calls.ringing)
