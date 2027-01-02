@@ -117,7 +117,7 @@ jobs:
             libgl-dev libasound2-dev libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev \
             libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
-            libxkbcommon-x11-0 libegl1 libpulse-mainloop-glib0 libgstreamer-plugins-bad1.0-0
+            libxkbcommon-x11-0 libegl1 libpulse-mainloop-glib0
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -125,6 +125,10 @@ jobs:
           version: 6.8.*
           modules: qtmultimedia
           cache: true
+      # Videos are played with FFmpeg, which Qt brings along. Its other way
+      # needs half of GStreamer.
+      - name: Leave GStreamer out
+        run: rm -f "$QT_ROOT_DIR/plugins/multimedia/libgstreamermediaplugin.so"
       - name: Get linuxdeploy
         run: |
           mkdir "$RUNNER_TEMP/linuxdeploy" && cd "$RUNNER_TEMP/linuxdeploy"
