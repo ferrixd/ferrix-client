@@ -29,7 +29,7 @@ Dialog {
         Layout.preferredHeight: dialog.best && dialog.best.height ? dialog.best.height * dialog.fit : 0
         source: dialog.best && dialog.best.source || ""
         smooth: true
-        mipmap: true
+        mipmap: Ferrix.shrinks
         Accessible.role: Accessible.Graphic
         Accessible.name: dialog.title
     }

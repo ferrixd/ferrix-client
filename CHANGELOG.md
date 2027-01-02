@@ -15,12 +15,14 @@ What is new for people who use Ferrix. The versions follow
   reach of the thumb, and can be pushed away
 - The pages for servers, calls and the profile are in order
 - From the inbox, the way back leads to where one came from
-- What is wrong with a connection can be read, with its buttons below
+- What is wrong with a connection or an upload can be read on a narrow screen
 
 ### Android
 
 - The app is much smaller. There is one for each kind of processor:
   `arm64-v8a` is the one for phones
+- The key Enter of a real keyboard also sends the word that is being written
+- Pictures have the right colors on devices that cannot make smaller ones of them
 
 ## 1.0.0 (2027-01-02)
 

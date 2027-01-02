@@ -7,9 +7,9 @@ Image {
 
     width: size
     height: size
-    sourceSize: Qt.size(256, 256)
+    // As large as it is shown: some phones cannot make smaller ones of a picture.
+    sourceSize: Qt.size(Math.ceil(size * Screen.devicePixelRatio), Math.ceil(size * Screen.devicePixelRatio))
     source: "qrc:/ferrix/ui/logo.png"
     smooth: true
-    mipmap: true
     Accessible.ignored: true
 }

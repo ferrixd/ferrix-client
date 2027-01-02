@@ -28,7 +28,7 @@ Item {
         anchors.centerIn: parent
         width: Math.round(face.size * 0.77)
         height: width
-        mipmap: true
+        mipmap: Ferrix.shrinks
         visible: !!face.loaded && !!face.loaded.source
         source: visible ? face.loaded.source : ""
     }

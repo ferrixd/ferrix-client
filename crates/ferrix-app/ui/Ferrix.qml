@@ -43,6 +43,9 @@ Item {
     }
     /// Whether the person can see Ferrix. On a phone, a window stays active when
     /// another app covers it.
+    /// Whether large pictures get smaller ones to show. On some Android devices
+    /// they have the wrong colors then.
+    readonly property bool shrinks: Qt.platform.os !== "android"
     readonly property bool inFront: Qt.application.state === Qt.ApplicationActive
     /// What the bars of the system and the keyboard cover.
     property var covered: ({ left: 0, top: 0, right: 0, bottom: 0, typing: false })
@@ -560,13 +563,13 @@ Item {
     }
 
     /// The day it is now, so that what is called "Yesterday" changes with it.
-    property string today: new Date().toDateString()
+    property real today: new Date().setHours(0, 0, 0, 0)
     readonly property Timer midnight: Timer {
         interval: 30000
         repeat: true
         triggeredOnStart: true
         running: ferrix.inFront
-        onTriggered: ferrix.today = new Date().toDateString()
+        onTriggered: ferrix.today = new Date().setHours(0, 0, 0, 0)
     }
 
     /// When something was, in a few letters.

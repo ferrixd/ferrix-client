@@ -38,7 +38,7 @@ Item {
         width: view.shown ? view.loaded.width * fit : 0
         height: view.shown ? view.loaded.height * fit : 0
         smooth: true
-        mipmap: true
+        mipmap: Ferrix.shrinks
         asynchronous: true
         activeFocusOnTab: true
         Accessible.role: Accessible.Button
@@ -64,12 +64,16 @@ Item {
         implicitHeight: line.implicitHeight + 12
         radius: 10
         color: Theme.raised
-        RowLayout {
+        // With little room, the buttons are below the words.
+        GridLayout {
             id: line
+            readonly property bool tight: !!view.parent && view.parent.width < 440
             anchors.fill: parent
             anchors.leftMargin: 12
             anchors.rightMargin: 8
-            spacing: 8
+            columns: tight ? 2 : 3
+            columnSpacing: 8
+            rowSpacing: 2
             Icon { name: view.file.encrypted ? "lock" : "clip"; size: 16; color: Theme.muted }
             ColumnLayout {
                 spacing: 0
@@ -99,25 +103,32 @@ Item {
                     }
                 }
             }
-            TextButton {
-                visible: view.isPicture && !view.allowed
-                text: Ferrix.mayLoad(view.file.address) ? qsTr("Show") : qsTr("Load from %1").arg(Ferrix.hostOf(view.file.address))
-                onClicked: view.asked = true
-            }
-            TextButton {
-                visible: !!view.loaded && !!view.loaded.problem && view.loaded.problem.why === "lost"
-                text: qsTr("Try again")
-                onClicked: Ferrix.fetch("picture", view.file.link)
-            }
-            TextButton {
-                visible: view.file.kind === "video"
-                text: Ferrix.mayLoad(view.file.address) ? qsTr("Play") : qsTr("Play from %1").arg(Ferrix.hostOf(view.file.address))
-                onClicked: view.videoRequested(view.file.link, view.file.name)
-            }
-            TextButton {
-                visible: !view.isPicture || !!view.loaded
-                text: qsTr("Save")
-                onClicked: Ferrix.fetch("save", view.file.link)
+            RowLayout {
+                Layout.column: line.tight ? 1 : 2
+                Layout.row: line.tight ? 1 : 0
+                // The words of the buttons begin where those above begin.
+                Layout.leftMargin: line.tight ? -12 : 0
+                spacing: 8
+                TextButton {
+                    visible: view.isPicture && !view.allowed
+                    text: Ferrix.mayLoad(view.file.address) ? qsTr("Show") : qsTr("Load from %1").arg(Ferrix.hostOf(view.file.address))
+                    onClicked: view.asked = true
+                }
+                TextButton {
+                    visible: !!view.loaded && !!view.loaded.problem && view.loaded.problem.why === "lost"
+                    text: qsTr("Try again")
+                    onClicked: Ferrix.fetch("picture", view.file.link)
+                }
+                TextButton {
+                    visible: view.file.kind === "video"
+                    text: Ferrix.mayLoad(view.file.address) ? qsTr("Play") : qsTr("Play from %1").arg(Ferrix.hostOf(view.file.address))
+                    onClicked: view.videoRequested(view.file.link, view.file.name)
+                }
+                TextButton {
+                    visible: !view.isPicture || !!view.loaded
+                    text: qsTr("Save")
+                    onClicked: Ferrix.fetch("save", view.file.link)
+                }
             }
         }
     }

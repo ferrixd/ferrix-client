@@ -95,6 +95,8 @@ ColumnLayout {
     property bool foreign: false
 
     function send() {
+        // The word that is being written belongs to it, also after the key Enter.
+        Qt.inputMethod.commit();
         if (!input.text.trim())
             return;
         if (foreign && /^\/(?!\/)/.test(input.text) && !input.text.startsWith("/me ")) {
@@ -249,8 +251,9 @@ ColumnLayout {
             Icon { name: "lock"; size: 14; color: Theme.muted }
             Label {
                 Layout.fillWidth: true
-                wrapMode: Text.NoWrap
-                elide: Text.ElideMiddle
+                // What went wrong is there to be read.
+                wrapMode: upload.modelData.problem ? Text.Wrap : Text.NoWrap
+                elide: upload.modelData.problem ? Text.ElideNone : Text.ElideMiddle
                 font.pixelSize: Theme.small
                 color: upload.modelData.problem ? Theme.error : Theme.text
                 text: upload.modelData.name + (upload.modelData.problem ? " – " + Ferrix.fileProblem(upload.modelData.problem) : "")
