@@ -421,7 +421,8 @@ jobs:
         uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 34
-          target: aosp_atd
+          # (The smaller images for tests show nothing on their screen.)
+          target: default
           arch: x86_64
           disable-animations: true
           script: sh packaging/mobile/smoke.sh target/packages/*-android-test.apk

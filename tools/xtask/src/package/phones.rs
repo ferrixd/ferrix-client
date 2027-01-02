@@ -180,6 +180,8 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
         .arg(define("FERRIX_ANDROID", &package))
         .arg(format!("-DFERRIX_VERSION={VERSION}"))
         .arg(format!("-DQT_ANDROID_ABIS={}", abis.join(";")))
+        // Each processor after the first has a build of its own.
+        .arg("-DQT_ANDROID_MULTI_ABI_FORWARD_VARS=FERRIX_LIBS;FERRIX_ANDROID;FERRIX_VERSION;ANDROID_PLATFORM")
         .arg(format!("-DQT_ANDROID_SIGN_APK={signed}"))
         .arg(format!("-DQT_ANDROID_SIGN_AAB={signed}"))
         .arg(format!("-DCMAKE_BUILD_TYPE={}", if release { "Release" } else { "Debug" })))?;
