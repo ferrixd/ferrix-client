@@ -1,6 +1,6 @@
 [package]
 name = "ferrix-passkey"
-description = "Security keys for Ferrix: passkeys over USB"
+description = "Passkeys on security keys and of the system, for Ferrix"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,13 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
-ctap-hid-fido2 = { version = "3.6.1", default-features = false, features = ["aws-lc-rs"] }
 ferrix-core.workspace = true
+
+[target.'cfg(not(windows))'.dependencies]
+ctap-hid-fido2 = { version = "3.6.1", default-features = false, features = ["aws-lc-rs"] }
 tracing.workspace = true
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { version = "0.61.2", features = [
+    "Win32_Foundation", "Win32_Networking_WindowsWebServices", "Win32_UI_WindowsAndMessaging",
+] }

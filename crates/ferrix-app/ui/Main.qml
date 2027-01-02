@@ -109,7 +109,7 @@ ApplicationWindow {
     Timer { id: placeTimer; interval: 50; onTriggered: window.tryPlace() }
     Desktop {
         id: desktop
-        onAsked: link => { window.bring(); window.follow(link); }
+        onAsked: (link, token) => { desktop.allow(token); window.bring(); window.follow(link); }
         onActivated: if (!window.visible) window.bring()
         onQuitting: window.quits = true
     }
@@ -262,6 +262,7 @@ ApplicationWindow {
                     toast.show(Phone.trouble(event.device, event.detail));
                 break;
             case "raise":
+                desktop.allow(event.token);
                 window.bring();
                 break;
             case "safe":
@@ -497,7 +498,8 @@ ApplicationWindow {
     ChannelDialog { id: channelDialog }
     ChannelsDialog { id: channelsDialog }
     EncryptionDialog { id: encryptionDialog; onDevicesRequested: accountDialog.begin() }
-    HelpDialog { id: helpDialog }
+    HelpDialog { id: helpDialog; onKeysRequested: { close(); keysDialog.open(); } }
+    KeysDialog { id: keysDialog }
     FolderDialog { id: folderDialog }
     IgnoredDialog { id: ignoredDialog }
     ModerationDialog { id: moderationDialog }
@@ -524,8 +526,8 @@ ApplicationWindow {
     Switcher {
         id: switcher
         actions: [
-            { name: qsTr("Add a network"), keys: "Ctrl+N", run: () => networkDialog.begin(null) },
-            { name: qsTr("Join or write to somebody"), keys: "Ctrl+T", run: () => joinDialog.begin() },
+            { name: qsTr("Add a network"), keys: Shortcuts.shown("add-network"), run: () => networkDialog.begin(null) },
+            { name: qsTr("Join or write to somebody"), keys: Shortcuts.shown("join"), run: () => joinDialog.begin() },
             { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
             { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
             { name: qsTr("Message encryption"), keys: "", run: () => { if (Ferrix.current.kind !== "server") encryptionDialog.begin(""); } },
@@ -535,23 +537,24 @@ ApplicationWindow {
             { name: qsTr("Account and devices"), keys: "", run: () => accountDialog.begin() },
             { name: qsTr("Away"), keys: "", run: () => awayDialog.begin() },
             { name: qsTr("Ignored people"), keys: "", run: () => ignoredDialog.begin() },
-            { name: qsTr("Keys and commands"), keys: "Ctrl+/", run: () => helpDialog.open() },
+            { name: qsTr("Keys and commands"), keys: Shortcuts.shown("help"), run: () => helpDialog.open() },
+            { name: qsTr("Choose your own keys"), keys: "", run: () => keysDialog.open() },
             { name: qsTr("Edit network"), keys: "", run: () => networkDialog.begin(Ferrix.network) },
             { name: qsTr("Connect again"), keys: "", run: () => Ferrix.ask("connect", { id: Ferrix.network.id }) },
             { name: qsTr("Disconnect"), keys: "", run: () => Ferrix.ask("disconnect", { id: Ferrix.network.id }) },
-            { name: qsTr("Search everywhere"), keys: "Ctrl+Shift+F", run: () => window.begin("everywhere") },
-            { name: qsTr("Search here"), keys: "Ctrl+F", run: () => window.begin("here") },
-            { name: qsTr("Inbox"), keys: "Ctrl+J", run: () => { window.side = "inbox"; } },
+            { name: qsTr("Search everywhere"), keys: Shortcuts.shown("find-everywhere"), run: () => window.begin("everywhere") },
+            { name: qsTr("Search here"), keys: Shortcuts.shown("find"), run: () => window.begin("here") },
+            { name: qsTr("Inbox"), keys: Shortcuts.shown("inbox"), run: () => { window.side = "inbox"; } },
             { name: qsTr("Favorite or not"), keys: "", run: () => window.arrangeCurrent(now => ({ favorite: !now.favorite })) },
             { name: qsTr("Silence or not"), keys: "", run: () => window.arrangeCurrent(now => ({ mute: now.muted ? 0 : -1 })) },
             { name: qsTr("Into the archive, or back"), keys: "", run: () => window.arrangeCurrent(now => ({ archived: !now.archived })) },
-            { name: qsTr("Next unread conversation"), keys: "Alt+Shift+↓", run: () => Ferrix.ask("step", { by: 1, unread: true }) },
-            { name: qsTr("Close conversation"), keys: "Ctrl+W", run: () => window.closeCurrent() },
+            { name: qsTr("Next unread conversation"), keys: Shortcuts.shown("next-unread"), run: () => Ferrix.ask("step", { by: 1, unread: true }) },
+            { name: qsTr("Close conversation"), keys: Shortcuts.shown("close"), run: () => window.closeCurrent() },
             { name: qsTr("Members"), keys: "", run: () => window.toggleSide("members") },
             { name: qsTr("Security"), keys: "", run: () => securityDialog.open() },
             { name: qsTr("Administration of the server"), keys: "", run: () => window.showStaff() },
-            { name: qsTr("Settings"), keys: "Ctrl+,", run: () => settingsDialog.open() },
-            { name: qsTr("Lock Ferrix"), keys: "Ctrl+L", run: () => window.lock() },
+            { name: qsTr("Settings"), keys: Shortcuts.shown("settings"), run: () => settingsDialog.open() },
+            { name: qsTr("Lock Ferrix"), keys: Shortcuts.shown("lock"), run: () => window.lock() },
             { name: qsTr("My data on this device"), keys: "", run: () => dataDialog.begin() },
             { name: qsTr("Dark theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "dark" } }) },
             { name: qsTr("Light theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "light" } }) }
@@ -578,31 +581,34 @@ ApplicationWindow {
     }
 
     component Key: Shortcut {
+        /// One of those in `Shortcuts`.
+        property string action
+        sequences: action ? Shortcuts.now[action] : []
         enabled: window.ready && Ferrix.dialogs === 0
         context: Qt.ApplicationShortcut
     }
-    Key { sequence: "Ctrl+K"; onActivated: switcher.begin(false) }
-    Key { sequence: "Ctrl+P"; onActivated: switcher.begin(true) }
-    Key { sequence: "Ctrl+F"; onActivated: window.begin("here") }
-    Key { sequence: "Ctrl+Shift+F"; onActivated: window.begin("everywhere") }
-    Key { sequence: "Ctrl+J"; onActivated: window.toggleSide("inbox") }
-    Key { sequence: "Ctrl+T"; onActivated: joinDialog.begin() }
-    Key { sequence: "Ctrl+W"; onActivated: window.closeCurrent() }
-    Key { sequences: ["Ctrl+/", "Ctrl+Shift+7"]; onActivated: helpDialog.open() }
-    Key { sequence: "Ctrl+,"; onActivated: settingsDialog.open() }
-    Key { sequence: "Ctrl+L"; enabled: Ferrix.overview.stage === "ready"; onActivated: window.lock() }
-    Key { sequence: "Ctrl+N"; enabled: Ferrix.overview.stage === "ready" && Ferrix.dialogs === 0; onActivated: networkDialog.begin(null) }
-    Key { sequences: ["Ctrl+Tab", "Alt+Down"]; onActivated: Ferrix.ask("step", { by: 1, unread: false }) }
-    Key { sequences: ["Ctrl+Shift+Tab", "Ctrl+Backtab", "Alt+Up"]; onActivated: Ferrix.ask("step", { by: -1, unread: false }) }
-    Key { sequence: "Alt+Shift+Down"; onActivated: Ferrix.ask("step", { by: 1, unread: true }) }
-    Key { sequence: "Alt+Shift+Up"; onActivated: Ferrix.ask("step", { by: -1, unread: true }) }
-    Key { sequence: "Alt+M"; enabled: !!Phone.active; onActivated: Phone.toggleAudio() }
-    Key { sequence: "Alt+V"; enabled: !!Phone.active; onActivated: Phone.toggleVideo() }
-    Key { sequence: "Alt+H"; enabled: !!Phone.active && Phone.active.group; onActivated: Phone.toggleHand() }
-    Key { sequence: "PgUp"; onActivated: conversation.scroll(-1) }
-    Key { sequence: "PgDown"; onActivated: conversation.scroll(1) }
+    Key { action: "switch"; onActivated: switcher.begin(false) }
+    Key { action: "actions"; onActivated: switcher.begin(true) }
+    Key { action: "find"; onActivated: window.begin("here") }
+    Key { action: "find-everywhere"; onActivated: window.begin("everywhere") }
+    Key { action: "inbox"; onActivated: window.toggleSide("inbox") }
+    Key { action: "join"; onActivated: joinDialog.begin() }
+    Key { action: "close"; onActivated: window.closeCurrent() }
+    Key { action: "help"; onActivated: helpDialog.open() }
+    Key { action: "settings"; onActivated: settingsDialog.open() }
+    Key { action: "lock"; enabled: Ferrix.overview.stage === "ready"; onActivated: window.lock() }
+    Key { action: "add-network"; enabled: Ferrix.overview.stage === "ready" && Ferrix.dialogs === 0; onActivated: networkDialog.begin(null) }
+    Key { action: "next"; onActivated: Ferrix.ask("step", { by: 1, unread: false }) }
+    Key { action: "previous"; onActivated: Ferrix.ask("step", { by: -1, unread: false }) }
+    Key { action: "next-unread"; onActivated: Ferrix.ask("step", { by: 1, unread: true }) }
+    Key { action: "previous-unread"; onActivated: Ferrix.ask("step", { by: -1, unread: true }) }
+    Key { action: "microphone"; enabled: !!Phone.active; onActivated: Phone.toggleAudio() }
+    Key { action: "camera"; enabled: !!Phone.active; onActivated: Phone.toggleVideo() }
+    Key { action: "hand"; enabled: !!Phone.active && Phone.active.group; onActivated: Phone.toggleHand() }
+    Key { sequences: ["PgUp"]; onActivated: conversation.scroll(-1) }
+    Key { sequences: ["PgDown"]; onActivated: conversation.scroll(1) }
     Key {
-        sequence: "Esc"
+        sequences: ["Esc"]
         enabled: window.ready && Ferrix.dialogs === 0 && (window.side === "search" || window.side === "inbox")
         onActivated: {
             window.side = window.roomy ? "members" : "";

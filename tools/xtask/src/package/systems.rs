@@ -44,8 +44,8 @@ pub(super) fn deb(work: &Path, out: &Path) -> Result<String, String> {
         files(&root)?.iter().filter_map(|file| fs::metadata(file).ok()).map(|file| file.len()).sum();
     let control = format!(
         "Package: ferrix\nVersion: {VERSION}\nArchitecture: {arch}\nMaintainer: {MAINTAINER}\n\
-         Installed-Size: {}\nDepends: {libraries}, {modules}\n\
-         Recommends: qml6-module-qt-labs-platform, qml6-module-qtmultimedia, qt6-wayland, fonts-noto-color-emoji\n\
+         Installed-Size: {}\nDepends: {libraries}, {modules}, qt6-wayland\n\
+         Recommends: qml6-module-qt-labs-platform, qml6-module-qtmultimedia, fonts-noto-color-emoji\n\
          Section: net\nPriority: optional\nHomepage: https://github.com/ferrixd/ferrix-client\n\
          Description: Chat on IRC\n {ABOUT}\n",
         size / 1024
@@ -106,9 +106,12 @@ pub(super) fn appimage(work: &Path, out: &Path) -> Result<String, String> {
         command.arg("--deploy-deps-only").arg(library);
     }
     // (The one without a screen is for trying the package.)
-    let platforms = ["libqoffscreen.so", "libqwayland-generic.so", "libqwayland-egl.so"];
+    let platforms = ["libqoffscreen.so", "libqwayland.so", "libqwayland-generic.so", "libqwayland-egl.so"];
     let platforms: Vec<&str> =
         platforms.into_iter().filter(|name| plugins.join("platforms").join(name).is_file()).collect();
+    if !platforms.iter().any(|name| name.contains("wayland")) {
+        return Err("This Qt has no plugin for Wayland".into());
+    }
     command
         .args(["--plugin", "qt", "--output", "appimage"])
         .env("QMAKE", doctor::qmake().ok_or("Qt was not found")?)
@@ -211,6 +214,7 @@ pub(super) fn freebsd(work: &Path, out: &Path) -> Result<String, String> {
         "qt6-base",
         "qt6-declarative",
         "qt6-multimedia",
+        "qt6-wayland",
         "libvpx",
         "hidapi",
         "dbus",

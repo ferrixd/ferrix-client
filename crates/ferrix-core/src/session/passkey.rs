@@ -22,10 +22,10 @@ impl Session {
         self.answer(Answer::Passkeys { passkeys });
     }
 
-    pub(super) fn on_passkey_challenge(&mut self, name: String, pin: Secret, answer: &[Message]) {
+    pub(super) fn on_passkey_challenge(&mut self, name: String, pin: Secret, own: bool, answer: &[Message]) {
         let note = answer.iter().find(|m| m.command == "NOTE" && m.param(1) == "PASSKEY_CHALLENGE");
         let exclude = self.link.passkeys.iter().filter_map(|id| passkey::decode(id)).collect();
-        if let Some(make) = note.and_then(|note| passkey::to_make(note, exclude, pin)) {
+        if let Some(make) = note.and_then(|note| passkey::to_make(note, exclude, pin, own)) {
             self.link.new_passkey = Some((name, make.client_data.clone()));
             self.changes.passkey = Some(make);
         } else if let Outcome::Refused { code, text } = outcome("ACCOUNT", answer) {
@@ -49,14 +49,11 @@ impl Session {
         };
         match result {
             Ok(made) => {
-                let data = passkey::attestation(&client_data, &made);
-                for part in data.as_bytes().chunks(passkey::CHUNK) {
-                    let part = String::from_utf8_lossy(part);
-                    self.send(&Message::new("ACCOUNT", ["PASSKEY", "DATA", &part]));
-                }
-                let name = name.trim();
-                let params = ["PASSKEY", "ADD"].into_iter().chain((!name.is_empty()).then_some(name));
-                self.ask_account("passkey-added", Message::new("ACCOUNT", params), None);
+                self.link.added_passkey = passkey::made_id(&made).map(<[u8]>::to_vec);
+                let mut lines = passkey::to_add(&client_data, &made, &name);
+                let Some(last) = lines.pop() else { return };
+                lines.iter().for_each(|line| self.send(line));
+                self.ask_account("passkey-added", last, None);
             }
             Err(problem) => self.passkey_refused(problem.code, problem.text),
         }

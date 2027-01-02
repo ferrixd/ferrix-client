@@ -53,9 +53,12 @@ pub(crate) mod qobject {
         /// Gives a link to the Ferrix that already runs with these files. If
         /// there is none, this one listens from now on.
         #[cxx_name = "handOver"]
-        fn hand_over(address: &QString, link: &QString) -> bool;
+        fn hand_over(address: &QString, link: &QString, token: &QString) -> bool;
         /// Tells the desktop who this is.
         fn introduce();
+        /// Chooses Wayland where there is one. Before everything else of Qt.
+        #[cxx_name = "preferWayland"]
+        fn prefer_wayland();
 
         include!("pictures.h");
 
@@ -113,6 +116,12 @@ pub(crate) mod qobject {
         #[qinvokable]
         #[cxx_name = "readLink"]
         fn read_link(self: &Core, link: &QString) -> QString;
+
+        /// A password that the person only writes down, or nothing if that
+        /// fails.
+        #[qinvokable]
+        #[cxx_name = "recoveryCode"]
+        fn recovery_code(self: &Core) -> QString;
 
         /// Whether Ferrix should begin without a window.
         #[qinvokable]
@@ -239,11 +248,12 @@ pub(crate) fn start_hidden(hidden: bool) {
     let _ = HIDDEN.set(hidden);
 }
 
-pub(crate) use qobject::introduce;
+pub(crate) use qobject::{introduce, prefer_wayland};
 
-/// Gives a link to the Ferrix that already runs, if there is one.
-pub(crate) fn hand_over(address: &str, link: &str) -> bool {
-    qobject::hand_over(&QString::from(address), &QString::from(link))
+/// Gives a link to the Ferrix that already runs, if there is one. The token
+/// lets its window come to the front.
+pub(crate) fn hand_over(address: &str, link: &str, token: &str) -> bool {
+    qobject::hand_over(&QString::from(address), &QString::from(link), &QString::from(token))
 }
 
 #[derive(Default)]
@@ -324,6 +334,12 @@ impl qobject::Core {
     }
 
     #[allow(clippy::unused_self)]
+    fn recovery_code(&self) -> QString {
+        let code = ferrix_core::passkey::recovery_code();
+        code.map(|code| QString::from(code.expose())).unwrap_or_default()
+    }
+
+    #[allow(clippy::unused_self)]
     fn starts_hidden(&self) -> bool {
         HIDDEN.get().copied().unwrap_or(false)
     }
@@ -375,12 +391,12 @@ impl qobject::Core {
         let core = self.qt_thread();
         let chosen = {
             let id = id.clone();
-            move || {
+            move |token: String| {
                 let open = serde_json::from_value(serde_json::json!({ "do": "open", "id": id }));
                 if let (Some(requests), Ok(open)) = (requests, open) {
                     let _ = requests.send(open);
                 }
-                let raise = serde_json::json!({ "what": "raise" }).to_string();
+                let raise = serde_json::json!({ "what": "raise", "token": token }).to_string();
                 let _ = core.queue(move |core| core.happened(QString::from(&raise)));
             }
         };

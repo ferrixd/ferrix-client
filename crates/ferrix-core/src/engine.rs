@@ -33,7 +33,7 @@ use crate::bots::{Call, Offer, Workflow};
 use crate::buffer::{BufferKind, IDLE_WINDOW, Member};
 use crate::config::{NetworkConfig, Problem, Route};
 use crate::input::Input;
-use crate::passkey::{KeyHolder, KeyProblem, Made, Make};
+use crate::passkey::{self, KeyHolder, KeyProblem, Made, Make, OwnKeys};
 use crate::people::Profile;
 use crate::secrets::{Reply, Request, Secrecy, Standing};
 use crate::session::{Arrange, CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
@@ -238,6 +238,8 @@ pub struct NetworkView {
     pub away: Option<String>,
     /// Whether this person is an operator of the server now.
     pub staff: bool,
+    /// Whether the login came from a passkey, and there is no password here.
+    pub passwordless: bool,
     /// The commands this person may use, if the server tells.
     pub commands: Vec<String>,
     /// Where files can be uploaded to.
@@ -1014,7 +1016,7 @@ impl State {
             Command::Enroll { config, step } => {
                 let updates = self.updates.clone();
                 let host = config.host.clone();
-                let key = self.key.clone();
+                let key = if step.own() { Some(self.own_keys()) } else { self.key.clone() };
                 // It is no network yet, and its way is one of its own.
                 match self.endpoint(0, &config, None) {
                     Ok(endpoint) => {
@@ -1423,7 +1425,13 @@ impl State {
         for notice in changes.notices {
             let _ = self.updates.send(Update::Notice { network: id, notice });
         }
-        for answer in changes.answers {
+        for mut answer in changes.answers {
+            if let Answer::Passkeys { passkeys: Some(passkeys) } = &mut answer {
+                let own = self.store.passkeys();
+                for key in passkeys {
+                    key.here = passkey::decode(&key.id).is_some_and(|id| own.has(&id).unwrap_or(false));
+                }
+            }
             if let Answer::Done { what, outcome: Outcome::Done { .. } } = &answer
                 && let Some(added) = match *what {
                     "certificate-added" => Some(true),
@@ -1443,6 +1451,11 @@ impl State {
         }
         if changes.password.is_some() || changes.account_deleted {
             self.account_changed(id, changes.password);
+        }
+        for lost in &changes.lost_passkeys {
+            if let Err(error) = self.store.passkeys().remove(lost) {
+                self.storage_failed(&error);
+            }
         }
         if let Some(make) = changes.passkey {
             self.make_passkey(id, make);
@@ -1575,9 +1588,14 @@ impl State {
         Ok(())
     }
 
+    fn own_keys(&self) -> KeyHolder {
+        KeyHolder(Arc::new(OwnKeys(self.store.passkeys())))
+    }
+
     /// Lets the device make a passkey, which waits for the person.
     fn make_passkey(&self, id: i64, make: Make) {
-        let (events, key) = (self.key_events.clone(), self.key.clone());
+        let events = self.key_events.clone();
+        let key = if make.own { Some(self.own_keys()) } else { self.key.clone() };
         tokio::task::spawn_blocking(move || {
             let made = key.map_or_else(|| Err(KeyProblem::new("NO_KEY")), |key| key.0.make(&make));
             let _ = events.send((id, made));
@@ -1789,6 +1807,7 @@ impl Network {
             proxied: self.proxy.is_some(),
             away: self.session.away.clone(),
             staff: self.session.is_staff(),
+            passwordless: self.config.method == Method::Auto && passkey::is_token(&self.password),
             commands: self.session.server_commands().map(str::to_owned).collect(),
             files: self.session.file_host().map(str::to_owned),
             keys: self.session.standing().clone(),

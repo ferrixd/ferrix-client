@@ -10,14 +10,27 @@ Popup {
     readonly property var all: ["👍", "👎", "❤️", "😂", "😮", "😢", "🎉", "🚀", "👀", "✅", "❌", "🙏", "🔥", "💯", "🤔", "👋"]
 
     padding: 6
+    focus: true
+    onOpened: emojis.itemAt(0).forceActiveFocus(Qt.TabFocusReason)
     background: Rectangle { radius: 10; color: Theme.raised; border.color: Theme.border }
     contentItem: Grid {
         columns: 8
         Repeater {
+            id: emojis
             model: menu.all
-            AbstractButton {
+            Pressable {
                 id: button
                 required property string modelData
+                required property int index
+                Keys.onPressed: event => {
+                    const step = ({ [Qt.Key_Left]: -1, [Qt.Key_Right]: 1, [Qt.Key_Up]: -8, [Qt.Key_Down]: 8 })[event.key];
+                    if (!step)
+                        return;
+                    const next = emojis.itemAt(index + step);
+                    if (next)
+                        next.forceActiveFocus(Qt.TabFocusReason);
+                    event.accepted = true;
+                }
                 width: 34
                 height: 34
                 Accessible.name: modelData

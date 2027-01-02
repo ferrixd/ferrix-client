@@ -10,8 +10,8 @@ Summary:        Chat on IRC
 License:        LicenseRef-Undecided
 URL:            https://github.com/ferrixd/ferrix-client
 Requires:       qt6-qtdeclarative%{?_isa}
+Requires:       qt6-qtwayland%{?_isa}
 Recommends:     qt6-qtmultimedia%{?_isa}
-Recommends:     qt6-qtwayland%{?_isa}
 
 %description
 A native IRC client, made for ferrixd and useful with any other server.

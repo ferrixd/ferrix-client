@@ -3,6 +3,7 @@
 //! It holds no passwords and no keys. Every setting in it has an effect; one
 //! that is planned is not in it yet.
 
+use std::collections::BTreeMap;
 use std::io::Write as _;
 use std::path::Path;
 use std::{fs, io};
@@ -21,6 +22,9 @@ pub struct Settings {
     pub privacy: Privacy,
     pub calls: Calls,
     pub storage: Storage,
+    /// Other keys for an action, such as `switch = "Ctrl+G"`; empty for none.
+    /// The interface knows the actions.
+    pub keys: BTreeMap<String, String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -387,6 +391,7 @@ mod tests {
         let mut settings = Settings::default();
         settings.interface.theme = Theme::HighContrast;
         settings.security.minimum_tls_version = MinimumTls::Tls12;
+        settings.keys.insert("find".into(), "Ctrl+Shift+,".into());
         settings.save(&path).unwrap();
         assert_eq!(Settings::load(&path).unwrap(), settings);
     }

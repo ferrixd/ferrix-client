@@ -1,3 +1,4 @@
 singleton Theme 1.0 Theme.qml
 singleton Ferrix 1.0 Ferrix.qml
 singleton Phone 1.0 Phone.qml
+singleton Shortcuts 1.0 Shortcuts.qml

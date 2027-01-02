@@ -47,7 +47,7 @@ Rectangle {
         width: parent.width - 20
         spacing: 6
 
-        AbstractButton {
+        Pressable {
             Layout.fillWidth: true
             Accessible.name: title.text
             Accessible.description: view.unfolded ? qsTr("Hide the steps") : qsTr("Show the steps")

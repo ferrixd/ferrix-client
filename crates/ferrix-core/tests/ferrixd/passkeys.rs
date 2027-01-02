@@ -83,7 +83,7 @@ fn enroll(client: &mut Client, config: &NetworkConfig, step: Enroll) -> Enrolled
 }
 
 fn login(client: &mut Client, config: &NetworkConfig, account: &str, pin: &str) -> Enrolled {
-    enroll(client, config, Enroll::Passkey { account: account.into(), pin: Secret::new(pin) })
+    enroll(client, config, Enroll::Passkey { account: account.into(), pin: Secret::new(pin), own: false })
 }
 
 #[track_caller]
@@ -149,7 +149,10 @@ fn a_passkey_logs_in() {
 
     assert_eq!(list(&mut dora), []);
     let done = |a: &Answer| matches!(a, Answer::Done { .. });
-    let add = |pin: &str| Question::AddPasskey { name: "Mein Schlüssel".into(), pin: Secret::new(pin) };
+    let add =
+        |pin: &str| Question::AddPasskey {
+            name: "Mein Schlüssel".into(), pin: Secret::new(pin), own: false
+        };
     assert_eq!(code(&dora.ask(add("0000"), done)), "PIN_WRONG");
     assert_eq!(code(&dora.ask(add("1234"), done)), "PASSKEY_ADDED");
     let passkeys = list(&mut dora);
@@ -200,4 +203,91 @@ fn a_passkey_logs_in() {
     assert_eq!(code(&other.ask(Question::RemovePasskey { id }, done)), "PASSKEY_REMOVED");
     assert_eq!(list(&mut other), []);
     refused(&login(&mut other, &config, "", "1234"), "LOGIN_REFUSED");
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn an_account_needs_no_password_and_no_other_device() {
+    let server = Server::start(PASSKEYS);
+    let pin = Client::online(&server, "bob", &[]).networks[0].config.pin;
+    let config = NetworkConfig {
+        host: "localhost".into(),
+        port: server.tls,
+        nick: "dora".into(),
+        account: "dora".into(),
+        pin,
+        ..NetworkConfig::default()
+    };
+    let mut dora = Client::new(Settings::default());
+    let code_for_later = ferrix_core::passkey::recovery_code().unwrap();
+    let password = code_for_later.clone();
+    let register = Enroll::Register { account: "dora".into(), email: String::new(), password };
+    assert!(matches!(enroll(&mut dora, &config, register), Enrolled::Answer(Outcome::Done { .. })));
+    let add = |password: &str| Enroll::AddPasskey {
+        account: "dora".into(),
+        password: Secret::new(password),
+        name: "Laptop".into(),
+        pin: Secret::default(),
+        own: true,
+    };
+    refused(&enroll(&mut dora, &config, add("falsch-falsch")), "LOGIN_REFUSED");
+    let Enrolled::Login { account, token } = enroll(&mut dora, &config, add(code_for_later.expose())) else {
+        panic!("no login")
+    };
+    assert_eq!(account, "dora");
+    dora.add_config(config.clone(), token.expose(), &[]);
+    dora.until("online", |c| c.networks.first().is_some_and(|n| n.phase == Phase::Online && n.passwordless));
+    let keys = list(&mut dora);
+    assert_eq!((keys[0].name.as_str(), keys[0].here, keys.len()), ("Laptop", true, 1));
+
+    // Later, for as long as the passkey is there.
+    let own = |account: &str| Enroll::Passkey { account: account.into(), pin: Secret::default(), own: true };
+    for name in ["", "dora"] {
+        let result = enroll(&mut dora, &config, own(name));
+        assert!(matches!(&result, Enrolled::Login { account, .. } if account == "dora"), "{result:?}");
+    }
+    let done = |a: &Answer| matches!(a, Answer::Done { .. });
+    let again = Question::AddPasskey { name: String::new(), pin: Secret::default(), own: true };
+    assert_eq!(code(&dora.ask(again, done)), "ALREADY");
+    let remove = Question::RemovePasskey { id: keys[0].id.clone() };
+    assert_eq!(code(&dora.ask(remove, done)), "PASSKEY_REMOVED");
+    assert_eq!(list(&mut dora), []);
+    refused(&enroll(&mut dora, &config, own("")), "NONE_HERE");
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn a_passkey_that_the_server_refuses_does_not_stay() {
+    // As on a server whose web page is somewhere else.
+    let server = Server::start(&PASSKEYS.replace("[\"https://localhost\"]", "[\"https://localhost:8443\"]"));
+    let guest = Client::online(&server, "bob", &[]).networks[0].config.clone();
+    let config = NetworkConfig { nick: "dora".into(), account: "dora".into(), ..guest };
+    let mut dora = Client::new(Settings::default());
+    let password = ferrix_core::passkey::recovery_code().unwrap();
+    let register =
+        Enroll::Register { account: "dora".into(), email: String::new(), password: password.clone() };
+    assert!(matches!(enroll(&mut dora, &config, register), Enrolled::Answer(Outcome::Done { .. })));
+    let own = || Enroll::Passkey { account: String::new(), pin: Secret::default(), own: true };
+    let add = Enroll::AddPasskey {
+        account: "dora".into(),
+        password: password.clone(),
+        name: String::new(),
+        pin: Secret::default(),
+        own: true,
+    };
+    let result = enroll(&mut dora, &config, add);
+    let text = match &result {
+        Enrolled::Answer(Outcome::Refused { text, .. }) => text.as_str(),
+        _ => "",
+    };
+    assert!(text.contains("origin not allowed"), "{result:?}");
+    refused(&enroll(&mut dora, &config, own()), "NONE_HERE");
+
+    // The same on a connection that is there already.
+    dora.add_config(config.clone(), password.expose(), &[]);
+    dora.until("online", |c| c.networks.first().is_some_and(|n| n.phase == Phase::Online));
+    let add = Question::AddPasskey { name: String::new(), pin: Secret::default(), own: true };
+    let done = dora.ask(add, |a| matches!(a, Answer::Done { what: "passkey-added", .. }));
+    assert_ne!(code(&done), "PASSKEY_ADDED");
+    refused(&enroll(&mut dora, &config, own()), "NONE_HERE");
 }

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import "."
 
 // A button with a text. `kind` is `primary`, `danger` or `plain`.
-AbstractButton {
+Pressable {
     id: button
 
     property string kind: "plain"

@@ -306,7 +306,7 @@ impl<S: Screen> Presenter<S> {
                     let tell = self.tell_studio.clone();
                     self.studio = Some(Studio::start(media, self.screen.pictures(), tell));
                 }
-                engine.send(Command::UseKey(KeyHolder(Arc::new(ferrix_passkey::UsbKey))));
+                engine.send(Command::UseKey(KeyHolder(Arc::new(ferrix_passkey::Keys))));
                 self.engine = Some(engine);
                 self.updates = Some(updates);
             }

@@ -3,7 +3,7 @@ import QtQuick.Controls
 import "."
 
 // A button with only an icon. `text` is read out, and shown as a hint.
-AbstractButton {
+Pressable {
     id: button
 
     property string symbol

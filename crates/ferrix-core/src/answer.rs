@@ -131,6 +131,9 @@ pub enum Question {
         /// Of the device, if it has one.
         #[serde(default)]
         pin: Secret,
+        /// Ferrix keeps it itself, and needs no other device.
+        #[serde(default)]
+        own: bool,
     },
     RenamePasskey {
         id: String,

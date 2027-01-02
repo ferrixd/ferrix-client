@@ -209,13 +209,13 @@ Rectangle {
                 symbol: stage.call.audio ? "microphone" : "microphone-off"
                 off: !stage.call.audio
                 enabled: !stage.call.muted
-                text: stage.call.muted ? qsTr("A moderator has muted you.") : stage.call.audio ? qsTr("Turn off the microphone (Alt+M)") : qsTr("Turn on the microphone (Alt+M)")
+                text: stage.call.muted ? qsTr("A moderator has muted you.") : stage.call.audio ? Shortcuts.hint(qsTr("Turn off the microphone"), "microphone") : Shortcuts.hint(qsTr("Turn on the microphone"), "microphone")
                 onClicked: Phone.toggleAudio()
             }
             Control {
                 symbol: stage.call.video ? "video" : "video-off"
                 off: !stage.call.video
-                text: stage.call.video ? qsTr("Turn off the camera (Alt+V)") : qsTr("Turn on the camera (Alt+V)")
+                text: stage.call.video ? Shortcuts.hint(qsTr("Turn off the camera"), "camera") : Shortcuts.hint(qsTr("Turn on the camera"), "camera")
                 onClicked: Phone.toggleVideo()
             }
             Control {
@@ -229,7 +229,7 @@ Rectangle {
                 visible: !stage.mini && stage.call.group === true
                 symbol: "hand"
                 lit: stage.call.hand === true
-                text: lit ? qsTr("Lower your hand (Alt+H)") : qsTr("Raise your hand (Alt+H)")
+                text: lit ? Shortcuts.hint(qsTr("Lower your hand"), "hand") : Shortcuts.hint(qsTr("Raise your hand"), "hand")
                 onClicked: Phone.toggleHand()
             }
             Control {

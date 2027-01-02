@@ -3,6 +3,8 @@
 //! The device itself is behind [`SecurityKey`], so that this part needs no
 //! hardware and no library for it.
 
+mod own;
+
 use std::fmt;
 use std::sync::Arc;
 
@@ -11,6 +13,8 @@ use base64::engine::general_purpose::{STANDARD, URL_SAFE_NO_PAD};
 use ferrix_auth::Secret;
 use ferrix_irc::Message;
 use serde::{Deserialize, Serialize};
+
+pub(crate) use own::OwnKeys;
 
 /// How many bytes of a line the payload may take.
 pub(crate) const CHUNK: usize = 400;
@@ -36,6 +40,10 @@ pub trait SecurityKey: Send + Sync {
     ///
     /// There is no device, it refused, or it has no passkey for this.
     fn sign(&self, sign: &Sign) -> Result<Signed, KeyProblem>;
+
+    /// The server did not take a new passkey, so nobody needs it. Devices
+    /// that cannot do that keep it.
+    fn forget(&self, _id: &[u8]) {}
 }
 
 /// The device, for [`crate::Command::UseKey`].
@@ -61,6 +69,8 @@ pub struct Make {
     pub exclude: Vec<Vec<u8>>,
     /// Empty if the person gave none.
     pub pin: Secret,
+    /// Ferrix keeps it itself, and needs no other device.
+    pub own: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -113,6 +123,8 @@ pub struct Passkey {
     pub last_used: i64,
     /// Kept by a service for several devices, and not only in one.
     pub synced: bool,
+    /// Whether Ferrix keeps it, on this device.
+    pub here: bool,
 }
 
 /// What the server asks at a login.
@@ -167,7 +179,7 @@ pub(crate) fn assertion(sign: &Sign, signed: &Signed) -> Vec<String> {
 }
 
 /// What is to be made, from the answer to `ACCOUNT PASSKEY CHALLENGE`.
-pub(crate) fn to_make(note: &Message, exclude: Vec<Vec<u8>>, pin: Secret) -> Option<Make> {
+pub(crate) fn to_make(note: &Message, exclude: Vec<Vec<u8>>, pin: Secret, own: bool) -> Option<Make> {
     let (user, challenge, rp, handle) = (note.param(2), note.param(3), note.param(4), note.param(5));
     Some(Make {
         rp: rp.to_owned(),
@@ -176,11 +188,12 @@ pub(crate) fn to_make(note: &Message, exclude: Vec<Vec<u8>>, pin: Secret) -> Opt
         client_data: client_data("webauthn.create", challenge, rp)?,
         exclude,
         pin,
+        own,
     })
 }
 
 /// A new passkey in the form of the command `ACCOUNT PASSKEY DATA`.
-pub(crate) fn attestation(client_data: &[u8], made: &Made) -> String {
+fn attestation(client_data: &[u8], made: &Made) -> String {
     // A map of CBOR with three entries: which maker stands for the device is
     // nobody's business, so there is no statement about it.
     let mut object = vec![0xa3];
@@ -190,6 +203,22 @@ pub(crate) fn attestation(client_data: &[u8], made: &Made) -> String {
     object.extend_from_slice(&length.to_be_bytes());
     object.extend_from_slice(&made.auth_data);
     format!("{}.{}", URL_SAFE_NO_PAD.encode(client_data), URL_SAFE_NO_PAD.encode(object))
+}
+
+/// The id of a new passkey: behind the head, the maker and its length.
+pub(crate) fn made_id(made: &Made) -> Option<&[u8]> {
+    let length = made.auth_data.get(53..55)?;
+    made.auth_data.get(55..)?.get(..usize::from(u16::from_be_bytes([length[0], length[1]])))
+}
+
+/// The lines that give a new passkey to the account.
+pub(crate) fn to_add(client_data: &[u8], made: &Made, name: &str) -> Vec<Message> {
+    let data = attestation(client_data, made);
+    let parts = data.as_bytes().chunks(CHUNK).map(String::from_utf8_lossy);
+    let mut lines: Vec<_> = parts.map(|part| Message::new("ACCOUNT", ["PASSKEY", "DATA", &*part])).collect();
+    let name = Some(name.trim()).filter(|name| !name.is_empty());
+    lines.push(Message::new("ACCOUNT", ["PASSKEY", "ADD"].into_iter().chain(name)));
+    lines
 }
 
 pub(crate) fn read_list(answer: &[Message]) -> Vec<Passkey> {
@@ -205,6 +234,7 @@ pub(crate) fn read_list(answer: &[Message]) -> Vec<Passkey> {
                 created: time(m.param(5)),
                 last_used: time(m.param(6)),
                 synced: m.param(7) == "synced",
+                here: false,
             }
         })
         .collect()
@@ -239,6 +269,27 @@ pub(crate) fn token(answer: &[Message]) -> Option<Secret> {
     Some(Secret::new(note.param(3))).filter(is_token)
 }
 
+/// A password that nobody has to think of: for an account that logs in with a
+/// passkey, in case all of them are lost. In groups, for writing it down.
+///
+/// # Errors
+///
+/// The system gives no random numbers.
+pub fn recovery_code() -> Result<Secret, KeyProblem> {
+    // None of them looks like another one. 32 of them take 5 bits each.
+    const SIGNS: &[u8; 32] = b"abcdefghijkmnpqrstuvwxyz23456789";
+    let mut bytes = zeroize::Zeroizing::new([0; 24]);
+    aws_lc_rs::rand::fill(bytes.as_mut()).map_err(|_| KeyProblem::new("KEY_BROKEN"))?;
+    let mut code = String::with_capacity(29);
+    for (at, byte) in bytes.iter().enumerate() {
+        if at > 0 && at % 4 == 0 {
+            code.push('-');
+        }
+        code.push(char::from(SIGNS[usize::from(byte % 32)]));
+    }
+    Ok(Secret::new(code))
+}
+
 /// Whether the server takes passkeys, from the value of its `sasl`.
 pub(crate) fn offered(sasl: &str) -> bool {
     sasl.split(',').any(|name| name.eq_ignore_ascii_case("WEBAUTHN"))
@@ -246,6 +297,8 @@ pub(crate) fn offered(sasl: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
+    use aws_lc_rs::digest::{SHA256, digest};
+
     use super::*;
 
     #[test]
@@ -271,6 +324,49 @@ mod tests {
         assert!(client_data("webauthn.get", "YWJj", "evil.example/#").is_none());
         assert!(client_data("webauthn.get", r#"a","origin":"#, "a.example").is_none());
         assert!(Login::default().read("AAAA", &Secret::default()).is_err());
+    }
+
+    #[test]
+    fn ferrix_keeps_its_own() {
+        use aws_lc_rs::signature::{ECDSA_P256_SHA256_ASN1, UnparsedPublicKey};
+        let keys = OwnKeys(ferrix_storage::Store::in_memory().unwrap().passkeys());
+        let make = |exclude| Make {
+            rp: "chat.example".into(),
+            user_id: b"dora".to_vec(),
+            user: "dora".into(),
+            client_data: b"{}".to_vec(),
+            exclude,
+            pin: Secret::default(),
+            own: true,
+        };
+        let sign = |rp: &str, allow| {
+            let client_data = b"{1}".to_vec();
+            keys.sign(&Sign { rp: rp.into(), client_data, allow, pin: Secret::default() })
+        };
+        assert_eq!(sign("chat.example", vec![]).unwrap_err().code, "NONE_HERE");
+        let data = keys.make(&make(vec![])).unwrap().auth_data;
+        assert_eq!(data.len(), 37 + 18 + 32 + 77);
+        let (id, public) = (data[55..87].to_vec(), &data[87..]);
+        assert_eq!(made_id(&Made { auth_data: data.clone() }), Some(&id[..]));
+        assert_eq!(made_id(&Made { auth_data: data[..60].to_vec() }), None);
+        assert_eq!(keys.make(&make(vec![id.clone()])).unwrap_err().code, "ALREADY");
+        assert_eq!(sign("evil.example", vec![]).unwrap_err().code, "NONE_HERE");
+        assert_eq!(sign("chat.example", vec![vec![1]]).unwrap_err().code, "NONE_HERE");
+
+        let signed = sign("chat.example", vec![id.clone()]).unwrap();
+        assert_eq!((signed.id, signed.user_id.unwrap()), (id.clone(), b"dora".to_vec()));
+        let point = [&[4], &public[10..42], &public[45..77]].concat();
+        let what = [&signed.auth_data, digest(&SHA256, b"{1}").as_ref()].concat();
+        UnparsedPublicKey::new(&ECDSA_P256_SHA256_ASN1, point).verify(&what, &signed.signature).unwrap();
+        keys.forget(&id);
+        assert_eq!(sign("chat.example", vec![]).unwrap_err().code, "NONE_HERE");
+    }
+
+    #[test]
+    fn a_recovery_code_is_long_and_new() {
+        let (one, other) = (recovery_code().unwrap(), recovery_code().unwrap());
+        assert_eq!(one.expose().len(), 29);
+        assert_ne!(one.expose(), other.expose());
     }
 
     #[test]

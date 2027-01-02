@@ -9,8 +9,14 @@ Dialog {
 
     /// The network to change, or null.
     property var network: null
-    readonly property bool valid: host.text.trim() !== "" && portNumber > 0 && portNumber < 65536 && nick.text.trim() !== "" && !/\s/.test(nick.text.trim()) && (!login.checked || loginFits)
-    /// How to log in: `auto`, `plain`, `scram`, `external` or `token`.
+    readonly property bool valid: host.text.trim() !== "" && portNumber > 0 && portNumber < 65536 && nick.text.trim() !== "" && !/\s/.test(nick.text.trim()) && (!logsIn || loginFits)
+    /// Who one is there: `none` for a guest, or with a `passkey` or a `password`.
+    property string kind: "none"
+    readonly property bool logsIn: kind !== "none"
+    readonly property bool byPasskey: kind === "passkey"
+    /// What the server gave for a passkey, or the password of a new account.
+    property string given: ""
+    /// How to log in with the password: `auto`, `plain`, `scram`, `external` or `token`.
     property string method: "auto"
     property string route: "default"
     /// What happens to the certificate of this device: `keep`, `make`,
@@ -18,11 +24,11 @@ Dialog {
     property string certificate: "keep"
     property string fingerprint: ""
     property string certificateProblem: ""
-    readonly property bool byToken: method === "token"
-    readonly property bool byCertificate: method === "external"
+    readonly property bool byToken: kind === "password" && method === "token"
+    readonly property bool byCertificate: kind === "password" && method === "external"
     /// Whether the secret of this way to log in is saved already.
-    readonly property bool saved: !!network && hadLogin(network.config) && (network.config.method === "token") === byToken
-    readonly property bool loginFits: byCertificate ? certificate === "make" || fingerprint !== "" : (byToken || account.text.trim() !== "") && (password.text !== "" || saved)
+    readonly property bool saved: !!network && hadLogin(network.config) && (network.config.method === "token") === byToken && (network.passwordless === true) === byPasskey
+    readonly property bool loginFits: byPasskey || given ? true : byCertificate ? certificate === "make" || fingerprint !== "" : (byToken || account.text.trim() !== "") && (password.text !== "" || saved)
     function hadLogin(config) { return config.account !== "" || ["external", "token"].includes(config.method); }
     readonly property bool reachable: host.text.trim() !== "" && portNumber > 0 && portNumber < 65536
     /// The certificate that was confirmed while making an account.
@@ -48,7 +54,8 @@ Dialog {
         port.text = config.port;
         tls.checked = config.tls;
         nick.text = config.nick;
-        login.checked = hadLogin(config);
+        kind = !hadLogin(config) ? "none" : what.passwordless ? "passkey" : "password";
+        given = "";
         method = config.method;
         route = config.route;
         certificate = "keep";
@@ -70,8 +77,8 @@ Dialog {
     function draft() {
         const config = Object.assign({}, network ? network.config : {}, {
             host: host.text.trim(), port: portNumber, tls: tls.checked, nick: nick.text.trim(),
-            account: login.checked ? account.text.trim() : "", name: name.text.trim(), autoconnect: autoconnect.checked,
-            method: login.checked ? method : "auto", route: route, ca_file: caFile.text.trim() || null
+            account: logsIn ? account.text.trim() : "", name: name.text.trim(), autoconnect: autoconnect.checked,
+            method: kind === "password" ? method : "auto", route: route, ca_file: caFile.text.trim() || null
         });
         // What was confirmed for one server says nothing about another.
         if (network && (network.config.host !== config.host || network.config.port !== config.port))
@@ -82,16 +89,19 @@ Dialog {
     function save() {
         if (!valid)
             return;
-        const config = draft();
+        if (byPasskey && !given && !saved) {
+            enroll.begin(draft(), "passkey", account.text.trim(), true);
+            return;
+        }
+        const config = draft(), secret = given || password.text;
         if (network)
-            Ferrix.ask("edit-network", { id: network.id, config: config, password: password.text || (login.checked ? null : ""), certificate: certificate });
+            Ferrix.ask("edit-network", { id: network.id, config: config, password: secret || (logsIn ? null : ""), certificate: certificate });
         else
-            Ferrix.ask("add-network", { config: config, password: login.checked ? password.text : "", certificate: certificate, channels: channels.text.split(/[\s,]+/).filter(c => c).map(c => /^[#&+!]/.test(c) ? c : "#" + c) });
-        password.text = "";
+            Ferrix.ask("add-network", { config: config, password: logsIn ? secret : "", certificate: certificate, channels: channels.text.split(/[\s,]+/).filter(c => c).map(c => /^[#&+!]/.test(c) ? c : "#" + c) });
         close();
     }
 
-    onClosed: password.text = ""
+    onClosed: given = password.text = ""
 
     RowLayout {
         spacing: 10
@@ -99,18 +109,28 @@ Dialog {
         Field { id: port; label: qsTr("Port"); Layout.maximumWidth: 90; input.inputMethodHints: Qt.ImhDigitsOnly; problem: dialog.portNumber > 0 && dialog.portNumber < 65536 ? "" : qsTr("1 to 65535"); onAccepted: dialog.save() }
     }
     Field { id: nick; label: qsTr("Your name there"); placeholder: qsTr("Nickname"); onAccepted: dialog.save() }
-    Toggle {
-        id: login
-        text: qsTr("I have an account on this server")
-        onClicked: if (checked) { if (!account.text) account.text = nick.text; account.input.forceActiveFocus(); }
+    Choice {
+        label: qsTr("Log in")
+        value: dialog.kind
+        options: [{ value: "none", name: qsTr("As a guest") }, { value: "passkey", name: qsTr("With a passkey") }, { value: "password", name: qsTr("With a password") }]
+        hint: dialog.byPasskey ? dialog.saved ? qsTr("This device is logged in. Ferrix renews that by itself.") : qsTr("From this device, or from a security key. There is no password to think of.") : ""
+        onChosen: value => {
+            dialog.kind = value;
+            dialog.given = password.text = "";
+            if (value === "none")
+                return;
+            if (!account.text)
+                account.text = nick.text;
+            account.input.forceActiveFocus();
+        }
     }
     RowLayout {
-        visible: login.checked
+        visible: dialog.logsIn
         spacing: 10
-        Field { id: account; label: qsTr("Account"); hint: dialog.byToken || dialog.byCertificate ? qsTr("Can stay empty.") : ""; onAccepted: dialog.save() }
+        Field { id: account; label: qsTr("Account"); hint: dialog.byToken || dialog.byCertificate || dialog.byPasskey ? qsTr("Can stay empty.") : ""; onAccepted: dialog.save() }
         Field {
             id: password
-            visible: !dialog.byCertificate
+            visible: dialog.kind === "password" && !dialog.byCertificate
             label: dialog.byToken ? qsTr("Access token") : qsTr("Password")
             hint: dialog.byToken ? qsTr("From the central login of the server. When it runs out, Ferrix needs a new one.") : ""
             secret: true
@@ -121,19 +141,18 @@ Dialog {
     Flow {
         Layout.fillWidth: true
         spacing: 8
-        TextButton { text: qsTr("Make an account…"); visible: !dialog.saved && !dialog.byToken; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "register", account.text.trim() || nick.text.trim()) }
-        TextButton { text: qsTr("Log in with a passkey…"); enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "passkey", login.checked ? account.text.trim() : "") }
-        TextButton { text: qsTr("Forgot the password?"); visible: login.checked && !dialog.byToken; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "forgot", account.text.trim()) }
+        TextButton { text: qsTr("Make an account…"); visible: !dialog.saved && !dialog.byToken; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "register", account.text.trim() || nick.text.trim(), dialog.kind !== "password") }
+        TextButton { text: qsTr("Log in again…"); visible: dialog.byPasskey && dialog.saved; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "passkey", account.text.trim(), true) }
+        TextButton { text: qsTr("Forgot the password?"); visible: dialog.kind === "password" && !dialog.byToken; enabled: dialog.reachable; onClicked: enroll.begin(dialog.draft(), "forgot", account.text.trim(), false) }
     }
     EnrollDialog {
         id: enroll
-        onFinished: (name, secret, pin) => {
+        onFinished: (name, secret, passkey, pin) => {
             dialog.pin = pin;
-            // What comes back is a password.
             dialog.method = "auto";
-            login.checked = true;
+            dialog.kind = passkey ? "passkey" : "password";
             account.text = name;
-            password.text = secret;
+            dialog.given = secret;
             if (!nick.text.trim())
                 nick.text = name;
             dialog.save();
@@ -166,8 +185,8 @@ Dialog {
             onChosen: value => dialog.route = value
         }
         Choice {
-            visible: login.checked
-            label: qsTr("How to log in")
+            visible: dialog.kind === "password"
+            label: qsTr("How the password is used")
             value: dialog.method
             options: [{ value: "auto", name: qsTr("Password") }, { value: "scram", name: qsTr("Password, never sent") }, { value: "external", name: qsTr("Certificate") }, { value: "token", name: qsTr("Access token") }].concat(dialog.method === "plain" ? [{ value: "plain", name: "PLAIN" }] : [])
             hint: dialog.method === "scram" ? qsTr("The server gets only a proof that you know it. Some servers cannot do that.") : ""

@@ -5,11 +5,13 @@
 mod keys;
 mod model;
 mod outbox;
+mod passkeys;
 mod safe;
 mod search;
 
 pub use keys::Keys;
 pub use model::{Bookmark, ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction, Seal, Sealed};
+pub use passkeys::{Passkeys, SavedPasskey};
 pub use safe::{Form, Safe};
 pub use search::{Has, Hit, Query, Searched};
 
@@ -199,6 +201,16 @@ CREATE INDEX outbox_buffer ON outbox(network, buffer);
 ALTER TABLE networks ADD COLUMN certificate TEXT;
 CREATE TABLE secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
 ",
+    "
+CREATE TABLE passkeys (
+    number INTEGER PRIMARY KEY,
+    id BLOB NOT NULL UNIQUE,
+    rp TEXT NOT NULL,
+    user_id BLOB NOT NULL,
+    key BLOB NOT NULL
+);
+CREATE INDEX messages_newest ON messages(time, id);
+",
 ];
 
 /// The database.
@@ -283,6 +295,12 @@ impl Store {
     #[must_use]
     pub fn safe(&self) -> Safe {
         Safe { db: Arc::clone(&self.db) }
+    }
+
+    /// The passkeys that Ferrix keeps itself.
+    #[must_use]
+    pub fn passkeys(&self) -> Passkeys {
+        Passkeys { db: Arc::clone(&self.db) }
     }
 
     /// What the encryption keeps for an account on a network.

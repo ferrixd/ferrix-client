@@ -128,7 +128,7 @@ Rectangle {
             }
             IconButton {
                 symbol: "plus"
-                text: qsTr("Join or write to somebody (Ctrl+T)")
+                text: Shortcuts.hint(qsTr("Join or write to somebody"), "join")
                 enabled: !!navigation.network && navigation.network.phase === "online"
                 onClicked: navigation.joinRequested()
             }
@@ -165,7 +165,7 @@ Rectangle {
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; opacity: 0.6 }
-        AbstractButton {
+        Pressable {
             id: staffButton
             visible: !!navigation.network && navigation.network.staff === true
             Layout.fillWidth: true
@@ -209,7 +209,7 @@ Rectangle {
                 width: ListView.view.width
 
                 // The name of a part of the list, which opens and closes it.
-                AbstractButton {
+                Pressable {
                     id: head
                     visible: !!entry.conversation.head
                     x: 8
@@ -248,7 +248,7 @@ Rectangle {
                         }
                     }
                 }
-                AbstractButton {
+                Pressable {
                     id: button
                     visible: !entry.conversation.head
                     readonly property bool server: entry.conversation.kind === "server"
@@ -328,16 +328,25 @@ Rectangle {
                             loud: !entry.conversation.muted && (entry.conversation.mentions > 0 || entry.conversation.kind === "direct")
                         }
                     }
-                    TapHandler {
+                    Keys.onPressed: event => {
+                        if (!server && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier))) {
+                            event.accepted = true;
+                            place.begin(entry.conversation);
+                        }
+                    }
+                    // No TapHandler: with Qt 6.4 under Wayland, that one takes
+                    // every button for the right one.
+                    MouseArea {
+                        anchors.fill: parent
                         acceptedButtons: Qt.RightButton
-                        onTapped: if (!button.server) place.begin(entry.conversation)
+                        onClicked: if (!button.server) place.begin(entry.conversation)
                     }
                 }
             }
         }
 
         // Who one is here, and how the way to the server is protected.
-        AbstractButton {
+        Pressable {
             id: profile
             focusPolicy: Qt.TabFocus
             readonly property var security: Ferrix.security(navigation.network)

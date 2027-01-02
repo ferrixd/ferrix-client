@@ -12,6 +12,8 @@ ColumnLayout {
     property string problem: ""
     property string news: ""
     property bool adding: false
+    /// The system asks for its passkeys itself.
+    readonly property bool system: Qt.platform.os === "windows"
     /// The passkey that is renamed or removed now.
     property string renamed: ""
     property string removed: ""
@@ -57,7 +59,7 @@ ColumnLayout {
     }
 
     Label { text: qsTr("Passkeys"); font.pixelSize: Theme.large; font.weight: Font.DemiBold; Accessible.role: Accessible.Heading }
-    Label { Layout.fillWidth: true; color: Theme.muted; text: qsTr("With a passkey you log in without the password. Ferrix uses those on security keys with USB.") }
+    Label { Layout.fillWidth: true; color: Theme.muted; text: system ? qsTr("With a passkey you log in without the password. It is on this device, or wherever Windows finds it: in Windows Hello, on a phone, on a security key.") : qsTr("With a passkey you log in without the password. It is on this device, or on a security key with USB.") }
     Label { visible: text !== ""; Layout.fillWidth: true; text: section.problem; color: Theme.error; Accessible.role: Accessible.AlertMessage }
     Label { visible: text !== ""; Layout.fillWidth: true; text: section.news; color: Theme.ok; Accessible.role: Accessible.AlertMessage }
 
@@ -69,7 +71,7 @@ ColumnLayout {
             spacing: 6
             RowLayout {
                 spacing: 10
-                Icon { name: "key"; size: 16; color: Theme.muted }
+                Icon { name: "key"; size: 16; color: entry.modelData.here ? Theme.ok : Theme.muted }
                 ColumnLayout {
                     spacing: 0
                     Label { Layout.fillWidth: true; text: entry.modelData.name || qsTr("Passkey") }
@@ -77,7 +79,7 @@ ColumnLayout {
                         Layout.fillWidth: true
                         color: Theme.muted
                         font.pixelSize: Theme.small
-                        text: entry.modelData.lastUsed ? qsTr("made %1, last used %2").arg(Ferrix.dayTime(entry.modelData.created)).arg(Ferrix.dayTime(entry.modelData.lastUsed)) : qsTr("made %1, never used").arg(Ferrix.dayTime(entry.modelData.created))
+                        text: (entry.modelData.here ? qsTr("On this device") + " · " : "") + (entry.modelData.lastUsed ? qsTr("made %1, last used %2").arg(Ferrix.dayTime(entry.modelData.created)).arg(Ferrix.dayTime(entry.modelData.lastUsed)) : qsTr("made %1, never used").arg(Ferrix.dayTime(entry.modelData.created)))
                     }
                 }
                 TextButton {
@@ -111,16 +113,22 @@ ColumnLayout {
         }
     }
 
-    TextButton { visible: !section.adding; text: qsTr("Add a security key…"); enabled: !section.doing; onClicked: { section.adding = true; section.news = section.problem = ""; } }
+    Flow {
+        Layout.fillWidth: true
+        visible: !section.adding
+        spacing: 8
+        TextButton { visible: !(section.passkeys || []).some(key => key.here); kind: (section.passkeys || []).length === 0 ? "primary" : "plain"; text: qsTr("Passkey for this device"); enabled: !section.doing; onClicked: section.change("passkey-added", { ask: "add-passkey", name: "Ferrix", own: true }) }
+        TextButton { text: section.system ? qsTr("Passkey of the system…") : qsTr("Add a security key…"); enabled: !section.doing; onClicked: { section.adding = true; section.news = section.problem = ""; } }
+    }
     ColumnLayout {
         visible: section.adding
         spacing: 8
         RowLayout {
             spacing: 10
             Field { id: label; label: qsTr("Name of the passkey"); placeholder: qsTr("Security key") }
-            Field { id: pin; label: qsTr("PIN of the key"); hint: qsTr("Empty if it has a fingerprint reader."); secret: true; onAccepted: add.clicked() }
+            Field { id: pin; visible: !section.system; label: qsTr("PIN of the key"); hint: qsTr("Empty if it has a fingerprint reader."); secret: true; onAccepted: add.clicked() }
         }
-        Label { visible: section.doing === "passkey-added"; Layout.fillWidth: true; color: Theme.warning; text: qsTr("Plug in the key and touch it when it blinks."); Accessible.role: Accessible.AlertMessage }
+        Label { visible: section.doing === "passkey-added"; Layout.fillWidth: true; color: Theme.warning; text: section.system ? qsTr("Follow the window of the system.") : qsTr("Plug in the key and touch it when it blinks."); Accessible.role: Accessible.AlertMessage }
         RowLayout {
             spacing: 8
             TextButton { text: qsTr("Cancel"); enabled: !section.doing; onClicked: { section.adding = false; pin.text = ""; } }
