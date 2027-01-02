@@ -2677,6 +2677,14 @@
         <source>Forward</source>
         <translation>Weiterleiten</translation>
     </message>
+    <message>
+        <source>Send with Ferrix</source>
+        <translation>Mit Ferrix senden</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Senden</translation>
+    </message>
 </context>
 <context>
     <name>GalleryDialog</name>
@@ -3694,6 +3702,73 @@
     </message>
 </context>
 <context>
+    <name>MessageSheet</name>
+    <message>
+        <source>Message</source>
+        <translation>Nachricht</translation>
+    </message>
+    <message>
+        <source>React with %1</source>
+        <translation>Mit %1 reagieren</translation>
+    </message>
+    <message>
+        <source>Another emoji</source>
+        <translation>Anderes Emoji</translation>
+    </message>
+    <message>
+        <source>Quote</source>
+        <translation>Zitieren</translation>
+    </message>
+    <message>
+        <source>Forward…</source>
+        <translation>Weiterleiten …</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Remove the bookmark</source>
+        <translation>Lesezeichen entfernen</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>Lesezeichen setzen</translation>
+    </message>
+    <message>
+        <source>Remind me…</source>
+        <translation>Erinnern …</translation>
+    </message>
+    <message>
+        <source>Remind me in 20 minutes</source>
+        <translation>In 20 Minuten erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in an hour</source>
+        <translation>In einer Stunde erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in three hours</source>
+        <translation>In drei Stunden erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me tomorrow at 9</source>
+        <translation>Morgen um 9 Uhr erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in a week at 9</source>
+        <translation>In einer Woche um 9 Uhr erinnern</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Antworten</translation>
+    </message>
+</context>
+<context>
     <name>ModerationDialog</name>
     <message>
         <source>Remove %1</source>
@@ -4418,6 +4493,14 @@
         <source>Save</source>
         <translation>Speichern</translation>
     </message>
+    <message>
+        <source>Unlock with finger or face</source>
+        <translation>Mit Finger oder Gesicht entsperren</translation>
+    </message>
+    <message>
+        <source>The device keeps the passphrase then, and gives it out only after it has recognized you. Whoever else is set up there can open Ferrix too.</source>
+        <translation>Das Gerät bewahrt die Passphrase dann auf und gibt sie erst heraus, wenn es dich erkannt hat. Wer dort sonst noch eingerichtet ist, kann Ferrix ebenfalls öffnen.</translation>
+    </message>
 </context>
 <context>
     <name>PersonDialog</name>
@@ -4755,6 +4838,104 @@
     <message>
         <source>The sound device does not work: %1</source>
         <translation>Das Audiogerät funktioniert nicht: %1</translation>
+    </message>
+</context>
+<context>
+    <name>PhoneBar</name>
+    <message>
+        <source>Chats</source>
+        <translation>Chats</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Calls</source>
+        <translation>Anrufe</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+</context>
+<context>
+    <name>PhonePages</name>
+    <message>
+        <source>Servers</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Calls</source>
+        <translation>Anrufe</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
+    </message>
+    <message>
+        <source>Edit network…</source>
+        <translation>Netzwerk bearbeiten …</translation>
+    </message>
+    <message>
+        <source>A call goes on</source>
+        <translation>Ein Anruf läuft</translation>
+    </message>
+    <message>
+        <source>Call…</source>
+        <translation>Anrufen …</translation>
+    </message>
+    <message>
+        <source>Here are the calls that go on, and the people you can call: those you have written with and who are online.</source>
+        <translation>Hier stehen laufende Anrufe und alle, die du anrufen kannst: Leute, mit denen du geschrieben hast und die online sind.</translation>
+    </message>
+    <message>
+        <source>This server has no calls, or there is no connection now.</source>
+        <translation>Dieser Server kann keine Anrufe, oder es besteht gerade keine Verbindung.</translation>
+    </message>
+    <message>
+        <source>Account %1</source>
+        <translation>Konto %1</translation>
+    </message>
+    <message>
+        <source>Guest</source>
+        <translation>Gast</translation>
+    </message>
+    <message>
+        <source>Inbox</source>
+        <translation>Posteingang</translation>
+    </message>
+    <message>
+        <source>Unread, mentions, bookmarks</source>
+        <translation>Ungelesenes, Erwähnungen, Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Away…</source>
+        <translation>Abwesend …</translation>
+    </message>
+    <message>
+        <source>Account and devices…</source>
+        <translation>Konto und Geräte …</translation>
+    </message>
+    <message>
+        <source>Ignored people…</source>
+        <translation>Ignorierte Personen …</translation>
+    </message>
+    <message>
+        <source>Security…</source>
+        <translation>Sicherheit …</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix</source>
+        <translation>Ferrix sperren</translation>
     </message>
 </context>
 <context>
@@ -5583,6 +5764,54 @@
     <message>
         <source>Nothing has been released yet. You have %1.</source>
         <translation>Bisher ist nichts veröffentlicht. Du hast %1.</translation>
+    </message>
+    <message>
+        <source>Colors of the system</source>
+        <translation>Farben des Systems</translation>
+    </message>
+    <message>
+        <source>Buttons, headings and links look like the rest of this phone.</source>
+        <translation>Knöpfe, Überschriften und Links sehen aus wie der Rest dieses Telefons.</translation>
+    </message>
+    <message>
+        <source>While Ferrix is not open</source>
+        <translation>Während Ferrix nicht offen ist</translation>
+    </message>
+    <message>
+        <source>Notify me through a push service</source>
+        <translation>Über einen Push-Dienst benachrichtigen</translation>
+    </message>
+    <message>
+        <source>This needs an app that receives pushes, such as ntfy from F-Droid or the Play Store. Ferrix does not use the service of Google.</source>
+        <translation>Dafür braucht es eine App, die Push-Nachrichten empfängt, etwa ntfy aus F-Droid oder dem Play Store. Ferrix nutzt den Dienst von Google nicht.</translation>
+    </message>
+    <message>
+        <source>The server sends messages for you through an app on this phone. They are encrypted: the service learns when something comes, and not what. Each server must be able to do it.</source>
+        <translation>Der Server schickt Nachrichten an dich über eine App auf diesem Telefon. Sie sind verschlüsselt: Der Dienst erfährt, wann etwas kommt, aber nicht was. Jeder Server muss das können.</translation>
+    </message>
+    <message>
+        <source>The app that receives them</source>
+        <translation>Die App, die sie empfängt</translation>
+    </message>
+    <message>
+        <source>Stay connected</source>
+        <translation>Verbunden bleiben</translation>
+    </message>
+    <message>
+        <source>Android shows that Ferrix runs, and it needs more power. With pushes, this is not needed.</source>
+        <translation>Android zeigt dann an, dass Ferrix läuft, und es braucht mehr Strom. Mit Push-Nachrichten ist das nicht nötig.</translation>
+    </message>
+    <message>
+        <source>Load pictures on mobile data</source>
+        <translation>Bilder über mobile Daten laden</translation>
+    </message>
+    <message>
+        <source>Otherwise a picture is loaded when you tap it, unless there is a network without a limit.</source>
+        <translation>Sonst lädt ein Bild erst, wenn du es antippst, außer in einem Netz ohne Begrenzung.</translation>
+    </message>
+    <message>
+        <source>Unlock with finger or face</source>
+        <translation>Mit Finger oder Gesicht entsperren</translation>
     </message>
 </context>
 <context>
@@ -6648,6 +6877,10 @@
     <message>
         <source>Delete everything…</source>
         <translation>Alles löschen …</translation>
+    </message>
+    <message>
+        <source>Unlock with finger or face</source>
+        <translation>Mit Finger oder Gesicht entsperren</translation>
     </message>
 </context>
 <context>

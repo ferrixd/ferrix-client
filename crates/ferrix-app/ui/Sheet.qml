@@ -19,7 +19,7 @@ Popup {
     focus: true
     padding: 8
     topPadding: 18
-    bottomPadding: 14
+    bottomPadding: 14 + Ferrix.covered.bottom
     onVisibleChanged: Ferrix.dialogs += visible ? 1 : -1
 
     Connections {

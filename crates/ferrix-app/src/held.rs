@@ -13,7 +13,7 @@ impl Held {
     /// no such desktop, that never happens.
     pub(crate) fn start(title: String, tell: impl Fn(bool) + Send + 'static) -> Self {
         let (sender, ended) = oneshot::channel();
-        #[cfg(all(unix, not(target_os = "macos")))]
+        #[cfg(any(target_os = "linux", target_os = "freebsd"))]
         std::thread::spawn(move || {
             use futures_lite::FutureExt as _;
             let listen = async {
@@ -26,13 +26,13 @@ impl Held {
             };
             futures_lite::future::block_on(listen.or(end));
         });
-        #[cfg(not(all(unix, not(target_os = "macos"))))]
+        #[cfg(not(any(target_os = "linux", target_os = "freebsd")))]
         drop((title, tell, ended));
         Self(sender)
     }
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod portal {
     use std::collections::HashMap;
 

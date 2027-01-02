@@ -3,6 +3,7 @@
 use ferrix_core::{Act, Arrange, Browse, BufferId, Enroll, NetworkConfig, Question};
 use ferrix_settings::Settings;
 use serde::{Deserialize, Deserializer, de::Error as _};
+use serde_json::Value;
 
 /// The id of a conversation as the interface writes it: `<network>/<key>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -212,6 +213,17 @@ pub(crate) enum Request {
     },
     /// Deletes everything on this device.
     Wipe,
+    /// A push service has said where it takes messages for a network.
+    Pushed {
+        network: i64,
+    },
+    /// A question to the phone that may take a while, see `system.rs`.
+    Device {
+        what: String,
+        details: Value,
+    },
+    /// The person has chosen another push service.
+    PushAnew,
     AddNetwork {
         config: NetworkConfig,
         password: Password,

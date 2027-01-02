@@ -33,6 +33,11 @@ allow = [
     "Zlib",
 ]
 
+# SQLite is in the public domain with a blessing in place of a license.
+[[licenses.exceptions]]
+crate = "sqlcipher-src"
+allow = ["blessing", "WTFPL"]
+
 [licenses.private]
 # Our own crates have no license yet.
 ignore = true

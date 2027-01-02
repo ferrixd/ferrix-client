@@ -48,7 +48,7 @@ Ferrix talks only to the servers you enter.
 - Everything works with the keyboard, and the shortcuts can be changed
 - German and English
 
-Not there yet: the mobile apps.
+- On Android: made for one hand, with pushes that only your phone can read
 [docs/compatibility](docs/compatibility) has the exact state of every feature, and says what is tested.
 
 | Platform | State |
@@ -56,7 +56,8 @@ Not there yet: the mobile apps.
 | Linux | Built, tested and packaged in CI, and tried by hand. Wayland is the standard; X11 is there for desktops without it |
 | Windows, macOS | Built, tested and packaged in CI, where the window opens; nobody has tried it by hand yet |
 | FreeBSD | The same, but calls have no camera and no screen of one's own |
-| Android, iOS | Not there |
+| Android | Built, and started in an emulator in CI; nobody has tried it on a phone yet. Android 10 or later |
+| iOS | Built and started in a simulator in CI only. Without pushes, and without a camera in calls |
 
 ## Building
 

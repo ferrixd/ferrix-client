@@ -11,8 +11,9 @@ use std::path::{Path, PathBuf};
 use std::{fs, process};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 
-use crate::{Keys, PushError};
+use crate::{Keys, News, PushError, read};
 
 /// The subscription of one network.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -113,6 +114,31 @@ impl Shelf {
         }
     }
 
+    /// What the notification for a push says, as JSON: `{title, body, id,
+    /// direct}` with the id of the conversation. `None` if it is not for this
+    /// network, or nothing to tell about.
+    #[must_use]
+    pub fn notice(&self, network: i64, body: &[u8]) -> Option<String> {
+        let entry = self.get(network)?;
+        self.tell(network, entry, read(&entry.keys.open(body).ok()?)?)
+    }
+
+    fn tell(&self, network: i64, entry: &Entry, news: News) -> Option<String> {
+        let direct = news.channel.is_none();
+        let key = news.channel.as_ref().unwrap_or(&news.nick).to_lowercase();
+        let (title, body) = if self.show {
+            (
+                news.channel.map_or(news.nick.clone(), |channel| format!("{} · {channel}", news.nick)),
+                news.text,
+            )
+        } else {
+            (entry.name.clone(), String::new())
+        };
+        let notice =
+            json!({ "title": title, "body": body, "id": format!("{network}/{key}"), "direct": direct });
+        Some(notice.to_string())
+    }
+
     pub fn remove(&mut self, network: i64) -> Option<Entry> {
         self.entries.remove(&network)
     }
@@ -149,6 +175,30 @@ mod tests {
             let mode = fs::metadata(place(dir.path())).unwrap().permissions().mode();
             assert_eq!(mode & 0o777, 0o600);
         }
+    }
+
+    #[test]
+    fn says_only_what_the_person_allows() {
+        let mut shelf = Shelf::default();
+        shelf.begin(3, "Example", "key").unwrap();
+        let tell = |shelf: &Shelf, line| {
+            let notice = shelf.tell(3, shelf.get(3).unwrap(), read(line).unwrap()).unwrap();
+            serde_json::from_str::<serde_json::Value>(&notice).unwrap()
+        };
+        let line = ":Bob!b@host PRIVMSG #Ferrix :hello";
+        assert_eq!(
+            tell(&shelf, line),
+            json!({ "title": "Example", "body": "", "id": "3/#ferrix", "direct": false })
+        );
+        shelf.show = true;
+        assert_eq!(
+            tell(&shelf, line),
+            json!({ "title": "Bob · #Ferrix", "body": "hello", "id": "3/#ferrix", "direct": false })
+        );
+        let notice = tell(&shelf, ":Bob!b@host PRIVMSG me :hello");
+        assert_eq!(notice, json!({ "title": "Bob", "body": "hello", "id": "3/bob", "direct": true }));
+        assert_eq!(shelf.notice(3, b"nothing"), None);
+        assert_eq!(shelf.notice(4, b"nothing"), None);
     }
 
     #[test]

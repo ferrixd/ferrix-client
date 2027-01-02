@@ -13,6 +13,8 @@ struct Fake {
     parts: HashMap<Part, String>,
     events: Vec<String>,
     steps: Vec<Step>,
+    /// What the phone was asked for.
+    asked: std::cell::RefCell<Vec<(String, Value)>>,
 }
 
 impl Screen for Fake {
@@ -28,6 +30,10 @@ impl Screen for Fake {
     }
     fn pictures(&self) -> studio::Show {
         Box::new(|_, _| {})
+    }
+    fn system(&self, what: &str, with: &Value) -> Option<String> {
+        self.asked.borrow_mut().push((what.to_owned(), with.clone()));
+        Some("yes".to_owned())
     }
     fn camera(&self) -> Option<(u32, u32, Vec<u8>)> {
         None
@@ -511,4 +517,48 @@ fn knows_which_version_is_newer() {
         assert!(is_newer(version, than) && !is_newer(than, version), "{version} {than}");
     }
     assert!(!is_newer("0.1.0", "0.1.0") && !is_newer("0.1.0+2", "0.1.0"));
+}
+
+#[test]
+fn a_phone_gets_pushes_for_each_server_that_can() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut p = presenter(0);
+    p.paths.data = dir.path().to_owned();
+    let asked = |p: &Presenter<Fake>| std::mem::take(&mut *p.screen.asked.borrow_mut());
+    asked(&p);
+    p.now.mobile.push = true;
+    p.set_phone();
+    assert!(asked(&p).is_empty(), "the server has not said its key");
+    p.networks[0].push_key = Some("key".into());
+    p.set_phone();
+    assert_eq!(asked(&p), [("push-register".into(), json!({ "network": 1, "key": "key" }))]);
+    p.set_phone();
+    assert!(asked(&p).is_empty());
+    let shelf = ferrix_push::Shelf::load(dir.path());
+    assert!(shelf.show && shelf.get(1).unwrap().name == "Test");
+    p.networks[0].push_key = Some("another".into());
+    p.set_phone();
+    assert_eq!(asked(&p).len(), 1);
+    p.now.mobile.push = false;
+    p.set_phone();
+    assert_eq!(asked(&p), [("push-unregister".into(), json!({ "network": 1 }))]);
+    assert_eq!(ferrix_push::Shelf::load(dir.path()).networks().count(), 0);
+}
+
+#[test]
+fn a_phone_opens_a_conversation_once_it_is_there() {
+    let mut p = presenter(0);
+    p.request(serde_json::from_value(json!({ "do": "open", "id": "1/carol" })).unwrap());
+    assert!(p.phone.wants(&id("carol")));
+    p.update(Update::Buffers(vec![view("#a", 0), view("carol", 1)]));
+    assert!(!p.phone.wants(&id("carol")));
+}
+
+#[test]
+fn a_saved_file_goes_to_the_other_apps() {
+    let p = presenter(0);
+    let event = p.give(json!({ "what": "fetched", "path": "/data/x/a.txt", "folder": "file:///data/x/" }));
+    assert_eq!(event, json!({ "what": "fetched", "path": "Downloads/Ferrix/a.txt", "folder": "yes" }));
+    let other = json!({ "what": "fetched", "problem": null });
+    assert_eq!(p.give(other.clone()), other);
 }

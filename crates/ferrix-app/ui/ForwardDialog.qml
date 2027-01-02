@@ -3,13 +3,17 @@ import QtQuick.Controls
 import QtQuick.Layouts
 import "."
 
-// Sends a message once more, to another conversation.
+// Sends a message once more, to another conversation, or what another app
+// has shared.
 Dialog {
     id: dialog
 
     /// The text, and who wrote it.
     property var message: null
     property bool wasSecret: false
+    /// Files of another app.
+    property var files: []
+    readonly property bool sharing: !!message && !message.nick
     property var all: []
     property var chosen: null
     readonly property var found: {
@@ -18,10 +22,15 @@ Dialog {
     }
     signal told(string text)
 
-    title: qsTr("Forward a message")
+    title: sharing ? qsTr("Send with Ferrix") : qsTr("Forward a message")
 
+    function share(what) {
+        begin({ nick: "", text: what.text }, false);
+        files = what.files;
+    }
     function begin(what, secret) {
         message = what;
+        files = [];
         wasSecret = secret;
         chosen = null;
         search.text = "";
@@ -35,9 +44,15 @@ Dialog {
             return;
         // Each line of a quotation has a mark, so that nobody takes it for
         // the words of this person.
-        const text = named.checked ? qsTr("%1 wrote:").arg(message.nick) + "\n" + quote(message.text) : message.text;
-        Ferrix.ask("send", { id: chosen.id, text: text.startsWith("/") ? "/" + text : text, reply: null });
-        told(qsTr("Forwarded to %1.").arg(chosen.name));
+        const text = named.checked && !sharing ? qsTr("%1 wrote:").arg(message.nick) + "\n" + quote(message.text) : message.text;
+        for (const file of files)
+            Ferrix.ask("attach", { id: chosen.id, file: file });
+        if (text)
+            Ferrix.ask("send", { id: chosen.id, text: text.startsWith("/") ? "/" + text : text, reply: null });
+        if (sharing)
+            Ferrix.open(chosen.id);
+        else
+            told(qsTr("Forwarded to %1.").arg(chosen.name));
         close();
     }
     function quote(text) {
@@ -52,7 +67,11 @@ Dialog {
         Label {
             id: preview
             anchors { left: parent.left; right: parent.right; top: parent.top; margins: 8 }
-            text: dialog.message ? dialog.message.nick + ": " + dialog.message.text : ""
+            text: {
+                if (!dialog.sharing)
+                    return dialog.message ? dialog.message.nick + ": " + dialog.message.text : "";
+                return [dialog.message.text].concat(dialog.files.map(file => decodeURIComponent(file.toString().split("/").pop()))).filter(line => line).join("\n");
+            }
             maximumLineCount: 4
             elide: Text.ElideRight
         }
@@ -92,7 +111,7 @@ Dialog {
             }
         }
     }
-    Toggle { id: named; text: qsTr("Say who wrote it"); checked: true }
+    Toggle { id: named; visible: !dialog.sharing; text: qsTr("Say who wrote it"); checked: true }
     Label {
         visible: dialog.wasSecret && !!dialog.chosen && dialog.chosen.secret !== true
         Layout.fillWidth: true
@@ -103,6 +122,6 @@ Dialog {
 
     buttons: [
         TextButton { text: qsTr("Cancel"); onClicked: dialog.close() },
-        TextButton { text: qsTr("Forward"); kind: "primary"; enabled: !!dialog.chosen; onClicked: dialog.send() }
+        TextButton { text: dialog.sharing ? qsTr("Send") : qsTr("Forward"); kind: "primary"; enabled: !!dialog.chosen; onClicked: dialog.send() }
     ]
 }

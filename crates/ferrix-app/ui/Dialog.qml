@@ -17,12 +17,13 @@ Controls.Popup {
 
     parent: Controls.Overlay.overlay
     x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? (low ? parent.height - height : Math.round((parent.height - height) / 2)) : 0
+    y: parent ? (low ? parent.height - height : Math.round((parent.height - Ferrix.covered.bottom - height) / 2)) : 0
     width: low ? parent.width : Math.min(preferredWidth, parent ? parent.width - 24 : preferredWidth)
-    height: Math.min(implicitHeight, parent ? parent.height - 24 : implicitHeight)
+    height: Math.min(implicitHeight, parent ? parent.height - 24 - Ferrix.covered.top - (low ? 0 : Ferrix.covered.bottom) : implicitHeight)
     modal: true
     focus: true
     padding: 20
+    bottomPadding: 20 + (low ? Ferrix.covered.bottom : 0)
     closePolicy: Controls.Popup.CloseOnEscape
 
     // Otherwise Escape would go to whatever had the focus before.

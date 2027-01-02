@@ -1,9 +1,10 @@
 //! Notifications of the system.
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 mod bus;
 
 /// How the system knows Ferrix.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) const ID: &str = "chat.ferrix.Ferrix";
 
 /// Tells the system whose notifications will come.
@@ -37,7 +38,7 @@ pub(crate) fn show(
 ) {
     // Some systems understand markup in the body.
     let mut text = String::new();
-    if cfg!(all(unix, not(target_os = "macos"))) {
+    if cfg!(any(target_os = "linux", target_os = "freebsd")) {
         ferrix_irc::format::escape(body, &mut text);
     } else {
         text.push_str(body);
@@ -51,7 +52,7 @@ pub(crate) fn show(
     }
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn run(conversation: String, title: &str, body: &str, chosen: impl FnOnce(String)) {
     match bus::show(conversation, title, body) {
         Ok(Some(token)) => chosen(token),
@@ -60,7 +61,7 @@ fn run(conversation: String, title: &str, body: &str, chosen: impl FnOnce(String
     }
 }
 
-#[cfg(not(all(unix, not(target_os = "macos"))))]
+#[cfg(any(windows, target_os = "macos"))]
 fn run(_conversation: String, title: &str, body: &str, _chosen: impl FnOnce(String)) {
     let mut notification = notify_rust::Notification::new();
     #[cfg(windows)]
@@ -71,3 +72,7 @@ fn run(_conversation: String, title: &str, body: &str, _chosen: impl FnOnce(Stri
         tracing::info!("no notification: {error}");
     }
 }
+
+// There is no such thing without the help of Java, see `bridge.rs`.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+fn run(_conversation: String, _title: &str, _body: &str, _chosen: impl FnOnce(String)) {}

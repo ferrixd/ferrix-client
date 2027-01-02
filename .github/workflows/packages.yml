@@ -11,6 +11,7 @@ on:
       - .github/workflows/packages.yml
       - packaging/**
       - tools/xtask/**
+      - crates/ferrix-android/**
       - Cargo.lock
 
 concurrency:
@@ -116,7 +117,7 @@ jobs:
             libgl-dev libasound2-dev libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev \
             libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
-            libxkbcommon-x11-0 libegl1 libpulse-mainloop-glib0
+            libxkbcommon-x11-0 libegl1 libpulse-mainloop-glib0 libgstreamer-plugins-bad1.0-0
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
@@ -368,8 +369,124 @@ jobs:
           path: packages/*
           if-no-files-found: error
 
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/27.2.12479018
+      QT: 6.11.3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm ninja-build libgl-dev libclang-dev
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;27.2.12479018" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - uses: actions/cache@v6
+        id: qt
+        with:
+          path: ~/Qt
+          key: qt-android-${{ env.QT }}
+      # The action for it knows only one kit at a time.
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pipx install aqtinstall
+          aqt install-qt -O ~/Qt linux desktop "$QT" linux_gcc_64 -m qtmultimedia qtshadertools
+          aqt install-qt -O ~/Qt all_os android "$QT" android_arm64_v8a -m qtmultimedia qtshadertools
+          aqt install-qt -O ~/Qt all_os android "$QT" android_x86_64 -m qtmultimedia qtshadertools
+      - uses: actions/cache@v6
+        with:
+          path: target/mobile/vpx
+          key: libvpx-android-${{ hashFiles('packaging/mobile/libvpx.sh') }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          shared-key: packages-android
+      - name: Make the package
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package android
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: It starts
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: aosp_atd
+          arch: x86_64
+          disable-animations: true
+          script: sh packaging/mobile/smoke.sh target/packages/*-android-test.apk
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-pictures
+          path: target/smoke/*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android
+          path: target/packages/*
+          if-no-files-found: error
+
+  ios:
+    # Qt has a simulator only for these processors.
+    runs-on: macos-15-intel
+    env:
+      QT: 6.11.3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, x86_64-apple-ios
+      - uses: actions/cache@v6
+        id: qt
+        with:
+          path: ~/Qt
+          key: qt-ios-${{ env.QT }}
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pipx install aqtinstall
+          aqt install-qt -O ~/Qt mac desktop "$QT" clang_64 -m qtmultimedia qtshadertools
+          aqt install-qt -O ~/Qt mac ios "$QT" ios -m qtmultimedia qtshadertools
+      - uses: actions/cache@v6
+        with:
+          path: target/mobile/vpx
+          key: libvpx-ios-${{ hashFiles('packaging/mobile/libvpx.sh') }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          shared-key: packages-ios
+      - run: command -v nasm || brew install nasm
+      - name: Build it for the simulator
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask build --platform ios
+      - name: It starts
+        run: sh packaging/mobile/smoke-ios.sh target/mobile/ios/image/Payload/Ferrix.app
+      - name: Make the package
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package ios
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: ios-pictures
+          path: target/smoke/*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: ios
+          path: target/packages/*
+          if-no-files-found: error
+
   checksums:
-    needs: [deb, rpm, appimage, flatpak, windows, macos, freebsd]
+    needs: [deb, rpm, appimage, flatpak, windows, macos, freebsd, android, ios]
     runs-on: ubuntu-latest
     permissions:
       contents: read

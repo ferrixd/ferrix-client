@@ -20,11 +20,33 @@ Item {
         privacy: { strict: false, typing_indicators: true, sync_read_markers: true, external_media: false, local_search: false, load_pictures: true, strip_metadata: true },
         storage: { history_retention_days: 90, media_cache_mb: 500 },
         security: { lock_after_minutes: 0, lock_on_suspend: false, post_quantum: "prefer", minimum_tls_version: "1.3", allow_plaintext: false },
+        mobile: { push: false, stay_connected: false, download_on_mobile_data: false, system_colors: false },
         interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false, markdown: true, link_previews: true, show_list: true, list_width: 248, side_width: 280, colors: { background: "", accent: "", links: "" } }
     })
 
     /// Whether the system says that things should not move.
-    property bool lessMotion: false
+    property bool motionless: false
+    readonly property bool lessMotion: motionless || device.saving || device.still
+
+    /// What a phone says about itself: whether the connection costs something,
+    /// whether it saves power, whether a finger opens Ferrix (`on`, `off` or
+    /// `no`), its push services, and its colors. Elsewhere nothing of it.
+    property var device: noDevice
+    readonly property var noDevice: ({ phone: false, metered: false, saving: false, still: false, person: "no", push: [], pushed: "", accent: "", links: "" })
+    function askDevice(what, details) {
+        return core.device(what, JSON.stringify(details || {}));
+    }
+    /// The same where it may take a while, such as a question to the person.
+    /// The answer comes as `answered`.
+    function askPerson(what, details) {
+        ask("device", { what: what, details: details || {} });
+    }
+    /// What the bars of the system and the keyboard cover.
+    property var covered: ({ left: 0, top: 0, right: 0, bottom: 0, typing: false })
+    function readDevice() {
+        const text = askDevice("device");
+        device = text ? Object.assign({}, noDevice, JSON.parse(text), { phone: true }) : noDevice;
+    }
 
     /// Whether there is an icon next to the clock.
     property bool tray: false
@@ -87,6 +109,10 @@ Item {
             const event = JSON.parse(json);
             if (event.what === "fetched" && event.want !== "save" && event.want !== "content")
                 ferrix.keep(event);
+            if (event.what === "device" || event.what === "answered")
+                ferrix.readDevice();
+            else if (event.what === "insets")
+                ferrix.covered = event;
             ferrix.hear(event);
             ferrix.happened(event);
         }
@@ -100,6 +126,7 @@ Item {
         hits.attach("hits");
         marks.attach("marks");
         core.useLanguage(language);
+        readDevice();
         core.start();
     }
 
@@ -141,12 +168,12 @@ Item {
         return hours.from <= hours.until ? now >= hours.from && now < hours.until : now >= hours.from || now < hours.until;
     }
     property real chimed: 0
-    function notify(conversation, title, body) {
+    function notify(conversation, title, body, direct) {
         if (quiet())
             return;
-        core.notify(conversation, title, body);
+        core.notify(conversation, title, body, direct === true);
         // Not once per message when many come.
-        if (settings.general.notification_sound && !Phone.active && Date.now() - chimed > 3000) {
+        if (settings.general.notification_sound && !device.phone && !Phone.active && Date.now() - chimed > 3000) {
             chimed = Date.now();
             ask("chime", {});
         }
@@ -233,6 +260,8 @@ Item {
     }
     /// Whether a picture in a message is loaded without asking.
     function mayShow(address) {
+        if (device.metered && !settings.mobile.download_on_mobile_data)
+            return false;
         return (!settings.privacy || settings.privacy.load_pictures !== false) && mayLoad(address);
     }
     function picture(want, link) {
@@ -293,6 +322,14 @@ Item {
     /// The path of a file as the person knows it.
     function localPath(address) {
         return decodeURIComponent(address.toString().replace(/^file:\/\/(\/(?=[A-Za-z]:))?/, ""));
+    }
+
+    /// Opens a file that was saved, or the folder with it.
+    function show(address) {
+        if (device.phone)
+            askDevice("view", { address: address });
+        else
+            Qt.openUrlExternally(address);
     }
 
     function timeZone() {

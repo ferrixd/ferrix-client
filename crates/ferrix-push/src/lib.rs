@@ -80,7 +80,7 @@ impl Keys {
     /// The keys were damaged.
     pub fn public(&self) -> Result<String, PushError> {
         let public = self.private()?.compute_public_key().map_err(|_| PushError::Keys)?;
-        Ok(format!("p256dh={};auth={}", URL_SAFE_NO_PAD.encode(public.as_ref()), &*self.auth))
+        Ok(format!("p256dh={};auth={}", URL_SAFE_NO_PAD.encode(public.as_ref()), *self.auth))
     }
 
     /// Decrypts the body of a push (RFC 8291, with one record as RFC 8188

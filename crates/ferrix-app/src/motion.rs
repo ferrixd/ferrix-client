@@ -5,7 +5,7 @@ pub(crate) fn is_reduced() -> bool {
     system().unwrap_or(false)
 }
 
-#[cfg(all(unix, not(target_os = "macos")))]
+#[cfg(any(target_os = "linux", target_os = "freebsd"))]
 fn system() -> Option<bool> {
     use futures_lite::future::block_on;
     use zbus::{Connection, OwnedVariant, Variant};
@@ -60,7 +60,8 @@ fn system() -> Option<bool> {
     Some(answer.stdout.trim_ascii() == b"1")
 }
 
-#[cfg(not(any(unix, windows)))]
+// Android says it with the rest about the device.
+#[cfg(any(target_os = "android", target_os = "ios"))]
 fn system() -> Option<bool> {
     None
 }

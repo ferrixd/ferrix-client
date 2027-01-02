@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messages">Messages to you</string>
+    <string name="mentions">Mentions in channels</string>
+    <string name="calls">Calls</string>
+    <string name="running">Ferrix is running</string>
+    <string name="answer">Answer</string>
+    <string name="new_message">A new message</string>
+    <string name="connected">Ferrix stays connected</string>
+    <string name="in_call">Call with %1$s</string>
+    <string name="front">Front camera</string>
+    <string name="back">Back camera</string>
+    <string name="person_title">Unlock Ferrix</string>
+    <string name="person_passphrase">Use the passphrase</string>
+</resources>

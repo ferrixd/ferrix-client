@@ -16,6 +16,8 @@
 | `ferrix-e2ee` | Encrypted messages: keys, devices, trust, and groups of MLS |
 | `ferrix-calls` | The signals, keys and connections of calls: WebRTC between two people, in a mesh, and with a LiveKit server |
 | `ferrix-audio` | Plays sound, records voice messages, and is the ears and the mouth of calls |
+| `ferrix-push` | Reads pushes of a server (RFC 8291) without the rest of Ferrix |
+| `ferrix-android` | The way to Java and back, on Android |
 | `ferrix-passkey` | Security keys with USB (CTAP 2) and the passkeys of Windows |
 | `ferrix-video` | Camera, screen, and the coding of pictures with VP8 |
 | `ferrix-core` | `Session`: what one connection means. `Engine`: runs all of them |

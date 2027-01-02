@@ -73,14 +73,16 @@ pub(super) fn port(lock: &str) -> Result<String, String> {
     Ok(format!("CARGO_CRATES=\t{}\n", named.collect::<Vec<_>>().join(" \\\n\t\t")))
 }
 
-/// Everything that `ferrix-app` has in it on this system, apart from our own.
-pub(super) fn crates() -> Result<Vec<Crate>, String> {
+/// Everything that `ferrix-app` has in it on a system, apart from our own.
+/// Without a name, that is this one.
+pub(super) fn crates(target: Option<&str>) -> Result<Vec<Crate>, String> {
     let host = output(Command::new("rustc").arg("-vV"))?;
     let host = host.lines().find_map(|line| line.strip_prefix("host: ")).ok_or("rustc names no host")?;
+    let target = target.unwrap_or(host);
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let text = output(
         Command::new(cargo)
-            .args(["metadata", "--locked", "--format-version", "1", "--filter-platform", host])
+            .args(["metadata", "--locked", "--format-version", "1", "--filter-platform", target])
             .current_dir(crate::root()),
     )?;
     let all: Metadata = serde_json::from_str(&text).map_err(|error| format!("cargo metadata: {error}"))?;
@@ -93,8 +95,8 @@ pub(super) fn crates() -> Result<Vec<Crate>, String> {
             continue;
         }
         for dep in needs.get(id).map(|node| node.deps.as_slice()).unwrap_or_default() {
-            // A tool for the build, but what it builds is OpenSSL.
-            let inside = dep.name == "openssl_src";
+            // Tools for the build, but what they build is in the program.
+            let inside = dep.name == "openssl_src" || dep.name == "sqlcipher_src";
             if inside || dep.dep_kinds.iter().any(|kind| kind.kind.is_none()) {
                 next.push(&dep.pkg);
             }
@@ -154,8 +156,8 @@ fn expression(license: &str) -> String {
 
 /// Puts the licenses of everything that is in the package into a directory.
 /// With `all`, Qt and other libraries are in it, too.
-pub(super) fn put(dir: &Path, all: bool) -> Result<(), String> {
-    write(&dir.join("THIRD-PARTY.txt"), notices(&crates()?))?;
+pub(super) fn put(dir: &Path, all: bool, target: Option<&str>) -> Result<(), String> {
+    write(&dir.join("THIRD-PARTY.txt"), notices(&crates(target)?))?;
     if !all {
         return Ok(());
     }
@@ -228,7 +230,7 @@ mod tests {
 
     #[test]
     fn nothing_is_forgotten() {
-        let crates = crates().unwrap();
+        let crates = crates(None).unwrap();
         let has = |name: &str| crates.iter().any(|one| one.name == name);
         assert!(has("rustls") && has("openssl-src"));
         // Of this project, and only for tests and builds.
@@ -240,7 +242,7 @@ mod tests {
             assert!(!license.is_empty() && !strict(&license), "{} has the license {license:?}", one.name);
         }
         let notices = notices(&crates);
-        assert!(notices.contains("SQLCipher") || notices.contains("Zetetic"));
+        assert!(notices.contains("ZETETIC LLC"));
         assert!(notices.contains("Apache License"));
         let bill: Value = serde_json::from_str(&bill(&crates).unwrap()).unwrap();
         assert!(bill["components"].as_array().unwrap().len() >= crates.len());

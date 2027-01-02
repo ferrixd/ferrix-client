@@ -1,7 +1,7 @@
 //! Pictures of a call: camera, screen and VP8.
 
-// Nothing gives pictures there yet; see `take/none.rs`.
-#![cfg_attr(target_os = "freebsd", allow(dead_code))]
+// Not every system gives pictures in all of these forms; see `take.rs`.
+#![cfg_attr(any(target_os = "freebsd", target_os = "android", target_os = "ios"), allow(dead_code))]
 
 mod codec;
 mod picture;
@@ -19,10 +19,10 @@ pub enum VideoError {
     /// The screen or window to show is gone.
     #[error("this cannot be shown any more")]
     Gone,
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(not(any(target_os = "freebsd", target_os = "android", target_os = "ios")))]
     #[error("the camera does not work: {0}")]
     Camera(#[from] nokhwa::NokhwaError),
-    #[cfg(not(target_os = "freebsd"))]
+    #[cfg(not(any(target_os = "freebsd", target_os = "android", target_os = "ios")))]
     #[error("the screen cannot be recorded: {0}")]
     Screen(#[from] xcap::XCapError),
     #[error("{0}")]

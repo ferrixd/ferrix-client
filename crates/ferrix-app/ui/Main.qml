@@ -21,6 +21,16 @@ ApplicationWindow {
     property bool quits: false
     /// A link that came before the networks were there.
     property var place: null
+    /// What another app wants to send with Ferrix: `{text, files}`.
+    property var shared: null
+    /// Android shows only a small window, with the call.
+    property bool small: false
+    /// What the system covers of the window, unless the toolkit keeps its
+    /// content away from there already.
+    readonly property real coveredTop: Math.max(0, Ferrix.covered.top - contentItem.y)
+    readonly property real coveredBottom: Math.max(0, Ferrix.covered.bottom - (height - contentItem.y - contentItem.height))
+    readonly property real coveredLeft: Math.max(0, Ferrix.covered.left - contentItem.x)
+    readonly property real coveredRight: Math.max(0, Ferrix.covered.right - (width - contentItem.x - contentItem.width))
     /// The pane on the right: `members`, `search`, `inbox` or nothing.
     property string side: roomy ? "members" : ""
     /// Whether the administration of the server is open.
@@ -64,6 +74,7 @@ ApplicationWindow {
         if (!Ferrix.startsHidden || !Ferrix.tray)
             show();
         Ferrix.start();
+        Ferrix.askDevice("bars", { light: lightBars });
         for (const link of desktop.waiting())
             follow(link);
     }
@@ -133,6 +144,23 @@ ApplicationWindow {
         place = null;
         linkDialog.begin(found);
     }
+
+    /// Asks where to what another app has shared, once there is a place.
+    function takeShared() {
+        if (!shared || !ready)
+            return;
+        if (Ferrix.networks.size() < Ferrix.overview.networks) {
+            shareTimer.start();
+            return;
+        }
+        const it = shared;
+        shared = null;
+        forwardDialog.share(it);
+    }
+    onReadyChanged: takeShared()
+    readonly property bool lightBars: !Theme.dark
+    onLightBarsChanged: Ferrix.askDevice("bars", { light: lightBars })
+    Timer { id: shareTimer; interval: 50; onTriggered: window.takeShared() }
 
     Timer { id: placeTimer; interval: 50; onTriggered: window.tryPlace() }
     Desktop {
@@ -206,7 +234,7 @@ ApplicationWindow {
                     toast.show(qsTr("There is a newer Ferrix: %1").arg(event.version), qsTr("Show"), () => Qt.openUrlExternally("https://github.com/ferrixd/ferrix-client/releases"));
                 break;
             case "motion":
-                Ferrix.lessMotion = event.reduced;
+                Ferrix.motionless = event.reduced;
                 break;
             case "refused":
                 toast.show(event.detail);
@@ -279,14 +307,28 @@ ApplicationWindow {
                 if (event.problem)
                     toast.show(Ferrix.fileProblem(event.problem));
                 else
-                    toast.show(event.program ? qsTr("Saved: %1. This is a program: open it only if you trust whoever sent it.").arg(event.path) : qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
+                    toast.show(event.program ? qsTr("Saved: %1. This is a program: open it only if you trust whoever sent it.").arg(event.path) : qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Ferrix.show(event.folder));
                 break;
             case "mentioned":
                 if (window.active || Ferrix.quiet())
                     break;
                 window.alert(0);
                 if (Ferrix.settings.general.notifications !== "off")
-                    Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"));
+                    Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"), event.direct === true);
+                break;
+            case "link":
+                window.follow(event.link);
+                break;
+            case "shared":
+                window.shared = event;
+                window.takeShared();
+                break;
+            case "small":
+                window.small = event.on;
+                break;
+            case "refuse-calls":
+                for (const call of Ferrix.calls.ringing)
+                    Ferrix.ask("call", { network: call.network, call: { call: "reject", id: call.id } });
                 break;
             case "woke":
                 if (event.slept && Ferrix.settings.security.lock_on_suspend && Ferrix.overview.protected === true && Ferrix.overview.stage === "ready")
@@ -333,6 +375,7 @@ ApplicationWindow {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
+        anchors.bottomMargin: window.coveredBottom
         tab: window.tab
         onChosen: tab => {
             conversation.saveDraft();
@@ -346,7 +389,10 @@ ApplicationWindow {
     RowLayout {
         id: panes
         anchors.fill: parent
-        anchors.bottomMargin: phoneBar.visible ? phoneBar.height : 0
+        anchors.topMargin: window.coveredTop
+        anchors.leftMargin: window.coveredLeft
+        anchors.rightMargin: window.coveredRight
+        anchors.bottomMargin: window.coveredBottom + (phoneBar.visible ? phoneBar.height : 0)
         spacing: 0
         visible: window.ready
 
@@ -525,6 +571,8 @@ ApplicationWindow {
 
     StartPage {
         anchors.fill: parent
+        anchors.topMargin: window.coveredTop
+        anchors.bottomMargin: window.coveredBottom
         visible: !window.ready
         // Once, before the first network.
         onAddRequested: Ferrix.settings.general.set_up ? networkDialog.begin(null) : setupDialog.begin()
@@ -538,7 +586,7 @@ ApplicationWindow {
         active: !!Phone.active && !(conversation.visible && conversation.hasCall)
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: 64
+        anchors.topMargin: 64 + window.coveredTop
         anchors.rightMargin: 14
         z: 8
         width: Math.min(320, parent.width - 28)
@@ -560,7 +608,7 @@ ApplicationWindow {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 20
+        anchors.topMargin: 20 + window.coveredTop
         z: 20
         width: Math.min(440, parent.width - 24)
         spacing: 10
@@ -603,6 +651,19 @@ ApplicationWindow {
         }
     }
 
+    // Only the call, while Android makes the window small.
+    Rectangle {
+        anchors.fill: parent
+        z: 50
+        visible: window.small && !!Phone.active
+        color: "#000000"
+        Loader {
+            anchors.fill: parent
+            active: parent.visible
+            sourceComponent: CallTile { key: Phone.main || "me/camera"; radius: 0; small: true }
+        }
+    }
+
     // One picture in a small window that stays in front, where the desktop
     // lets it.
     Window {
@@ -630,7 +691,7 @@ ApplicationWindow {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 96
+        anchors.bottomMargin: 96 + window.coveredBottom
         z: 10
     }
 

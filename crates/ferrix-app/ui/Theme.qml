@@ -41,7 +41,14 @@ QtObject {
     }
     readonly property string name: wanted === "system" ? (systemIsDark ? "dark" : "light") : wanted
     /// The own colors of the person, which a theme for high contrast does not take.
-    readonly property var own: name === "high-contrast" ? ({}) : Ferrix.settings.interface.colors || ({})
+    readonly property var own: {
+        if (name === "high-contrast")
+            return {};
+        const chosen = Ferrix.settings.interface.colors || {};
+        if (!Ferrix.settings.mobile.system_colors || !Ferrix.device.accent)
+            return chosen;
+        return { background: chosen.background, accent: Ferrix.device.accent, links: Ferrix.device.links };
+    }
     readonly property bool dark: own.background ? luminance(own.background) < 0.18 : name !== "light"
     readonly property var colors: {
         const base = palettes[own.background ? (dark ? "dark" : "light") : name];

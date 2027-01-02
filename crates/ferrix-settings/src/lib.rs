@@ -22,6 +22,7 @@ pub struct Settings {
     pub privacy: Privacy,
     pub calls: Calls,
     pub storage: Storage,
+    pub mobile: Mobile,
     /// Other keys for an action, such as `switch = "Ctrl+G"`; empty for none.
     /// The interface knows the actions.
     pub keys: BTreeMap<String, String>,
@@ -356,6 +357,21 @@ impl Default for Storage {
     }
 }
 
+/// What matters only on a phone.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Mobile {
+    /// Let the servers send messages through a push service while Ferrix is
+    /// not connected. The service learns when there is something, and not what.
+    pub push: bool,
+    /// Keep the connections while nobody looks at Ferrix.
+    pub stay_connected: bool,
+    /// Load pictures by itself also where the connection may cost something.
+    pub download_on_mobile_data: bool,
+    /// Take the colors of the system in place of those of the theme.
+    pub system_colors: bool,
+}
+
 /// Why the settings could not be read or written.
 #[derive(Debug, thiserror::Error)]
 pub enum SettingsError {
@@ -440,6 +456,7 @@ impl Settings {
                 strip_metadata: true,
             };
             all.interface.link_previews = false;
+            all.mobile.push = false;
             if all.general.notifications == Notifications::Text {
                 all.general.notifications = Notifications::Sender;
             }

@@ -114,7 +114,12 @@ pub(crate) mod qobject {
         /// Shows a notification of the system. A click on it opens the
         /// conversation.
         #[qinvokable]
-        fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString);
+        fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString, direct: bool);
+
+        /// Asks the phone for something; see `system.rs`. Nothing if this is
+        /// none.
+        #[qinvokable]
+        fn device(self: &Core, what: &QString, json: &QString) -> QString;
 
         /// Where a link from outside leads, as JSON.
         #[qinvokable]
@@ -289,6 +294,7 @@ pub struct CoreRust {
 impl Drop for CoreRust {
     fn drop(&mut self) {
         // Without a sender the presenter ends, and with it the connections.
+        crate::system::hang_up();
         self.requests = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -302,6 +308,12 @@ impl qobject::Core {
         let models = std::mem::take(&mut *MODELS.lock().unwrap_or_else(PoisonError::into_inner));
         let screen = QtScreen { core: self.qt_thread(), models };
         let (requests, receiver) = mpsc::unbounded_channel();
+        // The system speaks as the interface does, or as the presenter.
+        let (to, core) = (requests.clone(), self.qt_thread());
+        crate::system::listen(move |json| match serde_json::from_str::<Request>(&json) {
+            Ok(request) => drop(to.send(request)),
+            Err(_) => drop(core.queue(move |core| core.happened(QString::from(&json)))),
+        });
         let presenter = Presenter::new(screen, paths.clone());
         let thread = std::thread::Builder::new().name("ferrix-presenter".into()).spawn(move || {
             match tokio::runtime::Builder::new_current_thread().build() {
@@ -379,8 +391,13 @@ impl qobject::Core {
 
     #[allow(clippy::unused_self)]
     fn buzz(&self) {
-        #[cfg(target_os = "android")]
-        crate::android::buzz();
+        crate::system::ask("buzz", &serde_json::json!({}));
+    }
+
+    #[allow(clippy::unused_self)]
+    fn device(&self, what: &QString, json: &QString) -> QString {
+        let with = serde_json::from_str(&json.to_string()).unwrap_or_default();
+        QString::from(crate::system::ask(&what.to_string(), &with).as_deref().unwrap_or_default())
     }
 
     #[allow(clippy::unused_self)]
@@ -424,8 +441,16 @@ impl qobject::Core {
         QString::from(&crate::clock::here().unwrap_or_default())
     }
 
-    fn notify(&self, conversation: &QString, title: &QString, body: &QString) {
+    fn notify(&self, conversation: &QString, title: &QString, body: &QString, direct: bool) {
         let id = conversation.to_string();
+        if cfg!(target_os = "android") {
+            let it = serde_json::json!({
+                "id": id, "title": title.to_string(), "body": body.to_string(), "direct": direct,
+                "answer": true,
+            });
+            crate::system::ask("notify", &it);
+            return;
+        }
         let requests = self.requests.clone();
         let core = self.qt_thread();
         let chosen = {
@@ -616,6 +641,10 @@ impl Screen for QtScreen {
             Some(it) => qobject::show_picture(&name, it.width, it.height, &it.rgbx),
             None => qobject::show_picture(&name, 0, 0, &[]),
         })
+    }
+
+    fn system(&self, what: &str, with: &serde_json::Value) -> Option<String> {
+        crate::system::ask(what, with)
     }
 
     fn camera(&self) -> Option<(u32, u32, Vec<u8>)> {

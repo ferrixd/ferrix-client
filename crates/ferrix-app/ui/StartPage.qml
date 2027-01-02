@@ -17,6 +17,13 @@ Rectangle {
 
     color: Theme.background
 
+    readonly property bool byPerson: stage === "locked" && Ferrix.device.person === "on"
+    function unlockByPerson() {
+        if (byPerson)
+            Ferrix.askPerson("person-unlock");
+    }
+    onByPersonChanged: unlockByPerson()
+
     function unlock() {
         if (!isNew && stage !== "locked")
             return;
@@ -128,6 +135,13 @@ Rectangle {
             text: page.stage === "ready" ? qsTr("Add a network") : page.isNew ? qsTr("Continue") : page.waiting ? qsTr("Opening…") : qsTr("Unlock")
             onClicked: page.stage === "ready" ? page.addRequested() : page.unlock()
         }
+        TextButton {
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.byPerson
+            enabled: !page.waiting
+            text: qsTr("Unlock with finger or face")
+            onClicked: page.unlockByPerson()
+        }
         Row {
             Layout.alignment: Qt.AlignHCenter
             visible: page.stage === "ready" || page.isNew
@@ -158,8 +172,10 @@ Rectangle {
             kind: "danger"
             text: asked ? qsTr("Really delete everything here") : qsTr("Delete everything…")
             onClicked: {
-                if (asked)
+                if (asked) {
+                    Ferrix.askPerson("person-off");
                     Ferrix.ask("wipe", {});
+                }
                 asked = !asked;
             }
         }

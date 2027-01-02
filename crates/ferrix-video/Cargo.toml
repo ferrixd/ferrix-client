@@ -21,8 +21,12 @@ tracing.workspace = true
 vpx-rs = "0.2"
 yuv = "0.8"
 
-# nokhwa and xcap do not know FreeBSD.
-[target.'cfg(not(target_os = "freebsd"))'.dependencies]
+[target.'cfg(target_os = "android")'.dependencies]
+ferrix-android.workspace = true
+serde_json.workspace = true
+
+# nokhwa and xcap do not know the others.
+[target.'cfg(not(any(target_os = "freebsd", target_os = "android", target_os = "ios")))'.dependencies]
 nokhwa = { version = "0.10.11", default-features = false, features = ["input-native"] }
 xcap = { version = "0.11", default-features = false }
 # For the pictures of cameras.

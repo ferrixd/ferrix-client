@@ -194,5 +194,11 @@ state = "implemented"
 note = "Built, tested and started in CI; not tried by hand. On FreeBSD, calls have no camera and no screen of one's own. Clicking a notification opens its conversation only on Linux and FreeBSD."
 
 [[feature]]
-name = "Android and iOS"
+name = "Android"
+state = "implemented"
+note = "The whole app, with an interface for phones, pushes through UnifiedPush, answers in notifications, calls in the background, sharing, and unlocking with a finger or the face. Built and started in an emulator in CI; not tried on a real phone. Security keys and the passkeys of Android cannot be used; those that Ferrix keeps itself can."
+
+[[feature]]
+name = "iOS"
 state = "planned"
+note = "Begun: built and started in a simulator in CI, without a signature, and never tried on a phone. Pushes (APNs), the telephone of the system (CallKit), the camera and the screen are missing."

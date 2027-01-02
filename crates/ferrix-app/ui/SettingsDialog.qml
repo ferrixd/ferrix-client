@@ -84,6 +84,14 @@ Dialog {
         options: [{ value: "modern", name: qsTr("Modern") }, { value: "compact", name: qsTr("Compact") }, { value: "classic", name: qsTr("Classic") }]
         onChosen: value => Ferrix.change({ interface: { layout: value } })
     }
+    Toggle {
+        visible: Ferrix.device.accent !== ""
+        text: qsTr("Colors of the system")
+        hint: qsTr("Buttons, headings and links look like the rest of this phone.")
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        checked: dialog.settings.mobile.system_colors
+        onClicked: Ferrix.change({ mobile: { system_colors: checked } })
+    }
     ColorField {
         label: qsTr("Color of buttons and headings")
         value: dialog.settings.interface.colors.accent
@@ -203,6 +211,50 @@ Dialog {
             problem: dialog.isClock(text) ? "" : qsTr("A time such as 22:00")
             input.onEditingFinished: dialog.saveQuiet(true)
         }
+    }
+
+    // What only a phone can do.
+    Heading { visible: Ferrix.device.phone; text: qsTr("While Ferrix is not open") }
+    Toggle {
+        visible: Ferrix.device.phone
+        text: qsTr("Notify me through a push service")
+        hint: Ferrix.device.push.length === 0 ? qsTr("This needs an app that receives pushes, such as ntfy from F-Droid or the Play Store. Ferrix does not use the service of Google.") : qsTr("The server sends messages for you through an app on this phone. They are encrypted: the service learns when something comes, and not what. Each server must be able to do it.")
+        enabled: checked || (Ferrix.device.push.length > 0 && dialog.settings.privacy.strict !== true)
+        checked: dialog.settings.mobile.push
+        onClicked: {
+            if (checked)
+                Ferrix.askPerson("may-notify");
+            Ferrix.change({ mobile: { push: checked } });
+        }
+    }
+    Choice {
+        visible: Ferrix.device.phone && dialog.settings.mobile.push && Ferrix.device.push.length > 1
+        label: qsTr("The app that receives them")
+        value: Ferrix.device.pushed
+        options: Ferrix.device.push.map(service => ({ value: service.name, name: service.title }))
+        onChosen: value => {
+            Ferrix.askDevice("push-service", { name: value });
+            Ferrix.readDevice();
+            Ferrix.ask("push-anew", {});
+        }
+    }
+    Toggle {
+        visible: Ferrix.device.phone
+        text: qsTr("Stay connected")
+        hint: qsTr("Android shows that Ferrix runs, and it needs more power. With pushes, this is not needed.")
+        checked: dialog.settings.mobile.stay_connected
+        onClicked: {
+            if (checked)
+                Ferrix.askPerson("may-notify");
+            Ferrix.change({ mobile: { stay_connected: checked } });
+        }
+    }
+    Toggle {
+        visible: Ferrix.device.phone
+        text: qsTr("Load pictures on mobile data")
+        hint: qsTr("Otherwise a picture is loaded when you tap it, unless there is a network without a limit.")
+        checked: dialog.settings.mobile.download_on_mobile_data
+        onClicked: Ferrix.change({ mobile: { download_on_mobile_data: checked } })
     }
 
     Heading { text: qsTr("Privacy") }
@@ -347,6 +399,21 @@ Dialog {
         spacing: 8
         TextButton { text: dialog.isProtected ? qsTr("Change the passphrase…") : qsTr("Set a passphrase…"); onClicked: dialog.passphraseRequested("set") }
         TextButton { visible: dialog.isProtected; text: qsTr("Remove the passphrase…"); onClicked: dialog.passphraseRequested("remove") }
+    }
+    Toggle {
+        visible: Ferrix.device.person !== "no"
+        text: qsTr("Unlock with finger or face")
+        hint: dialog.isProtected ? "" : qsTr("This needs a passphrase.")
+        enabled: dialog.isProtected
+        checked: Ferrix.device.person === "on"
+        onClicked: {
+            const on = checked;
+            checked = Qt.binding(() => Ferrix.device.person === "on");
+            if (on)
+                dialog.passphraseRequested("person");
+            else
+                Ferrix.askPerson("person-off");
+        }
     }
     Choice {
         label: qsTr("Lock Ferrix when nobody uses it")

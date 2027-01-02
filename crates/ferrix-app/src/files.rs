@@ -13,13 +13,17 @@ use ferrix_irc::format;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::request;
+use crate::{request, system};
 
 /// More files than this are not shown below one message.
 const MOST: usize = 3;
 
 /// The file behind `file:///…`, as the toolkit names it.
 pub(crate) fn path(address: &str) -> Option<PathBuf> {
+    if address.starts_with("content:") {
+        // Android gives out no paths: this is a copy.
+        return system::ask("take", &json!({ "address": address })).map(PathBuf::from);
+    }
     url::Url::parse(address).ok()?.to_file_path().ok()
 }
 
@@ -36,7 +40,14 @@ fn is_program(path: &std::path::Path) -> bool {
     RUN.split_ascii_whitespace().any(|known| known.eq_ignore_ascii_case(extension))
 }
 
+/// There is no way to it yet.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) fn from_clipboard() -> Option<Source> {
+    None
+}
+
 /// The picture in the clipboard.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn from_clipboard() -> Option<Source> {
     let image = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_image()) {
         Ok(image) => image,

@@ -62,7 +62,7 @@ Sheet {
     SheetItem {
         visible: !sheet.later && !!sheet.message.msgid && Ferrix.current.canWrite === true
         symbol: "reply"
-        text: qsTr("Answer")
+        text: qsTr("Reply")
         onClicked: sheet.run(row => row.replyRequested())
     }
     SheetItem {

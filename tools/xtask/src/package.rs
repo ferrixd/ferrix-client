@@ -1,6 +1,7 @@
 //! Makes packages to install. Each kind is made on the system that it is for.
 
 mod licenses;
+mod phones;
 mod systems;
 
 use std::fs;
@@ -9,11 +10,26 @@ use std::process::Command;
 
 use crate::{cargo, run, target};
 
-pub(crate) const KINDS: &str = "deb, rpm, appimage, windows, macos, freebsd, or tree <directory>";
+pub(crate) const KINDS: &str =
+    "deb, rpm, appimage, windows, macos, freebsd, android, ios, or tree <directory>";
 
 /// How the program is called on all desktops and in all stores.
 const ID: &str = "chat.ferrix.Ferrix";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
+
+/// An app for a phone. Without `release`, one for trying things out.
+pub(crate) fn phone(name: &str, release: bool) -> Result<(), String> {
+    let out = absolute(&target().join("packages"))?;
+    create(&out)?;
+    let work = absolute(&target().join("mobile").join(name))?;
+    let file = match name {
+        "android" => phones::android(&work, &out, release),
+        "ios" => phones::ios(&work, &out, release),
+        _ => return Err(format!("There is no platform {name}, only: android, ios")),
+    }?;
+    println!("{}", out.join(file).display());
+    Ok(())
+}
 
 pub(crate) fn make(kind: &str) -> Result<(), String> {
     let out = target().join("packages");
@@ -32,9 +48,15 @@ pub(crate) fn make(kind: &str) -> Result<(), String> {
         "windows" => systems::windows(&work, &out),
         "macos" => systems::macos(&work, &out),
         "freebsd" => systems::freebsd(&work, &out),
+        "android" => phones::android(&work, &out, true),
+        "ios" => phones::ios(&work, &out, true),
         _ => return Err(format!("There is no package {kind}, only: {KINDS}")),
     }?;
-    let crates = licenses::crates()?;
+    let crates = match kind {
+        "android" => licenses::crates(Some("aarch64-linux-android")),
+        "ios" => licenses::crates(Some("aarch64-apple-ios")),
+        _ => licenses::crates(None),
+    }?;
     let bill = out.join(format!("{}.cdx.json", file.trim_end_matches(".tar")));
     write(&bill, licenses::bill(&crates)?)?;
     println!("{}", out.join(file).display());
@@ -70,7 +92,7 @@ fn usual(root: &Path, prefix: &str, all: bool) -> Result<(), String> {
     let icons = share.join("icons/hicolor");
     copy(&source.join("icon.svg"), &icons.join(format!("scalable/apps/{ID}.svg")))?;
     copy(&linux.join("icon.png"), &icons.join(format!("256x256/apps/{ID}.png")))?;
-    licenses::put(&share.join("doc/ferrix"), all)
+    licenses::put(&share.join("doc/ferrix"), all, None)
 }
 
 /// The app as it goes to others.

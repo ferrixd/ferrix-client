@@ -142,7 +142,7 @@ impl<S: Screen> Presenter<S> {
         if self.studio.is_none() {
             return;
         }
-        let settings = &self.settings.calls;
+        let settings = self.settings.calls.clone();
         let devices = Devices {
             microphone: settings.microphone.clone(),
             speaker: settings.speaker.clone(),
@@ -179,6 +179,19 @@ impl<S: Screen> Presenter<S> {
             scene.microphone = look.audio;
             scene.camera = look.video;
         }
+        if !scene.microphone {
+            self.microphone_off();
+        } else if !self.may_listen() {
+            scene.microphone = false;
+        }
+        let active = self
+            .active()
+            .and_then(|(_, view)| Some((format::clean(&view.active.as_ref()?.peer), view.local.video)));
+        let caller = self.calls.views.iter().flat_map(|(_, view)| &view.ringing).next();
+        let caller = caller.map(|it| {
+            (format::clean(&it.from), it.channel.as_deref().map(format::clean).unwrap_or_default())
+        });
+        self.tell_call(active, caller);
         let rings = self.calls.views.iter().any(|(_, view)| !view.ringing.is_empty());
         // Not in the middle of another call.
         if rings && self.active().is_none() && settings.ring {
