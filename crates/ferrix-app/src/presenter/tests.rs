@@ -556,6 +556,9 @@ fn a_phone_opens_a_conversation_once_it_is_there() {
     p.request(serde_json::from_value(json!({ "do": "open", "id": "1/dora" })).unwrap());
     p.buffers.push(view("dora", 1));
     assert!(p.open_wanted(), "the last one is not opened after it");
+    assert!(p.open_wanted(), "nor while the core has not answered");
+    p.update(Update::Opened { buffer: id("dora"), draft: String::new() });
+    assert!(!p.open_wanted());
 }
 
 #[test]

@@ -22,6 +22,8 @@ pub(super) struct Phone {
     microphone: Option<bool>,
     /// A conversation to open as soon as it is there.
     wanted: Option<BufferId>,
+    /// The one that the core was asked for last, until it has answered.
+    opening: Option<BufferId>,
 }
 
 #[cfg(test)]
@@ -38,9 +40,10 @@ impl<S: Screen> Presenter<S> {
     /// Opens a conversation, also if the database is not open yet.
     /// Whether it is there already.
     pub(super) fn open_soon(&mut self, id: BufferId) -> bool {
-        let there = self.stage == Stage::Ready && self.buffers.iter().any(|b| b.id == id);
+        let there = self.stage == Stage::Ready && self.has(&id);
         if there {
             self.phone.wanted = None;
+            self.phone.opening = Some(id.clone());
             self.send(Command::Open(Some(id)));
         } else {
             self.phone.wanted = Some(id);
@@ -48,8 +51,19 @@ impl<S: Screen> Presenter<S> {
         there
     }
 
+    /// Opens what was asked for, if it is there now. Whether something is
+    /// about to open.
     pub(super) fn open_wanted(&mut self) -> bool {
         self.phone.wanted.take().is_some_and(|id| self.open_soon(id))
+            || self.phone.opening.as_ref().is_some_and(|id| self.has(id))
+    }
+
+    pub(super) fn opened(&mut self) {
+        self.phone.opening = None;
+    }
+
+    fn has(&self, id: &BufferId) -> bool {
+        self.buffers.iter().any(|b| b.id == *id)
     }
 
     /// The person sees the open conversation: its notification can go.

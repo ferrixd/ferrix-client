@@ -71,6 +71,11 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        // Below the bars of Android as well, on every version of it, as
+        // FerrixActivity wants it. Otherwise Qt changes that back later, and
+        // the window keeps the wrong height.
+        if (Qt.platform.os === "android")
+            flags |= Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint;
         // In the background, the icon is the only way to the window.
         if (!Ferrix.startsHidden || !Ferrix.tray)
             show();

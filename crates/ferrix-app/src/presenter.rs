@@ -647,6 +647,7 @@ impl<S: Screen> Presenter<S> {
                 self.show_calls();
             }
             Update::Opened { buffer, draft } => {
+                self.opened();
                 self.unread = self.buffers.iter().find(|b| b.id == buffer).map_or(0, |b| b.unread);
                 self.first_unread = None;
                 self.last.insert(buffer.network, buffer.key.clone());
