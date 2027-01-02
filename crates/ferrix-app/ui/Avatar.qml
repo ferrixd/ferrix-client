@@ -31,7 +31,7 @@ Rectangle {
         anchors.fill: parent
         visible: !!parent.loaded && !!parent.loaded.source
         source: visible ? parent.loaded.source : ""
-        mipmap: true
+        mipmap: Ferrix.shrinks
     }
     Text {
         visible: !parent.loaded || !parent.loaded.source
