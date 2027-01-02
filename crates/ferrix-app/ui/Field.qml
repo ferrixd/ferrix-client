@@ -23,6 +23,7 @@ ColumnLayout {
     Layout.alignment: Qt.AlignTop
 
     Label {
+        visible: text !== ""
         text: field.label
         color: Theme.muted
         font.pixelSize: Theme.small

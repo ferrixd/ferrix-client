@@ -49,6 +49,7 @@ ColumnLayout {
             label: ""
             text: field.value
             placeholder: "#3366cc"
+            input.Accessible.name: field.label
             input.onEditingFinished: {
                 const text = own.text.trim();
                 if (/^(#[0-9a-f]{6})?$/i.test(text) && text !== field.value)

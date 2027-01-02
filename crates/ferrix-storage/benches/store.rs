@@ -1,6 +1,8 @@
 //! What a click on a conversation and a search wait for. With very many
 //! messages, see the example `measure`.
 
+#![expect(clippy::expect_used, reason = "nobody waits for a measurement that cannot begin")]
+
 use criterion::{BatchSize, Criterion, criterion_group, criterion_main};
 use ferrix_storage::{ChatMessage, Key, Query, Searched, Store};
 use zeroize::Zeroizing;
