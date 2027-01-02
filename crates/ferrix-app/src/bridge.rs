@@ -66,6 +66,10 @@ pub(crate) mod qobject {
         /// empty one takes it away.
         #[cxx_name = "showPicture"]
         fn show_picture(name: &str, width: u32, height: u32, rgbx: &[u8]);
+
+        /// The pixels of such a picture, and its size; empty if there is none.
+        #[cxx_name = "copyPicture"]
+        fn copy_picture(name: &str, width: &mut u32, height: &mut u32) -> Vec<u8>;
     }
 
     extern "RustQt" {
@@ -122,6 +126,11 @@ pub(crate) mod qobject {
         #[qinvokable]
         #[cxx_name = "recoveryCode"]
         fn recovery_code(self: &Core) -> QString;
+
+        /// A QR code with this text, as the address of a picture.
+        #[qinvokable]
+        #[cxx_name = "drawCode"]
+        fn draw_code(self: &Core, text: &QString) -> QString;
 
         /// Whether Ferrix should begin without a window.
         #[qinvokable]
@@ -337,6 +346,16 @@ impl qobject::Core {
     fn recovery_code(&self) -> QString {
         let code = ferrix_core::passkey::recovery_code();
         code.map(|code| QString::from(code.expose())).unwrap_or_default()
+    }
+
+    #[allow(clippy::unused_self)]
+    fn draw_code(&self, text: &QString) -> QString {
+        use base64::Engine as _;
+        let code = ferrix_files::code::draw(&text.to_string());
+        let address = code.map(|png| {
+            format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+        });
+        QString::from(address.as_deref().unwrap_or_default())
     }
 
     #[allow(clippy::unused_self)]
@@ -577,5 +596,11 @@ impl Screen for QtScreen {
             Some(it) => qobject::show_picture(&name, it.width, it.height, &it.rgbx),
             None => qobject::show_picture(&name, 0, 0, &[]),
         })
+    }
+
+    fn camera(&self) -> Option<(u32, u32, Vec<u8>)> {
+        let (mut width, mut height) = (0, 0);
+        let pixels = qobject::copy_picture("me/camera", &mut width, &mut height);
+        (!pixels.is_empty()).then_some((width, height, pixels))
     }
 }

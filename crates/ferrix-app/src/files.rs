@@ -7,7 +7,7 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use ferrix_audio::{AudioError, Event};
-use ferrix_core::{Fetched, FileProblem, Source, Want};
+use ferrix_core::{ChatMessage, Fetched, FileProblem, Source, Want};
 use ferrix_files::{Kind, Link, Opened, container, picture};
 use ferrix_irc::format;
 use serde_json::{Value, json};
@@ -192,6 +192,34 @@ pub(crate) fn links(text: &str, voice: Option<&str>) -> Vec<Value> {
         }))
     });
     found.take(MOST).collect()
+}
+
+/// The files of a message, each with who shared it and when.
+pub(crate) fn items(message: &ChatMessage) -> Vec<Value> {
+    let mut all = links(&message.text, message.voice.as_deref());
+    for item in &mut all {
+        item["id"] = json!(message.id);
+        item["nick"] = json!(message.nick);
+        item["time"] = json!(message.time);
+    }
+    all
+}
+
+/// A photo of the camera, to be shared.
+pub(crate) fn photo((width, height, pixels): (u32, u32, Vec<u8>)) -> Option<Source> {
+    let photo = picture::photo(width, height, pixels)?;
+    let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H-%M-%S");
+    let name = format!("photo-{now}Z.jpg");
+    Some(Source::Data { name, mime: photo.mime.into(), data: Arc::new(photo.data) })
+}
+
+/// The text of a QR code in a picture file.
+pub(crate) fn code(path: &std::path::Path) -> Option<String> {
+    // Pictures of screens and cameras are smaller than this.
+    const LARGEST: u64 = 32 * 1024 * 1024;
+    let about = std::fs::metadata(path).ok().filter(|about| about.is_file() && about.len() <= LARGEST)?;
+    tracing::debug!("looking for a code in {} bytes", about.len());
+    ferrix_files::code::read(&std::fs::read(path).ok()?)
 }
 
 /// `<milliseconds>.<bars>`, each bar a digit from `0` to `v`.

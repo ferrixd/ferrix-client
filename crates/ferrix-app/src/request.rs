@@ -323,6 +323,22 @@ pub(crate) enum Request {
         /// As an address, `file://…`.
         file: Option<String>,
     },
+    /// Shares what the camera shows right now.
+    Photo {
+        id: Id,
+    },
+    /// Looks for a QR code in a file, or else in what the camera shows.
+    Scan {
+        file: Option<String>,
+    },
+    /// Asks for the messages of a conversation with files.
+    Gallery {
+        id: Id,
+    },
+    /// Asks how much was fetched and is kept here, or deletes it.
+    Shelf {
+        clear: bool,
+    },
     /// Uploads a new picture of this person.
     Face {
         network: i64,

@@ -18,6 +18,9 @@ Rectangle {
     signal sideRequested(string side)
     signal certificateRequested
     signal diagnosisRequested
+    signal galleryRequested
+    signal inviteRequested
+    signal cameraRequested
     signal forwardRequested(var message, bool secret)
     signal editRequested
     signal settingsRequested
@@ -208,6 +211,23 @@ Rectangle {
                 text: qsTr("Members")
                 checked: conversation.side === "members"
                 onClicked: conversation.sideRequested("members")
+            }
+            IconButton {
+                visible: conversation.current.kind !== "server"
+                symbol: "more"
+                text: qsTr("More")
+                onClicked: others.popup()
+                Menu {
+                    id: others
+                    width: 260
+                    MenuItem { text: qsTr("Pictures and files…"); onTriggered: conversation.galleryRequested() }
+                    MenuItem {
+                        visible: conversation.current.kind === "channel"
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Invitation with a QR code…")
+                        onTriggered: conversation.inviteRequested()
+                    }
+                }
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; opacity: 0.6 }
@@ -470,6 +490,7 @@ Rectangle {
             }
         }
         Composer {
+            onCameraRequested: conversation.cameraRequested()
             before: list
             id: composer
             visible: !conversation.onlyCall

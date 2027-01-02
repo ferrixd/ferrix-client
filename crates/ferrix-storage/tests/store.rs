@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use ferrix_storage::{
-    Arrangement, Bookmark, ChatMessage, Delivery, Hit, Ignored, Key, Query, Seal, Sealed, Searched,
+    Arrangement, Bookmark, ChatMessage, Delivery, Hit, Ignored, Key, Query, Seal, Sealed, Searched, Shelved,
     StorageError, Store,
 };
 use zeroize::Zeroizing;
@@ -337,4 +337,21 @@ fn a_frequent_word_finds_the_newest_first() {
     let (networks, query) = ([], Query::parse("coffee"));
     let beans = store.search(&query, &networks, |message| message.text.contains("beans"), 50).unwrap();
     assert!(beans.iter().map(|hit| hit.message.time).eq((1..=10).rev()));
+}
+
+#[test]
+fn the_shelf_has_an_end() {
+    let store = Store::in_memory().unwrap();
+    let file = |name: &str| Shelved { file: name.into(), sealed: "k".into(), size: 10 };
+    for (link, time) in [("a", 1), ("b", 2), ("c", 3)] {
+        assert_eq!(store.shelve(link, &file(link), time).unwrap(), None);
+    }
+    // What is used stays.
+    assert_eq!(store.shelved("a", 4).unwrap(), Some(file("a")));
+    assert_eq!(store.shelved("x", 4).unwrap(), None);
+    assert_eq!(store.clear_shelf(20).unwrap(), ["b"]);
+    assert_eq!(store.shelve("a", &file("a2"), 5).unwrap().as_deref(), Some("a"));
+    assert_eq!(store.shelf().unwrap(), (vec!["a2".into(), "c".into()], 20));
+    assert_eq!(store.clear_shelf(-1).unwrap().len(), 2);
+    assert!(store.path().is_none());
 }

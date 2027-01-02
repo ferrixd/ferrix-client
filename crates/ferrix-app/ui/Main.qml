@@ -344,6 +344,9 @@ ApplicationWindow {
             onBackRequested: window.showsList = true
             onSideRequested: side => window.toggleSide(side)
             onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
+            onGalleryRequested: galleryDialog.begin()
+            onInviteRequested: inviteDialog.begin()
+            onCameraRequested: cameraDialog.begin(Ferrix.current.id)
             onForwardRequested: (message, secret) => forwardDialog.begin(message, secret)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
@@ -480,7 +483,15 @@ ApplicationWindow {
 
     NetworkDialog { id: networkDialog }
     LinkDialog { id: linkDialog; onNetworkWanted: place => networkDialog.beginAt(place) }
-    JoinDialog { id: joinDialog }
+    JoinDialog { id: joinDialog; onLinkRequested: link => window.follow(link); onCameraRequested: cameraDialog.begin("") }
+    CameraDialog { id: cameraDialog; onScanned: text => window.follow(text) }
+    InviteDialog { id: inviteDialog }
+    GalleryDialog {
+        id: galleryDialog
+        onPictureRequested: (link, name) => pictureDialog.begin(link, name)
+        onVideoRequested: (link, name) => videoDialog.begin(link, name)
+        onJumpRequested: id => conversation.jump(id)
+    }
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
     DiagnosisDialog { id: diagnosisDialog }
@@ -537,6 +548,9 @@ ApplicationWindow {
         actions: [
             { name: qsTr("Add a network"), keys: Shortcuts.shown("add-network"), run: () => networkDialog.begin(null) },
             { name: qsTr("Join or write to somebody"), keys: Shortcuts.shown("join"), run: () => joinDialog.begin() },
+            { name: qsTr("Pictures and files"), keys: "", run: () => { if (Ferrix.current.kind !== "server") galleryDialog.begin(); } },
+            { name: qsTr("Invitation with a QR code"), keys: "", run: () => { if (Ferrix.current.kind === "channel") inviteDialog.begin(); } },
+            { name: qsTr("Open an invitation"), keys: "", run: () => joinDialog.begin() },
             { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
             { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
             { name: qsTr("Message encryption"), keys: "", run: () => { if (Ferrix.current.kind !== "server") encryptionDialog.begin(""); } },

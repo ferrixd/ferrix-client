@@ -29,6 +29,9 @@ impl Screen for Fake {
     fn pictures(&self) -> studio::Show {
         Box::new(|_, _| {})
     }
+    fn camera(&self) -> Option<(u32, u32, Vec<u8>)> {
+        None
+    }
     fn event(&mut self, json: String) {
         self.events.push(json);
     }

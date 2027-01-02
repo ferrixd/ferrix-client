@@ -17,6 +17,8 @@ Item {
     // Until the settings are read. Only what the interface needs to draw.
     readonly property var defaults: ({
         general: { language: "system", notifications: "text", quiet_hours: { on: false, from: "22:00", until: "07:00" } },
+        privacy: { strict: false, typing_indicators: true, sync_read_markers: true, external_media: false, local_search: false, load_pictures: true, strip_metadata: true },
+        storage: { history_retention_days: 90, media_cache_mb: 500 },
         security: { lock_after_minutes: 0, lock_on_suspend: false, post_quantum: "prefer", minimum_tls_version: "1.3", allow_plaintext: false },
         interface: { theme: "system", layout: "modern", font_size: 15, animations: true, show_join_part: false }
     })
@@ -307,6 +309,8 @@ Item {
     function readLink(link) {
         return JSON.parse(core.readLink(link));
     }
+    /// A QR code with this text, as the address of a picture.
+    function drawCode(text) { return core.drawCode(text); }
     /// A password that is only written down, or nothing if that fails.
     function recoveryCode() { return core.recoveryCode(); }
     /// `on`, `off`, or `no` if the system cannot do it.

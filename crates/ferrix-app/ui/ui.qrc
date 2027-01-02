@@ -10,6 +10,7 @@
     <file>CallPreview.qml</file>
     <file>CallStage.qml</file>
     <file>CallTile.qml</file>
+        <file>CameraDialog.qml</file>
     <file>CertificateDialog.qml</file>
     <file>Certificates.qml</file>
     <file>ChannelDialog.qml</file>
@@ -27,7 +28,8 @@
     <file>Ferrix.qml</file>
     <file>Field.qml</file>
     <file>FileView.qml</file>
-    <file>HelpDialog.qml</file>
+    <file>GalleryDialog.qml</file>
+        <file>HelpDialog.qml</file>
     <file>KeysDialog.qml</file>
     <file>Shortcuts.qml</file>
     <file>Pressable.qml</file>
@@ -43,7 +45,8 @@
     <file>Icon.qml</file>
     <file>IconButton.qml</file>
     <file>IgnoredDialog.qml</file>
-    <file>JoinDialog.qml</file>
+    <file>InviteDialog.qml</file>
+        <file>JoinDialog.qml</file>
     <file>KeyDevices.qml</file>
     <file>Label.qml</file>
     <file>LinkDialog.qml</file>

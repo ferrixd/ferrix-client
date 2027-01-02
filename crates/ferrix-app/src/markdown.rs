@@ -426,7 +426,10 @@ mod tests {
             "<b>a</b> <i>b</i> <s>c</s> <code>d&lt;e</code> <span class=\"mark\">f</span> H<sub>2</sub>O x<sup>2</sup>"
         );
         assert_eq!(to_rich("- [x] a\n- b"), "<ul><li>☑ a</li><li>b</li></ul>");
-        assert_eq!(to_rich("```rust\nfn x() {}\n  y\n```"), "<pre><span class=\"cw\">fn</span> x() {}<br> &nbsp;y</pre>");
+        assert_eq!(
+            to_rich("```rust\nfn x() {}\n  y\n```"),
+            "<pre><span class=\"cw\">fn</span> x() {}<br> &nbsp;y</pre>"
+        );
         assert!(to_rich("> a\n> b").contains("a<br>b"));
         assert!(to_rich("|a|b|\n|-|-:|\n|1|2|").contains("<td align=\"right\">2</td>"));
         assert_eq!(to_plain("**a** `b`\n- c"), "a b c");

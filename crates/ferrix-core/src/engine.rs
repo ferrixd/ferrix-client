@@ -3,6 +3,7 @@
 //! Everything happens in one task, so that there are no locks. Only reading
 //! from and writing to the connections is done by others.
 
+pub(crate) mod cache;
 mod enroll;
 mod files;
 mod io;
@@ -148,6 +149,13 @@ pub enum Command {
     Search(String),
     /// Looks for what belongs into the inbox.
     Browse(Browse),
+    /// Asks for the messages of a conversation with files.
+    Gallery(BufferId),
+    /// Asks how many bytes of fetched files are on this device, and deletes
+    /// them before if `clear` is set.
+    Shelf {
+        clear: bool,
+    },
     /// Puts a conversation where the person wants it.
     Arrange {
         buffer: BufferId,
@@ -309,6 +317,14 @@ pub enum Update {
     Found {
         query: String,
         hits: Vec<Hit>,
+    },
+    /// The newest messages with files, the newest first.
+    Gallery {
+        buffer: BufferId,
+        messages: Vec<ChatMessage>,
+    },
+    Shelf {
+        bytes: i64,
     },
     Browsed {
         what: Browse,
@@ -578,16 +594,23 @@ fn lacking(network: &Network) -> Option<Problem> {
     }
 }
 
+/// The most messages with files that are shown at once.
+const GALLERY: usize = 300;
+
+/// The files that a text leads to.
+fn kinds(text: &str) -> impl Iterator<Item = Kind> {
+    format::links(text)
+        .into_iter()
+        .filter_map(|link| Link::parse(&link).map(|link| link.kind).or_else(|| Kind::of_address(&link)))
+}
+
 /// Whether a text has the files that are looked for.
 fn has_all(query: &Query, text: &str) -> bool {
     let wanted = |has: &&Has| !matches!(has, Has::Link | Has::Reaction);
     if !query.has.iter().any(|has| wanted(&has)) {
         return true;
     }
-    let kinds: Vec<Kind> = format::links(text)
-        .iter()
-        .filter_map(|link| Link::parse(link).map(|link| link.kind).or_else(|| Kind::of_address(link)))
-        .collect();
+    let kinds: Vec<Kind> = kinds(text).collect();
     query.has.iter().filter(wanted).all(|has| match has {
         Has::Image => kinds.contains(&Kind::Image),
         Has::Video => kinds.contains(&Kind::Video),
@@ -610,7 +633,7 @@ impl State {
         }
         let ids = Arc::new(AtomicI64::new(store.next_id()?));
         let (events, from_io) = mpsc::channel(64);
-        let (files, from_files) = files::Files::new();
+        let (files, from_files) = files::Files::new(cache::Shelf::new(&store));
         let (workers, from_workers) = mpsc::unbounded_channel();
         let (key_events, from_key) = mpsc::unbounded_channel();
         let remind_at = store.next_reminder()?;
@@ -659,6 +682,7 @@ impl State {
                 state.connect(id);
             }
         }
+        state.tidy_shelf()?;
         Ok(state)
     }
 
@@ -822,6 +846,8 @@ impl State {
                 }
                 self.search = Default::default();
                 self.remind_at = self.store.next_reminder()?;
+                // What belongs to which conversation is not written down.
+                self.forget_files()?;
                 return Ok(());
             }
             Command::RemoveNetwork(id) => {
@@ -962,6 +988,20 @@ impl State {
                 }
                 return Ok(());
             }
+            Command::Gallery(buffer) => {
+                let fits = |message: &ChatMessage| kinds(&message.text).next().is_some();
+                let messages = self.store.with_links(buffer.network, &buffer.key, fits, GALLERY)?;
+                let _ = self.updates.send(Update::Gallery { buffer, messages });
+                return Ok(());
+            }
+            Command::Shelf { clear } => {
+                if clear {
+                    self.forget_files()?;
+                }
+                let bytes = self.store.shelf()?.1;
+                let _ = self.updates.send(Update::Shelf { bytes });
+                return Ok(());
+            }
             Command::Browse(what) => {
                 let query = match what {
                     Browse::Mentions => Query { mention: true, ..Query::default() },
@@ -1087,6 +1127,7 @@ impl State {
                 let ids: Vec<i64> = self.networks.keys().copied().collect();
                 ids.into_iter().for_each(|id| self.collect(id));
                 self.take_other_ways();
+                self.trim_shelf()?;
                 return Ok(());
             }
         };

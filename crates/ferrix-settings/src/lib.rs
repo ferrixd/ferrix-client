@@ -225,6 +225,9 @@ pub struct Privacy {
     pub local_search: bool,
     /// Load the pictures in messages by itself, from wherever that is allowed.
     pub load_pictures: bool,
+    /// Take out what pictures and videos tell about their making, such as the
+    /// place, before they are shared.
+    pub strip_metadata: bool,
 }
 
 impl Default for Privacy {
@@ -236,6 +239,7 @@ impl Default for Privacy {
             external_media: false,
             local_search: false,
             load_pictures: true,
+            strip_metadata: true,
         }
     }
 }
@@ -287,11 +291,14 @@ impl Default for Calls {
 pub struct Storage {
     /// Days to keep messages on this device; 0 keeps them all.
     pub history_retention_days: u32,
+    /// How many megabytes of fetched pictures and other files may stay on
+    /// this device, encrypted; 0 keeps none.
+    pub media_cache_mb: u32,
 }
 
 impl Default for Storage {
     fn default() -> Self {
-        Self { history_retention_days: 90 }
+        Self { history_retention_days: 90, media_cache_mb: 500 }
     }
 }
 
@@ -367,6 +374,7 @@ impl Settings {
                 external_media: false,
                 local_search: true,
                 load_pictures: false,
+                strip_metadata: true,
             };
             all.interface.link_previews = false;
             if all.general.notifications == Notifications::Text {

@@ -187,6 +187,13 @@ Dialog {
         onClicked: Ferrix.change({ privacy: { load_pictures: checked } })
     }
     Toggle {
+        text: qsTr("Remove hidden details from pictures and videos that I share")
+        hint: qsTr("Such as the place, the time and the camera. The picture itself stays as it is.")
+        checked: dialog.settings.privacy.strip_metadata === true
+        enabled: !Ferrix.strict
+        onClicked: Ferrix.change({ privacy: { strip_metadata: checked } })
+    }
+    Toggle {
         text: qsTr("Show others that I am writing")
         checked: !!dialog.settings.privacy && dialog.settings.privacy.typing_indicators
         enabled: !Ferrix.strict
@@ -220,6 +227,27 @@ Dialog {
         options: [{ value: 7, name: qsTr("7 days") }, { value: 30, name: qsTr("30 days") }, { value: 90, name: qsTr("90 days") }, { value: 365, name: qsTr("1 year") }, { value: 0, name: qsTr("Always") }]
         onChosen: value => Ferrix.change({ storage: { history_retention_days: value } })
     }
+
+    Choice {
+        label: qsTr("Keep fetched pictures and files")
+        hint: shelf < 0 ? qsTr("Encrypted, so that they need not be fetched again. What was not used for longest goes first.") : qsTr("Encrypted, so that they need not be fetched again. What was not used for longest goes first. Now there are %1 MB.").arg(Math.ceil(shelf / 1048576))
+        property real shelf: -1
+        readonly property bool wanted: dialog.visible
+        onWantedChanged: if (wanted) Ferrix.ask("shelf", { clear: false })
+        value: dialog.settings.storage.media_cache_mb
+        options: [{ value: 0, name: qsTr("Never") }, { value: 100, name: "100 MB" }, { value: 500, name: "500 MB" }, { value: 2000, name: "2 GB" }, { value: 10000, name: "10 GB" }]
+        onChosen: value => { Ferrix.change({ storage: { media_cache_mb: value } }); Ferrix.ask("shelf", { clear: false }); }
+        id: shelves
+    }
+    Connections {
+        target: Ferrix
+        enabled: dialog.visible
+        function onHappened(event) {
+            if (event.what === "shelf")
+                shelves.shelf = event.bytes;
+        }
+    }
+    TextButton { visible: shelves.shelf > 0; text: qsTr("Delete fetched files"); onClicked: Ferrix.ask("shelf", { clear: true }) }
 
     TextButton { text: qsTr("My data on this device…"); onClicked: { dialog.close(); dialog.dataRequested(); } }
 

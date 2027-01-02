@@ -45,7 +45,15 @@ pub fn from_pixels(width: u32, height: u32, rgba: Vec<u8>) -> Option<Vec<u8>> {
     Some(out.into_inner())
 }
 
-fn decode(data: &[u8]) -> Option<DynamicImage> {
+/// A photo from the raw pixels of a camera; what would be seen through does
+/// not count.
+#[must_use]
+pub fn photo(width: u32, height: u32, rgbx: Vec<u8>) -> Option<Picture> {
+    let image = DynamicImage::ImageRgba8(image::RgbaImage::from_raw(width, height, rgbx)?);
+    encode(&DynamicImage::ImageRgb8(image.to_rgb8()))
+}
+
+pub(crate) fn decode(data: &[u8]) -> Option<DynamicImage> {
     let mut reader = ImageReader::new(Cursor::new(data)).with_guessed_format().ok()?;
     let mut limits = Limits::default();
     limits.max_image_width = Some(MAX_SIDE);

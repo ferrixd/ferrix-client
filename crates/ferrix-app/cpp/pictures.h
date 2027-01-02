@@ -14,6 +14,9 @@ namespace ferrix {
 /// away. Any thread may call this.
 void showPicture(rust::Str name, uint32_t width, uint32_t height, rust::Slice<const uint8_t> rgbx);
 
+/// The pixels of a picture, and its size; empty if there is none.
+rust::Vec<uint8_t> copyPicture(rust::Str name, uint32_t &width, uint32_t &height);
+
 /// Tells all videos that there is a new picture.
 class Pictures : public QObject
 {

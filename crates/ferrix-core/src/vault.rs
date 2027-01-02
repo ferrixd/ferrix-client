@@ -218,6 +218,10 @@ pub fn wipe(dir: &Path) -> Result<(), VaultError> {
     if let Ok(entry) = entry(&path) {
         let _ = entry.delete_credential();
     }
+    let media = crate::engine::cache::directory(dir);
+    if media.exists() {
+        fs::remove_dir_all(media)?;
+    }
     Ok(remove(&path)?)
 }
 

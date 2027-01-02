@@ -23,6 +23,7 @@ use ferrix_core::{
     Fetched, Member, MessageKind, NetworkView, Phase, Profile, Purpose, Safe, Update, UploadView, Want, bots,
     input,
 };
+use ferrix_files::code;
 use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, StorageError, Store};
@@ -75,6 +76,8 @@ pub(crate) trait Screen {
     fn event(&mut self, json: String);
     /// Where the pictures of calls go.
     fn pictures(&self) -> studio::Show;
+    /// What the camera of this device shows: width, height and pixels.
+    fn camera(&self) -> Option<(u32, u32, Vec<u8>)>;
 }
 
 /// Where the files are.
@@ -439,6 +442,21 @@ impl<S: Screen> Presenter<S> {
                     None => self.screen.event(json!({ "what": "nothing-to-attach" }).to_string()),
                 }
             }
+            Request::Photo { id } => {
+                if let Some(source) = self.screen.camera().and_then(files::photo) {
+                    let purpose = Purpose::Message { buffer: id.0, voice: None };
+                    self.send(Command::Upload { source, purpose });
+                }
+            }
+            Request::Scan { file } => {
+                let text = match file {
+                    Some(file) => files::path(&file).and_then(|path| files::code(&path)),
+                    None => self.screen.camera().and_then(|(w, h, data)| code::read_pixels(w, h, data)),
+                };
+                self.screen.event(json!({ "what": "scanned", "text": text }).to_string());
+            }
+            Request::Gallery { id } => self.send(Command::Gallery(id.0)),
+            Request::Shelf { clear } => self.send(Command::Shelf { clear }),
             Request::Face { network, file } => {
                 if let Some(source) = files::from_address(&file) {
                     self.send(Command::Upload { source, purpose: Purpose::Face { network } });
@@ -642,6 +660,17 @@ impl<S: Screen> Presenter<S> {
                 };
                 self.screen
                     .event(json!({ "what": "browsed", "pane": what, "count": hits.len() }).to_string());
+            }
+            Update::Gallery { buffer, messages } => {
+                let event = json!({
+                    "what": "gallery",
+                    "id": Id::text(&buffer),
+                    "items": messages.iter().flat_map(files::items).collect::<Vec<_>>(),
+                });
+                self.screen.event(event.to_string());
+            }
+            Update::Shelf { bytes } => {
+                self.screen.event(json!({ "what": "shelf", "bytes": bytes }).to_string());
             }
             Update::Woke { slept } => {
                 self.screen.event(json!({ "what": "woke", "slept": slept }).to_string());

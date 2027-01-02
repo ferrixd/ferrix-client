@@ -4,7 +4,9 @@
 //! is only in the link. See [`container`] for the format, which is that of the
 //! web client of ferrixd.
 
+pub mod code;
 pub mod container;
+pub mod metadata;
 pub mod picture;
 pub mod transfer;
 

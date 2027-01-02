@@ -28,6 +28,7 @@ ColumnLayout {
     }
 
     signal sent
+    signal cameraRequested
 
     spacing: 0
     onSuggestionsChanged: suggestion = 0
@@ -419,7 +420,12 @@ ColumnLayout {
             anchors.margins: 4
             symbol: "clip"
             text: qsTr("Share files")
-            onClicked: fileDialog.open()
+            onClicked: attachments.popup(attachButton, 0, -attachments.height - 4)
+            Menu {
+                id: attachments
+                MenuItem { text: qsTr("Files…"); onTriggered: fileDialog.open() }
+                MenuItem { text: qsTr("Photo from the camera…"); onTriggered: composer.cameraRequested() }
+            }
         }
         IconButton {
             id: smile

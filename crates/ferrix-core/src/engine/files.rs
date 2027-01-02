@@ -7,12 +7,16 @@ use std::sync::Arc;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use ferrix_files::container::{self, ContainerError};
+use ferrix_files::metadata;
 use ferrix_files::{Link, MAX_BYTES, Opened, TransferError, Transport, picture, type_of};
+use ferrix_irc::time;
 use ferrix_network::{ConnectError, TlsPolicy};
+use ferrix_storage::{Shelved, StorageError};
 use serde::Serialize;
 use tokio::sync::{Semaphore, mpsc};
 use tokio::task::JoinHandle;
 
+use super::cache::Shelf;
 use super::{BufferId, Dirty, State, Update};
 
 /// How many files are fetched at the same time.
@@ -152,6 +156,7 @@ pub(super) enum Event {
     Progress { id: u64, sent: usize, total: usize },
     Uploaded { id: u64, result: Result<String, FileProblem> },
     Fetched { link: String, opened: Arc<Opened> },
+    Shelved { link: String, file: Shelved },
 }
 
 struct Upload {
@@ -168,10 +173,11 @@ pub(super) struct Files {
     /// The latest at the end.
     kept: Vec<(String, Arc<Opened>)>,
     slots: Arc<Semaphore>,
+    shelf: Option<Shelf>,
 }
 
 impl Files {
-    pub(super) fn new() -> (Self, mpsc::UnboundedReceiver<Event>) {
+    pub(super) fn new(shelf: Option<Shelf>) -> (Self, mpsc::UnboundedReceiver<Event>) {
         let (events, receiver) = mpsc::unbounded_channel();
         let files = Self {
             events,
@@ -179,6 +185,7 @@ impl Files {
             next: 1,
             kept: Vec::new(),
             slots: Arc::new(Semaphore::new(AT_ONCE)),
+            shelf,
         };
         (files, receiver)
     }
@@ -213,6 +220,47 @@ impl State {
         Some(Transport { policy, host: network.config.host.clone(), proxy, limit })
     }
 
+    /// How many bytes of files may stay on this device.
+    fn shelf_limit(&self) -> i64 {
+        i64::from(self.settings.storage.media_cache_mb) * 1024 * 1024
+    }
+
+    /// Deletes what is more than that.
+    pub(super) fn trim_shelf(&mut self) -> Result<(), StorageError> {
+        self.clear_shelf(self.shelf_limit())
+    }
+
+    pub(super) fn tidy_shelf(&mut self) -> Result<(), StorageError> {
+        self.trim_shelf()?;
+        if let Some(shelf) = self.files.shelf.clone() {
+            let (known, _) = self.store.shelf()?;
+            tokio::task::spawn_blocking(move || shelf.tidy(&known));
+        }
+        Ok(())
+    }
+
+    /// Deletes what was fetched, here and in memory.
+    pub(super) fn forget_files(&mut self) -> Result<(), StorageError> {
+        self.files.kept.clear();
+        self.clear_shelf(-1)
+    }
+
+    fn clear_shelf(&mut self, limit: i64) -> Result<(), StorageError> {
+        let gone = self.store.clear_shelf(limit)?;
+        if let Some(shelf) = self.files.shelf.clone().filter(|_| !gone.is_empty()) {
+            tokio::task::spawn_blocking(move || shelf.remove(&gone));
+        }
+        Ok(())
+    }
+
+    fn shelve(&mut self, link: &str, file: &Shelved) -> Result<(), StorageError> {
+        // The same file may have been fetched twice at once.
+        if let (Some(old), Some(shelf)) = (self.store.shelve(link, file, time::now())?, &self.files.shelf) {
+            shelf.remove(&[old]);
+        }
+        self.trim_shelf()
+    }
+
     pub(super) fn upload(&mut self, source: Source, purpose: Purpose) {
         let id = self.files.next;
         self.files.next += 1;
@@ -236,12 +284,13 @@ impl State {
             Ok((transport, address, authorization)) => {
                 let events = self.files.events.clone();
                 let face = matches!(purpose, Purpose::Face { .. });
+                let strip = self.settings.privacy.strip_metadata;
                 tokio::spawn(async move {
                     let progress = events.clone();
                     let tell = move |sent, total| {
                         let _ = progress.send(Event::Progress { id, sent, total });
                     };
-                    let result = send(transport, &address, &authorization, source, face, tell).await;
+                    let result = send(transport, &address, &authorization, source, (face, strip), tell).await;
                     let _ = events.send(Event::Uploaded { id, result });
                 })
             }
@@ -308,6 +357,11 @@ impl State {
                 }
             }
             Event::Fetched { link, opened } => self.files.keep(link, opened),
+            Event::Shelved { link, file } => {
+                if let Err(error) = self.shelve(&link, &file) {
+                    tracing::warn!("a file is not remembered: {error}");
+                }
+            }
         }
     }
 
@@ -324,12 +378,19 @@ impl State {
             opened
         });
         let Some(transport) = self.transport(network) else { return };
+        let limit = usize::try_from(self.shelf_limit()).unwrap_or(0);
+        let shelf = self.files.shelf.clone().filter(|_| limit > 0);
+        let shelved = if known.is_none() && shelf.is_some() {
+            self.store.shelved(&link, time::now()).unwrap_or_default()
+        } else {
+            None
+        };
         let (events, slots) = (self.files.events.clone(), Arc::clone(&self.files.slots));
         tokio::spawn(async move {
             let _slot = slots.acquire().await;
             let opened = match known {
                 Some(opened) => Ok(opened),
-                None => get(&transport, &link).await.map(Arc::new),
+                None => bring(&transport, &link, shelf.zip(Some((shelved, limit))), &events).await,
             };
             if let Ok(opened) = &opened {
                 let _ = events.send(Event::Fetched { link: link.clone(), opened: Arc::clone(opened) });
@@ -345,6 +406,34 @@ impl State {
             let _ = updates.send(Update::Fetched { link, want, result });
         });
     }
+}
+
+/// Takes a file from this device, or else from its server and keeps it.
+async fn bring(
+    transport: &Transport,
+    link: &str,
+    shelf: Option<(Shelf, (Option<Shelved>, usize))>,
+    events: &mpsc::UnboundedSender<Event>,
+) -> Result<Arc<Opened>, FileProblem> {
+    let Some((shelf, (shelved, limit))) = shelf else { return get(transport, link).await.map(Arc::new) };
+    if let Some(shelved) = shelved {
+        let shelf = shelf.clone();
+        let read = tokio::task::spawn_blocking(move || shelf.read(&shelved));
+        if let Ok(Some(opened)) = read.await {
+            return Ok(Arc::new(opened));
+        }
+    }
+    let opened = Arc::new(get(transport, link).await?);
+    // One large file must not push out all others.
+    if opened.content.len() <= limit / 4 {
+        let (link, events, opened) = (link.to_owned(), events.clone(), Arc::clone(&opened));
+        tokio::task::spawn_blocking(move || {
+            if let Some(file) = shelf.write(&opened) {
+                let _ = events.send(Event::Shelved { link, file });
+            }
+        });
+    }
+    Ok(opened)
 }
 
 async fn get(transport: &Transport, address: &str) -> Result<Opened, FileProblem> {
@@ -402,7 +491,7 @@ async fn send(
     address: &str,
     authorization: &str,
     source: Source,
-    face: bool,
+    (face, strip): (bool, bool),
     tell: impl Fn(usize, usize) + Send + Sync + Unpin + 'static,
 ) -> Result<String, FileProblem> {
     let seal = tokio::task::spawn_blocking(move || {
@@ -412,6 +501,8 @@ async fn send(
                 picture::avatar(&file.content, FACE).ok_or_else(|| FileProblem::new("no-picture", ""))?;
             let name = if small.mime == "image/png" { "avatar.png" } else { "avatar.jpg" };
             file = Opened { name: name.into(), mime: small.mime.into(), content: small.data };
+        } else if strip && let Some(clean) = metadata::strip(&file.content) {
+            file.content = clean;
         }
         Ok::<_, FileProblem>(container::seal(&file.content, &file.name, &file.mime)?)
     });

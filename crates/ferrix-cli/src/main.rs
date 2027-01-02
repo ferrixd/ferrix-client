@@ -188,6 +188,8 @@ impl Terminal {
             | Update::Browsed { .. }
             | Update::Reminder(_)
             | Update::Woke { .. }
+            | Update::Gallery { .. }
+            | Update::Shelf { .. }
             | Update::Diagnosis { .. }
             | Update::Profiles { .. }
             | Update::Bots { .. }
