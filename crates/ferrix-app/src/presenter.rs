@@ -414,7 +414,9 @@ impl<S: Screen> Presenter<S> {
             Request::ShowNetwork { id } => self.show_network(id),
             Request::Newest => self.send(Command::Newest),
             Request::Diagnose { id } => self.send(Command::Diagnose(id)),
-            Request::Open { id } => self.open_soon(id.0),
+            Request::Open { id } => {
+                self.open_soon(id.0);
+            }
             Request::Step { by, unread } => self.step(by, unread),
             Request::Close { id } => self.send(Command::Close(id.0)),
             Request::LoadOlder => self.with_open(Command::LoadOlder),
@@ -633,8 +635,10 @@ impl<S: Screen> Presenter<S> {
             }
             Update::Buffers(buffers) => {
                 self.buffers = buffers;
-                self.open_wanted();
-                self.choose();
+                // The one that was asked for, and not the last one after it.
+                if !self.open_wanted() {
+                    self.choose();
+                }
                 self.show_networks();
                 self.show_conversations();
                 self.show_everywhere();

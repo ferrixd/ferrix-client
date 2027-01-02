@@ -423,10 +423,10 @@ ColumnLayout {
             symbol: "clip"
             text: qsTr("Share files")
             onClicked: attachments.popup(attachButton, 0, -attachments.height - 4)
-            Menu {
+            ActionMenu {
                 id: attachments
-                MenuItem { text: qsTr("Files…"); onTriggered: fileDialog.open() }
-                MenuItem { text: qsTr("Photo from the camera…"); onTriggered: composer.cameraRequested() }
+                ActionItem { text: qsTr("Files…"); onTriggered: fileDialog.open() }
+                ActionItem { text: qsTr("Photo from the camera…"); onTriggered: composer.cameraRequested() }
             }
         }
         IconButton {

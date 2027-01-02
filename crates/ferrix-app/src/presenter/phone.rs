@@ -36,18 +36,20 @@ const PHONE: bool = cfg!(any(target_os = "android", test));
 
 impl<S: Screen> Presenter<S> {
     /// Opens a conversation, also if the database is not open yet.
-    pub(super) fn open_soon(&mut self, id: BufferId) {
-        if self.stage == Stage::Ready && self.buffers.iter().any(|b| b.id == id) {
+    /// Whether it is there already.
+    pub(super) fn open_soon(&mut self, id: BufferId) -> bool {
+        let there = self.stage == Stage::Ready && self.buffers.iter().any(|b| b.id == id);
+        if there {
             self.phone.wanted = None;
-            return self.send(Command::Open(Some(id)));
+            self.send(Command::Open(Some(id)));
+        } else {
+            self.phone.wanted = Some(id);
         }
-        self.phone.wanted = Some(id);
+        there
     }
 
-    pub(super) fn open_wanted(&mut self) {
-        if let Some(id) = self.phone.wanted.take() {
-            self.open_soon(id);
-        }
+    pub(super) fn open_wanted(&mut self) -> bool {
+        self.phone.wanted.take().is_some_and(|id| self.open_soon(id))
     }
 
     /// The person sees the open conversation: its notification can go.

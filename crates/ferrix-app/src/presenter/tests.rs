@@ -550,8 +550,12 @@ fn a_phone_opens_a_conversation_once_it_is_there() {
     let mut p = presenter(0);
     p.request(serde_json::from_value(json!({ "do": "open", "id": "1/carol" })).unwrap());
     assert!(p.phone.wants(&id("carol")));
+    assert!(!p.open_wanted(), "it is not there, so something else is shown until then");
     p.update(Update::Buffers(vec![view("#a", 0), view("carol", 1)]));
     assert!(!p.phone.wants(&id("carol")));
+    p.request(serde_json::from_value(json!({ "do": "open", "id": "1/dora" })).unwrap());
+    p.buffers.push(view("dora", 1));
+    assert!(p.open_wanted(), "the last one is not opened after it");
 }
 
 #[test]

@@ -1035,11 +1035,11 @@
     </message>
     <message>
         <source>Check…</source>
-        <translation>Prüfen…</translation>
+        <translation>Prüfen …</translation>
     </message>
     <message>
         <source>Edit…</source>
-        <translation>Bearbeiten…</translation>
+        <translation>Bearbeiten …</translation>
     </message>
     <message>
         <source>Connect now</source>
@@ -1063,15 +1063,15 @@
     </message>
     <message>
         <source>%1 is writing…</source>
-        <translation>%1 schreibt…</translation>
+        <translation>%1 schreibt …</translation>
     </message>
     <message>
         <source>%1 are writing…</source>
-        <translation>%1 schreiben…</translation>
+        <translation>%1 schreiben …</translation>
     </message>
     <message>
         <source>Several people are writing…</source>
-        <translation>Mehrere Personen schreiben…</translation>
+        <translation>Mehrere Personen schreiben …</translation>
     </message>
     <message>
         <source>Delete this message?</source>
@@ -1827,19 +1827,19 @@
     </message>
     <message>
         <source>Connecting…</source>
-        <translation>Verbindet…</translation>
+        <translation>Verbindet …</translation>
     </message>
     <message>
         <source>Agreeing on features…</source>
-        <translation>Funktionen werden abgestimmt…</translation>
+        <translation>Funktionen werden abgestimmt …</translation>
     </message>
     <message>
         <source>Logging in…</source>
-        <translation>Anmeldung…</translation>
+        <translation>Anmeldung …</translation>
     </message>
     <message>
         <source>Registering…</source>
-        <translation>Registrierung…</translation>
+        <translation>Registrierung …</translation>
     </message>
     <message>
         <source>Connected</source>
@@ -1847,7 +1847,7 @@
     </message>
     <message>
         <source>Trying again soon…</source>
-        <translation>Neuer Versuch in Kürze…</translation>
+        <translation>Neuer Versuch in Kürze …</translation>
     </message>
     <message>
         <source>The server was not found</source>
@@ -3570,7 +3570,7 @@
     </message>
     <message>
         <source>Sending…</source>
-        <translation>Wird gesendet…</translation>
+        <translation>Wird gesendet …</translation>
     </message>
     <message>
         <source>Sent; this server does not confirm messages</source>
@@ -3871,11 +3871,11 @@
     </message>
     <message>
         <source>Edit network…</source>
-        <translation>Netzwerk bearbeiten…</translation>
+        <translation>Netzwerk bearbeiten …</translation>
     </message>
     <message>
         <source>Security…</source>
-        <translation>Sicherheit…</translation>
+        <translation>Sicherheit …</translation>
     </message>
     <message>
         <source>Conversations</source>
@@ -6856,7 +6856,7 @@
     </message>
     <message>
         <source>Opening…</source>
-        <translation>Wird geöffnet…</translation>
+        <translation>Wird geöffnet …</translation>
     </message>
     <message>
         <source>Unlock</source>

@@ -534,22 +534,21 @@ FocusScope {
                             color: row.message.bookmark ? Theme.secondary : Theme.muted
                             text: qsTr("Bookmark and reminder")
                             onClicked: keeping.popup()
-                            Menu {
+                            ActionMenu {
                                 id: keeping
                                 onAboutToShow: row.busy = true
                                 onClosed: row.busy = false
-                                width: 290
-                                MenuItem {
+                                ActionItem {
                                     text: row.message.bookmark ? qsTr("Remove the bookmark") : qsTr("Bookmark")
                                     onTriggered: row.message.bookmark ? Ferrix.bookmark(Ferrix.current.id, row.message.id, false, null) : row.keep(null)
                                 }
                                 MenuSeparator {}
-                                MenuItem { text: qsTr("Remind me in 20 minutes"); onTriggered: row.keep(Date.now() + 20 * 60000) }
-                                MenuItem { text: qsTr("Remind me in an hour"); onTriggered: row.keep(Date.now() + 3600000) }
-                                MenuItem { text: qsTr("Remind me in three hours"); onTriggered: row.keep(Date.now() + 3 * 3600000) }
-                                MenuItem { text: qsTr("Remind me tomorrow at 9"); onTriggered: row.keep(row.morning(1)) }
-                                MenuItem { text: qsTr("Remind me in a week at 9"); onTriggered: row.keep(row.morning(7)) }
-                                MenuItem {
+                                ActionItem { text: qsTr("Remind me in 20 minutes"); onTriggered: row.keep(Date.now() + 20 * 60000) }
+                                ActionItem { text: qsTr("Remind me in an hour"); onTriggered: row.keep(Date.now() + 3600000) }
+                                ActionItem { text: qsTr("Remind me in three hours"); onTriggered: row.keep(Date.now() + 3 * 3600000) }
+                                ActionItem { text: qsTr("Remind me tomorrow at 9"); onTriggered: row.keep(row.morning(1)) }
+                                ActionItem { text: qsTr("Remind me in a week at 9"); onTriggered: row.keep(row.morning(7)) }
+                                ActionItem {
                                     visible: !!row.message.bookmark && !!row.message.bookmark.remind
                                     height: visible ? implicitHeight : 0
                                     text: qsTr("No reminder")
@@ -574,12 +573,12 @@ FocusScope {
                             size: 17
                             text: qsTr("Quote or forward")
                             onClicked: passing.popup()
-                            Menu {
+                            ActionMenu {
                                 id: passing
                                 onAboutToShow: row.busy = true
                                 onClosed: row.busy = false
-                                MenuItem { text: qsTr("Quote"); enabled: Ferrix.current.canWrite === true || Ferrix.current.canQueue === true; onTriggered: row.quoteRequested() }
-                                MenuItem { text: qsTr("Forward…"); onTriggered: row.forwardRequested() }
+                                ActionItem { text: qsTr("Quote"); enabled: Ferrix.current.canWrite === true || Ferrix.current.canQueue === true; onTriggered: row.quoteRequested() }
+                                ActionItem { text: qsTr("Forward…"); onTriggered: row.forwardRequested() }
                             }
                         }
                         IconButton {

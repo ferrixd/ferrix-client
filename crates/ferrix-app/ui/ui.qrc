@@ -24,6 +24,8 @@
     <file>Dialog.qml</file>
         <file>Divider.qml</file>
     <file>EmojiGrid.qml</file>
+        <file>ActionItem.qml</file>
+        <file>ActionMenu.qml</file>
         <file>EmojiMenu.qml</file>
     <file>EncryptionDialog.qml</file>
     <file>EnrollDialog.qml</file>

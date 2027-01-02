@@ -222,11 +222,10 @@ Rectangle {
                 symbol: "more"
                 text: qsTr("More")
                 onClicked: conversation.phone ? moreSheet.open() : others.popup()
-                Menu {
+                ActionMenu {
                     id: others
-                    width: 260
-                    MenuItem { text: qsTr("Pictures and files…"); onTriggered: conversation.galleryRequested() }
-                    MenuItem {
+                    ActionItem { text: qsTr("Pictures and files…"); onTriggered: conversation.galleryRequested() }
+                    ActionItem {
                         visible: conversation.current.kind === "channel"
                         height: visible ? implicitHeight : 0
                         text: qsTr("Invitation with a QR code…")
