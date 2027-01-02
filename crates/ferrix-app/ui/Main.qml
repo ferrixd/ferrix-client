@@ -85,6 +85,15 @@ ApplicationWindow {
         }
     }
 
+    // Whether there is a newer Ferrix, if the person wants to know.
+    Timer {
+        interval: 24 * 3600 * 1000
+        repeat: true
+        triggeredOnStart: true
+        running: window.ready && Ferrix.settings.general.look_for_updates === true
+        onTriggered: Ferrix.ask("newest", {})
+    }
+
     function bring() {
         show();
         raise();
@@ -180,6 +189,10 @@ ApplicationWindow {
                 break;
             case "talk":
                 Phone.talk(event.on);
+                break;
+            case "newest":
+                if (event.newer && Ferrix.dialogs === 0)
+                    toast.show(qsTr("There is a newer Ferrix: %1").arg(event.version), qsTr("Show"), () => Qt.openUrlExternally("https://github.com/ferrixd/ferrix-client/releases"));
                 break;
             case "motion":
                 Ferrix.lessMotion = event.reduced;

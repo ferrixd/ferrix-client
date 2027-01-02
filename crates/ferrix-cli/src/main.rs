@@ -191,6 +191,7 @@ impl Terminal {
             | Update::Gallery { .. }
             | Update::Shelf { .. }
             | Update::Diagnosis { .. }
+            | Update::Newest(_)
             | Update::Profiles { .. }
             | Update::Bots { .. }
             | Update::Uploads(_)

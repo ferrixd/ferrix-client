@@ -3,6 +3,7 @@
 mod compat;
 mod doctor;
 mod package;
+mod regression;
 mod smoke;
 
 use std::env::consts::EXE_SUFFIX;
@@ -23,6 +24,9 @@ Usage: cargo xtask <command>
                          interface loads; <program> is one that is built
   package <kind>         Makes a package: deb, rpm, appimage, windows, macos,
                          freebsd, or tree <directory>
+  package port           Writes the port for FreeBSD, with its list of crates
+  regression <commit>    Measures that commit and this one, and fails if
+                         something has become much slower
   translations           Takes new texts from the interface into the
                          translations
 ";
@@ -71,6 +75,8 @@ fn main() -> ExitCode {
             .and_then(|()| smoke::run(&target().join("debug").join(format!("ferrix-app{EXE_SUFFIX}")))),
         ["smoke", program] => smoke::run(Path::new(program)),
         ["package", "tree", dir] => package::tree(Path::new(dir)),
+        ["package", "port"] => package::port(),
+        ["regression", than] => regression::run(than),
         ["package", kind] => package::make(kind),
         ["translations"] => translations(),
         _ => {

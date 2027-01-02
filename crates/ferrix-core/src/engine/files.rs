@@ -204,7 +204,47 @@ impl Files {
     }
 }
 
+/// Where the newest release says what it is called.
+const RELEASE: &str = "https://api.github.com/repos/ferrixd/ferrix-client/releases/latest";
+
+/// The version in the answer of GitHub.
+fn version_in(answer: &[u8]) -> Option<String> {
+    let answer: serde_json::Value = serde_json::from_slice(answer).ok()?;
+    let version = answer.get("tag_name")?.as_str()?.trim_start_matches('v');
+    let fine =
+        version.len() < 40 && version.bytes().all(|b| b.is_ascii_alphanumeric() || b".-+".contains(&b));
+    (fine && version.starts_with(|c: char| c.is_ascii_digit())).then(|| version.to_owned())
+}
+
 impl State {
+    pub(super) fn look_for_newest(&self) {
+        let updates = self.updates.clone();
+        let proxy = match self.global_way() {
+            Ok(proxy) => proxy,
+            Err(_) => {
+                let _ = updates.send(Update::Newest(Err("the proxy is not set up".into())));
+                return;
+            }
+        };
+        let policy = TlsPolicy {
+            minimum: self.settings.security.minimum_tls_version,
+            post_quantum: self.settings.security.post_quantum,
+            pin: None,
+            ca_file: None,
+            client_certificate: None,
+        };
+        let transport = Transport { policy, host: String::new(), limit: self.limit(proxy.as_ref()), proxy };
+        tokio::spawn(async move {
+            let newest = match transport.get(RELEASE, 1 << 20, true).await {
+                Ok(answer) => version_in(&answer).map(Some).ok_or_else(|| "a strange answer".to_owned()),
+                // There is no release yet.
+                Err(TransferError::Refused { status: 404, .. }) => Ok(None),
+                Err(error) => Err(error.to_string()),
+            };
+            let _ = updates.send(Update::Newest(newest));
+        });
+    }
+
     fn transport(&self, network: i64) -> Option<Transport> {
         // Without a way, nothing is fetched: never in the clear instead.
         let proxy = self.way(network, &self.networks.get(&network)?.config).ok()?;

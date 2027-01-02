@@ -502,3 +502,11 @@ fn wiping_leaves_nothing() {
     p.close();
     let _ = vault::wipe(&p.paths.data);
 }
+
+#[test]
+fn knows_which_version_is_newer() {
+    for (version, than) in [("1.10.0", "1.9.3"), ("0.2.0", "0.1.0"), ("1.0.0", "1.0.0-beta")] {
+        assert!(is_newer(version, than) && !is_newer(than, version), "{version} {than}");
+    }
+    assert!(!is_newer("0.1.0", "0.1.0") && !is_newer("0.1.0+2", "0.1.0"));
+}

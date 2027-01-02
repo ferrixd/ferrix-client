@@ -15,3 +15,11 @@ workspace = true
 ferrix-protocol.workspace = true
 thiserror.workspace = true
 time.workspace = true
+
+[dev-dependencies]
+criterion.workspace = true
+proptest.workspace = true
+
+[[bench]]
+name = "lines"
+harness = false

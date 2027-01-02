@@ -386,4 +386,29 @@ Dialog {
         checked: !!dialog.settings.security && dialog.settings.security.allow_plaintext
         onClicked: Ferrix.change({ security: { allow_plaintext: checked } })
     }
+
+    Heading { text: qsTr("Ferrix itself") }
+    Toggle {
+        text: qsTr("Look for newer versions")
+        hint: qsTr("Asks GitHub once a day, where Ferrix is made. It learns your address, unless you use a proxy, and nothing else. Ferrix never installs anything by itself.")
+        checked: dialog.settings.general.look_for_updates === true
+        onClicked: Ferrix.change({ general: { look_for_updates: checked } })
+    }
+    Flow {
+        Layout.fillWidth: true
+        spacing: 10
+        TextButton {
+            text: qsTr("Look now")
+            onClicked: { news.text = qsTr("Looking …"); Ferrix.ask("newest", {}); }
+        }
+        Label { id: news; height: 36; verticalAlignment: Text.AlignVCenter }
+    }
+    Connections {
+        target: Ferrix
+        enabled: dialog.visible
+        function onHappened(event) {
+            if (event.what === "newest")
+                news.text = event.why ? qsTr("That did not work: %1").arg(event.why) : event.newer ? qsTr("There is a newer Ferrix: %1").arg(event.version) : event.version ? qsTr("You have the newest version, %1.").arg(event.mine) : qsTr("Nothing has been released yet. You have %1.").arg(event.mine);
+        }
+    }
 }

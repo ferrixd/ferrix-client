@@ -58,3 +58,6 @@ cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+proptest.workspace = true

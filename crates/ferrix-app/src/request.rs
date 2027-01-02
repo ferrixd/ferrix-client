@@ -243,6 +243,8 @@ pub(crate) enum Request {
     ShowNetwork {
         id: i64,
     },
+    /// Looks which version of Ferrix is the newest.
+    Newest,
     /// Checks the way to a network, step by step.
     Diagnose {
         id: i64,

@@ -51,6 +51,28 @@ struct Kind {
     kind: Option<String>,
 }
 
+/// The crates as the ports of FreeBSD name them.
+pub(super) fn port(lock: &str) -> Result<String, String> {
+    #[derive(Deserialize)]
+    struct Lock {
+        package: Vec<Locked>,
+    }
+    #[derive(Deserialize)]
+    struct Locked {
+        name: String,
+        version: String,
+        source: Option<String>,
+    }
+    let lock: Lock = toml::from_str(lock).map_err(|error| format!("Cargo.lock: {error}"))?;
+    let named = lock.package.iter().filter_map(|one| {
+        let (name, version) = (&one.name, &one.version);
+        // Our own have no source.
+        let git = one.source.as_deref()?.strip_prefix("git+");
+        Some(git.map_or_else(|| format!("{name}-{version}"), |git| format!("{name}-{version}@git+{git}")))
+    });
+    Ok(format!("CARGO_CRATES=\t{}\n", named.collect::<Vec<_>>().join(" \\\n\t\t")))
+}
+
 /// Everything that `ferrix-app` has in it on this system, apart from our own.
 pub(super) fn crates() -> Result<Vec<Crate>, String> {
     let host = output(Command::new("rustc").arg("-vV"))?;

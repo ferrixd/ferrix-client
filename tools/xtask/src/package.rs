@@ -41,6 +41,17 @@ pub(crate) fn make(kind: &str) -> Result<(), String> {
     Ok(())
 }
 
+/// Writes the port for FreeBSD. Nothing is built for it.
+pub(crate) fn port() -> Result<(), String> {
+    let source = crate::root().join("packaging/freebsd");
+    let port = target().join("packages/port/net-im/ferrix");
+    write(&port.join("Makefile"), read(&source.join("Makefile"))?.replace("@version@", VERSION))?;
+    copy(&source.join("pkg-descr"), &port.join("pkg-descr"))?;
+    write(&port.join("Makefile.crates"), licenses::port(&read(&crate::root().join("Cargo.lock"))?)?)?;
+    println!("{}", port.display());
+    Ok(())
+}
+
 /// Builds the app and puts it where systems with `/usr` want it.
 pub(crate) fn tree(root: &Path) -> Result<(), String> {
     usual(root, "usr", false)

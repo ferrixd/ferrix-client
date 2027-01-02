@@ -357,7 +357,7 @@ impl Client {
         match update {
             Update::Networks(networks) => self.networks = networks,
             Update::Buffers(buffers) => self.buffers = buffers,
-            Update::Opened { .. } | Update::Woke { .. } | Update::Gallery { .. } => {}
+            Update::Opened { .. } | Update::Woke { .. } | Update::Newest(_) | Update::Gallery { .. } => {}
             Update::Shelf { bytes } => self.shelf = bytes,
             Update::Diagnosis { checks, .. } => self.checks = checks,
             Update::Messages { messages, .. } => self.messages = messages,

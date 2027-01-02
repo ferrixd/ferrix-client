@@ -161,6 +161,21 @@ pub(super) fn windows(work: &Path, out: &Path) -> Result<String, String> {
     } else {
         eprintln!("Inno Setup 6 is not there: no installer.");
     }
+    if Command::new("wix").arg("--version").output().is_ok() {
+        let source = crate::root().join("packaging/windows");
+        run(Command::new("wix")
+            .args(["build", "-arch", "x64", "-pdbtype", "none", "-d"])
+            .arg(format!("Version={VERSION}"))
+            .arg("-d")
+            .arg(format!("Tree={}", tree.display()))
+            .arg("-b")
+            .arg(&source)
+            .arg("-o")
+            .arg(out.join(format!("{name}.msi")))
+            .arg(source.join("ferrix.wxs")))?;
+    } else {
+        eprintln!("WiX 5 is not there: no MSI.");
+    }
     Ok(file)
 }
 

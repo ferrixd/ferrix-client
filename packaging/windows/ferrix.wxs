@@ -1,0 +1,51 @@
+<!-- The MSI, for those who install Ferrix on many computers. `cargo xtask
+     package windows` calls WiX 5 with Version and Tree (the files). It is for
+     everybody on the computer; the other installer is also for one person. -->
+<Wix xmlns="http://wixtoolset.org/schemas/v4/wxs">
+  <Package Name="Ferrix" Manufacturer="ferrixd contributors" Version="$(var.Version)"
+           UpgradeCode="3F0B8A52-5D1E-4B52-9B0E-8C0C4E2D7A16" Scope="perMachine" Compressed="yes">
+    <MajorUpgrade DowngradeErrorMessage="A newer version of Ferrix is installed." />
+    <MediaTemplate EmbedCab="yes" CompressionLevel="high" />
+    <Launch Condition="VersionNT64" Message="Ferrix needs a 64-bit Windows 10 or newer." />
+    <Icon Id="ferrix.ico" SourceFile="ferrix.ico" />
+    <Property Id="ARPPRODUCTICON" Value="ferrix.ico" />
+    <Property Id="ARPURLINFOABOUT" Value="https://github.com/ferrixd/ferrix-client" />
+
+    <StandardDirectory Id="ProgramFiles64Folder">
+      <Directory Id="INSTALLFOLDER" Name="Ferrix" />
+    </StandardDirectory>
+
+    <ComponentGroup Id="Everything" Directory="INSTALLFOLDER">
+      <Files Include="$(var.Tree)\**">
+        <Exclude Files="$(var.Tree)\ferrix.exe" />
+      </Files>
+      <Component>
+        <File Id="Program" Source="$(var.Tree)\ferrix.exe" KeyPath="yes" />
+        <Shortcut Id="Menu" Directory="ProgramMenuFolder" Name="Ferrix" Advertise="no" Target="[#Program]" Icon="ferrix.ico">
+          <ShortcutProperty Key="System.AppUserModel.ID" Value="chat.ferrix.Ferrix" />
+        </Shortcut>
+      </Component>
+      <!-- Offers Ferrix for irc:// links. Windows asks the person which
+           program to use. -->
+      <Component>
+        <RegistryKey Root="HKLM" Key="Software\Classes\Ferrix.irc">
+          <RegistryValue Type="string" Value="IRC" KeyPath="yes" />
+          <RegistryValue Name="URL Protocol" Type="string" Value="" />
+          <RegistryValue Key="DefaultIcon" Type="string" Value="[#Program],0" />
+          <RegistryValue Key="shell\open\command" Type="string" Value="&quot;[#Program]&quot; &quot;%1&quot;" />
+        </RegistryKey>
+        <RegistryKey Root="HKLM" Key="Software\Ferrix\Capabilities">
+          <RegistryValue Name="ApplicationName" Type="string" Value="Ferrix" />
+          <RegistryValue Name="ApplicationDescription" Type="string" Value="Chat on IRC" />
+          <RegistryValue Key="URLAssociations" Name="irc" Type="string" Value="Ferrix.irc" />
+          <RegistryValue Key="URLAssociations" Name="ircs" Type="string" Value="Ferrix.irc" />
+        </RegistryKey>
+        <RegistryValue Root="HKLM" Key="Software\RegisteredApplications" Name="Ferrix" Type="string" Value="Software\Ferrix\Capabilities" />
+      </Component>
+    </ComponentGroup>
+
+    <Feature Id="Main" Title="Ferrix">
+      <ComponentGroupRef Id="Everything" />
+    </Feature>
+  </Package>
+</Wix>

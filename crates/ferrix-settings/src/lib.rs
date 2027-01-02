@@ -68,6 +68,8 @@ pub struct General {
     pub quiet_hours: QuietHours,
     /// Go on without a window when it is closed.
     pub background: bool,
+    /// Ask once a day whether there is a newer Ferrix.
+    pub look_for_updates: bool,
     /// Whether the first steps have been shown.
     pub set_up: bool,
 }

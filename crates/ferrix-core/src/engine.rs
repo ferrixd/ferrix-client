@@ -86,6 +86,9 @@ pub enum Certify {
 pub enum Command {
     /// Finds out where the way to a network ends.
     Diagnose(i64),
+    /// Looks which version of Ferrix is the newest. This asks GitHub, where
+    /// Ferrix is made, and never happens without the person.
+    Newest,
     AddNetwork {
         config: NetworkConfig,
         password: Secret,
@@ -291,6 +294,9 @@ pub enum Update {
         network: i64,
         checks: Vec<Check>,
     },
+    /// What came of [`Command::Newest`]: the version, such as `1.2.3`, or
+    /// nothing if there is none yet; or why nobody knows.
+    Newest(Result<Option<String>, String>),
     Networks(Vec<NetworkView>),
     /// The conversations of all networks, ordered by network, kind and name.
     Buffers(Vec<BufferView>),
@@ -1117,6 +1123,10 @@ impl State {
                 self.diagnose(id);
                 return Ok(());
             }
+            Command::Newest => {
+                self.look_for_newest();
+                return Ok(());
+            }
             Command::Settings(settings) => {
                 self.settings = *settings;
                 let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
@@ -1137,6 +1147,11 @@ impl State {
 
     // --- connections ---
 
+    /// The way for what belongs to no network.
+    fn global_way(&self) -> Result<Option<Proxy>, Problem> {
+        if self.settings.network.proxy.kind == ProxyKind::None { Ok(None) } else { self.proxy(0).map(Some) }
+    }
+
     /// The proxy for a network, or `None` for the direct way.
     fn way(&self, id: i64, config: &NetworkConfig) -> Result<Option<Proxy>, Problem> {
         let proxy = &self.settings.network.proxy;
@@ -1151,6 +1166,11 @@ impl State {
         if !wanted || ferrix_network::is_here(&config.host) {
             return Ok(None);
         }
+        self.proxy(id).map(Some)
+    }
+
+    fn proxy(&self, id: i64) -> Result<Proxy, Problem> {
+        let proxy = &self.settings.network.proxy;
         let (host, port) = proxy.place().ok_or(Problem::NeedsProxy)?;
         let login = match proxy.kind {
             ProxyKind::Tor => ProxyLogin::Isolated(format!("{}-{id}", self.isolation)),
@@ -1160,7 +1180,7 @@ impl State {
                 password: self.proxy_password.expose().to_owned().into(),
             },
         };
-        Ok(Some(Proxy { host: host.to_owned(), port, login }))
+        Ok(Proxy { host: host.to_owned(), port, login })
     }
 
     /// How long to wait for a connection that goes this way.

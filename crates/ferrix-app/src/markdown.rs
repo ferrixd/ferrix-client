@@ -465,4 +465,17 @@ mod tests {
         // Definitions of links would vanish.
         assert!(to_rich("[a]: https://b.c").contains("[a]"));
     }
+
+    proptest::proptest! {
+        /// What others write must not become markup of its own, or stop Ferrix.
+        #[test]
+        fn nobody_brings_their_own_markup(text in "[<>&\"'a-z*_`~#\\[\\]()!:/. \n|-]{0,120}") {
+            let rich = to_rich(&text);
+            proptest::prop_assert!(!rich.contains("<img") && !rich.contains("<script"), "{rich}");
+            for link in rich.split("href=\"").skip(1) {
+                proptest::prop_assert!(link.starts_with("http"), "{rich}");
+            }
+            let _ = to_plain(&text);
+        }
+    }
 }

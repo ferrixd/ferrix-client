@@ -175,6 +175,18 @@ pub(crate) struct Presenter<S> {
     parts: HashMap<Part, String>,
 }
 
+/// Whether a version such as `1.10.0` comes after another one. One that is
+/// still in the making, such as `1.10.0-beta`, comes before it is done.
+fn is_newer(version: &str, than: &str) -> bool {
+    let read = |text: &str| {
+        let text = text.split('+').next().unwrap_or_default();
+        let (numbers, rest) = text.split_once('-').map_or((text, None), |(a, b)| (a, Some(b)));
+        let numbers: Vec<u64> = numbers.split('.').map(|number| number.parse().unwrap_or(0)).collect();
+        (numbers, rest.is_none())
+    };
+    read(version) > read(than)
+}
+
 impl<S: Screen> Presenter<S> {
     pub(crate) fn new(screen: S, paths: Paths) -> Self {
         let (tell, sounds) = mpsc::unbounded_channel();
@@ -385,6 +397,7 @@ impl<S: Screen> Presenter<S> {
                 }
             }
             Request::ShowNetwork { id } => self.show_network(id),
+            Request::Newest => self.send(Command::Newest),
             Request::Diagnose { id } => self.send(Command::Diagnose(id)),
             Request::Open { id } => self.send(Command::Open(Some(id.0))),
             Request::Step { by, unread } => self.step(by, unread),
@@ -682,6 +695,17 @@ impl<S: Screen> Presenter<S> {
             }
             Update::Diagnosis { network, checks } => {
                 let event = json!({ "what": "diagnosis", "network": network, "checks": checks });
+                self.screen.event(event.to_string());
+            }
+            Update::Newest(newest) => {
+                let mine = env!("CARGO_PKG_VERSION");
+                let (version, why) = match newest {
+                    Ok(version) => (version, None),
+                    Err(why) => (None, Some(why)),
+                };
+                let newer = version.as_deref().is_some_and(|version| is_newer(version, mine));
+                let event =
+                    json!({ "what": "newest", "version": version, "newer": newer, "mine": mine, "why": why });
                 self.screen.event(event.to_string());
             }
             Update::Reminder(hit) => {
