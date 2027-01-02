@@ -43,10 +43,9 @@ and useful with any other server.
 
 ## Get Ferrix
 
-> [!NOTE]
-> Version 1.0.0 is being prepared. Until it is
-> [released](https://github.com/ferrixd/ferrix-client/releases), CI makes
-> [packages to try out](docs/packaging/README.md).
+The packages are at the
+[releases](https://github.com/ferrixd/ferrix-client/releases), with checksums.
+[How to check where they come from](docs/packaging/README.md).
 
 | System | Packages | State |
 | ------ | -------- | ----- |
@@ -57,8 +56,8 @@ and useful with any other server.
 | **Android** 10 or later | APK | Started in an emulator; nobody has tried it on a phone yet |
 | **iOS** | To build yourself | Started in a simulator. No pushes, and no camera in calls |
 
-Once it is released, [Komi Store](https://github.com/komi-store/komi-store) can
-install it from there, on Android as on the desktop.
+[Komi Store](https://github.com/komi-store/komi-store) can install them from
+there, on Android as on the desktop.
 
 ## What it can do
 
