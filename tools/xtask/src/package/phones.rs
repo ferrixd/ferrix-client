@@ -66,6 +66,9 @@ fn vpx(arch: &Arch, tools: &[(String, PathBuf)]) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
+/// What works on pictures and sound.
+const QUICK: [&str; 7] = ["ferrix-video", "sonora", "sonora-aec3", "sonora-fft", "str0m", "yuv", "zune-jpeg"];
+
 fn cargo(arch: &Arch, release: bool, environment: &[(String, PathBuf)], args: &[&str]) -> Result<(), String> {
     let cargo = std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into());
     let mut command = Command::new(cargo);
@@ -75,6 +78,12 @@ fn cargo(arch: &Arch, release: bool, environment: &[(String, PathBuf)], args: &[
     }
     // What is in a library for debugging is larger than the rest of it.
     command.args(["--config", "profile.release.debug=0", "--config", "profile.dev.debug=0"]);
+    // Whoever gets it with a phone pays for its size. Only what has to keep
+    // up with a call is made for speed.
+    command.args(["--config", "profile.release.lto=\"fat\"", "--config", "profile.release.opt-level=\"s\""]);
+    for quick in QUICK {
+        command.args(["--config", &format!("profile.release.package.{quick}.opt-level=3")]);
+    }
     crate::run(command.args(args).envs(environment.iter().cloned()))
 }
 
@@ -182,23 +191,37 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
         .arg(format!("-DQT_ANDROID_ABIS={}", abis.join(";")))
         // Each processor after the first has a build of its own.
         .arg("-DQT_ANDROID_MULTI_ABI_FORWARD_VARS=FERRIX_LIBS;FERRIX_ANDROID;FERRIX_VERSION;ANDROID_PLATFORM")
-        .arg(format!("-DQT_ANDROID_SIGN_APK={signed}"))
+        // Each processor gets an app of its own, which is signed below.
+        .arg("-DQT_ANDROID_SIGN_APK=false")
         .arg(format!("-DQT_ANDROID_SIGN_AAB={signed}"))
         .arg(format!("-DCMAKE_BUILD_TYPE={}", if release { "Release" } else { "Debug" })))?;
     run(Command::new("cmake").arg("--build").arg(&build).args(["--target", "apk"]))?;
     let apk = find(&build, "apk")?;
-    if !release || signed {
-        let file = format!("ferrix-{VERSION}-android{}.apk", if release { "" } else { "-debug" });
+    if !release {
+        let file = format!("ferrix-{VERSION}-android-debug.apk");
         copy(&apk, &out.join(&file))?;
-        if release {
-            bundle(&build, out)?;
-        }
         return Ok(file);
     }
     bundle(&build, out)?;
-    // Android installs nothing without a signature. This one is made for this
-    // package only: another one with the same name cannot take its place.
-    let file = format!("ferrix-{VERSION}-android-test.apk");
+    let key = if signed { Key::Given } else { Key::Made(test_key(work)?) };
+    // One app for each processor: with all of them, it is twice as large.
+    let mut made = Vec::new();
+    for arch in &archs {
+        made.push(only(arch, &archs, &apk, work, out, &sdk, &key)?);
+    }
+    made.into_iter().next().ok_or_else(|| "There is no app".to_owned())
+}
+
+/// What an app is signed with.
+enum Key {
+    /// The one from the variables that Qt knows too.
+    Given,
+    /// One that is made for this package only: no other app can take its place.
+    Made(PathBuf),
+}
+
+/// Android installs nothing without a signature.
+fn test_key(work: &Path) -> Result<PathBuf, String> {
     let key = work.join("test.keystore");
     // That of the build before, if there was one.
     let _ = std::fs::remove_file(&key);
@@ -207,14 +230,59 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
         .args(["-genkeypair", "-keyalg", "RSA", "-keysize", "2048", "-validity", "365", "-keystore"])
         .arg(&key)
         .args(name))?;
-    let mut tools = std::fs::read_dir(sdk.join("build-tools")).map_err(|error| at(&sdk, &error))?;
-    let signer = tools.find_map(|dir| Some(dir.ok()?.path().join("apksigner")).filter(|it| it.is_file()));
-    run(Command::new(signer.ok_or("apksigner is missing; it is a part of the build-tools")?)
-        .args(["sign", "--v4-signing-enabled", "false", "--ks-pass", "pass:testing", "--ks"])
-        .arg(&key)
-        .arg("--out")
-        .arg(out.join(&file))
-        .arg(&apk))?;
+    Ok(key)
+}
+
+/// The newest of the build-tools that has a tool.
+fn build_tool(sdk: &Path, name: &str) -> Result<PathBuf, String> {
+    let dir = sdk.join("build-tools");
+    let all = std::fs::read_dir(&dir).map_err(|error| at(&dir, &error))?;
+    let found = all.flatten().map(|dir| dir.path().join(name)).filter(|it| it.is_file());
+    found.max().ok_or_else(|| format!("{name} is missing; it is a part of the build-tools"))
+}
+
+/// The app for one processor, made of that for all.
+fn only(
+    arch: &Arch,
+    archs: &[&Arch],
+    all: &Path,
+    work: &Path,
+    out: &Path,
+    sdk: &Path,
+    key: &Key,
+) -> Result<String, String> {
+    let test = if matches!(key, Key::Given) { "" } else { "-test" };
+    let file = format!("ferrix-{VERSION}-android{test}-{}.apk", arch.abi);
+    let part = work.join(format!("{}.apk", arch.abi));
+    copy(all, &part)?;
+    let others: Vec<String> =
+        archs.iter().filter(|it| it.abi != arch.abi).map(|it| format!("lib/{}/*", it.abi)).collect();
+    if !others.is_empty() {
+        run(Command::new("zip").args(["-q", "-d"]).arg(&part).args(others))?;
+    }
+    // Gradle leaves the classes as they are. Packed, they are half as large.
+    let classes = work.join("classes");
+    std::fs::create_dir_all(&classes).map_err(|error| at(&classes, &error))?;
+    run(Command::new("unzip").args(["-q", "-o"]).arg(&part).arg("classes*.dex").arg("-d").arg(&classes))?;
+    let dex: Vec<PathBuf> = files(&classes)?;
+    run(Command::new("zip").args(["-q", "-j", "-9"]).arg(&part).args(&dex))?;
+    let aligned = work.join(format!("{}-aligned.apk", arch.abi));
+    run(Command::new(build_tool(sdk, "zipalign")?).args(["-f", "4"]).arg(&part).arg(&aligned))?;
+    let mut signer = Command::new(build_tool(sdk, "apksigner")?);
+    signer.args(["sign", "--v4-signing-enabled", "false", "--ks"]);
+    match key {
+        Key::Given => {
+            let store = std::env::var_os("QT_ANDROID_KEYSTORE_PATH").unwrap_or_default();
+            let alias = std::env::var_os("QT_ANDROID_KEYSTORE_ALIAS").unwrap_or_default();
+            signer.arg(store).arg("--ks-key-alias").arg(alias);
+            signer.args(["--ks-pass", "env:QT_ANDROID_KEYSTORE_STORE_PASS"]);
+            signer.args(["--key-pass", "env:QT_ANDROID_KEYSTORE_KEY_PASS"]);
+        }
+        Key::Made(store) => {
+            signer.arg(store).args(["--ks-pass", "pass:testing"]);
+        }
+    }
+    run(signer.arg("--out").arg(out.join(&file)).arg(&aligned))?;
     Ok(file)
 }
 

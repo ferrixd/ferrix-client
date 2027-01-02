@@ -60,6 +60,13 @@
     <content_attribute id="social-audio">intense</content_attribute>
   </content_rating>
   <releases>
+    <release version="1.0.1" date="2027-01-02">
+      <description>
+        <p>A new design for phones, and a much smaller app for Android.</p>
+        <p xml:lang="de">Eine neue Gestaltung für Smartphones und eine viel kleinere App für Android.</p>
+      </description>
+      <url>https://github.com/ferrixd/ferrix-client/blob/main/CHANGELOG.md</url>
+    </release>
     <release version="1.0.0" date="2027-01-02">
       <description>
         <p>The first version.</p>

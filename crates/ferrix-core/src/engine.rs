@@ -291,6 +291,8 @@ pub struct BufferView {
     pub place: Arrangement,
     /// Whether it is silent now.
     pub muted: bool,
+    /// The newest message that somebody wrote.
+    pub last: Option<Arc<ChatMessage>>,
 }
 
 /// What has changed.
@@ -1581,7 +1583,8 @@ impl State {
         };
         let dirty = [
             (changes.network, Dirty::Networks),
-            (changes.buffers, Dirty::Buffers),
+            // They show their newest message.
+            (changes.buffers || !changes.messages.is_empty(), Dirty::Buffers),
             (is_open(&changes.messages), Dirty::Messages),
             (is_open(&changes.members), Dirty::Members),
             (is_open(&changes.typing), Dirty::Typing),
@@ -1942,6 +1945,7 @@ impl State {
                 secrecy: state.session.secrecy(key),
                 place: buffer.place.clone(),
                 muted: buffer.is_muted(now),
+                last: state.session.last(key),
             }));
             views[from..].sort_by_key(|view: &BufferView| view.kind);
         }

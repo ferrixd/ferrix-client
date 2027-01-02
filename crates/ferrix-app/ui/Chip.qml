@@ -7,10 +7,10 @@ Pressable {
     id: chip
 
     checkable: false
-    leftPadding: 10
-    rightPadding: 10
-    topPadding: 4
-    bottomPadding: 4
+    leftPadding: Ferrix.touch ? 14 : 10
+    rightPadding: leftPadding
+    topPadding: Ferrix.touch ? 9 : 4
+    bottomPadding: topPadding
     Accessible.role: Accessible.CheckBox
     Accessible.name: text
     Accessible.checked: checked

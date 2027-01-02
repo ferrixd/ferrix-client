@@ -85,6 +85,7 @@ fn view(key: &str, unread: usize) -> BufferView {
         secrecy: ferrix_core::Secrecy::default(),
         place: Arrangement::default(),
         muted: false,
+        last: None,
     }
 }
 
@@ -341,6 +342,27 @@ fn list(p: &Presenter<Fake>) -> Vec<String> {
         None => row["name"].as_str().unwrap().to_owned(),
     })
     .collect()
+}
+
+#[test]
+fn the_list_shows_the_newest_message() {
+    let mut p = presenter(0);
+    let last = |p: &Presenter<Fake>| -> serde_json::Value {
+        p.rows(List::Conversations).iter().find(|row| row["name"] == "#a").unwrap()["last"].clone()
+    };
+    assert_eq!(last(&p), json!(null));
+    let show = |p: &mut Presenter<Fake>, words: &str| {
+        let message = Some(Arc::new(text(7, "eve", words)));
+        p.update(Update::Buffers(vec![BufferView { last: message, ..view("#a", 1) }]));
+    };
+    show(&mut p, "**hello**\nthere");
+    assert_eq!((&last(&p)["nick"], &last(&p)["text"]), (&json!("eve"), &json!("hello there")));
+    assert_eq!(last(&p)["time"], 7000);
+    // The address of a picture says nothing, unless there are words with it.
+    show(&mut p, "https://example.org/cat.png");
+    assert_eq!((&last(&p)["text"], &last(&p)["file"]), (&json!(""), &json!("image")));
+    show(&mut p, "look: https://example.org/cat.png");
+    assert_eq!(last(&p)["file"], json!(null));
 }
 
 #[test]

@@ -37,8 +37,6 @@ Rectangle {
 
     /// Whether the call of this person is shown here.
     readonly property bool hasCall: !!Phone.active && Phone.size !== "mini" && Phone.active.buffer === current.id
-    /// Whether the person writes, with the keyboard on the screen.
-    readonly property bool writing: visible && composer.input.activeFocus && (Qt.inputMethod.visible || !phone)
     readonly property bool onlyCall: hasCall && Phone.size === "full"
 
     color: Theme.surface
@@ -134,7 +132,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: conversation.narrow ? 4 : 16
             Layout.rightMargin: 8
-            Layout.minimumHeight: 54
+            Layout.minimumHeight: conversation.phone ? 60 : 54
             spacing: 6
             IconButton {
                 visible: conversation.narrow
@@ -142,16 +140,46 @@ Rectangle {
                 text: qsTr("Back to the list")
                 onClicked: conversation.backRequested()
             }
+            Item {
+                visible: conversation.phone
+                implicitWidth: 40
+                implicitHeight: 40
+                Avatar {
+                    visible: conversation.current.kind === "direct"
+                    anchors.fill: parent
+                    name: conversation.current.name || ""
+                    colorIndex: conversation.current.color || 0
+                    accent: conversation.current.profile && conversation.current.profile.color || ""
+                    picture: conversation.current.profile && conversation.current.profile.avatar || ""
+                }
+                Rectangle {
+                    readonly property color tone: conversation.current.kind === "channel" ? Theme.nameColor(conversation.current.color || 0) : Theme.muted
+                    visible: conversation.current.kind !== "direct"
+                    anchors.fill: parent
+                    radius: width * 0.32
+                    color: Theme.tint(tone, Theme.dark ? 0.2 : 0.14)
+                    Icon { anchors.centerIn: parent; name: conversation.current.kind === "channel" ? "hash" : "grid"; size: 19; color: parent.tone }
+                }
+                TapHandler { onTapped: about.show() }
+            }
             ColumnLayout {
+                id: about
+                function show() {
+                    if (conversation.current.kind === "direct")
+                        Ferrix.personWanted(conversation.current.name, null);
+                    else if (conversation.phone)
+                        moreSheet.open();
+                }
                 spacing: 0
+                Layout.leftMargin: conversation.phone ? 6 : 0
                 Layout.topMargin: 6
                 Layout.bottomMargin: 6
                 Label {
                     Layout.fillWidth: true
-                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.profile && conversation.current.profile["display-name"] ? conversation.current.profile["display-name"] + " (" + conversation.current.name + ")" : conversation.current.name
+                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.profile && conversation.current.profile["display-name"] ? conversation.current.profile["display-name"] + " (" + conversation.current.name + ")" : conversation.phone ? (conversation.current.name || "").replace(/^#/, "") : conversation.current.name
                     TapHandler {
-                        enabled: conversation.current.kind === "direct"
-                        onTapped: Ferrix.personWanted(conversation.current.name, null)
+                        enabled: conversation.phone || conversation.current.kind === "direct"
+                        onTapped: about.show()
                     }
                     font.pixelSize: Theme.large
                     font.weight: Font.Bold
@@ -539,6 +567,7 @@ Rectangle {
             onCameraRequested: conversation.cameraRequested()
             before: list
             id: composer
+            phone: conversation.phone
             visible: !conversation.onlyCall
             Layout.fillWidth: true
             onSent: list.toEnd()

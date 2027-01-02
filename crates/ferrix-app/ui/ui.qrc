@@ -37,6 +37,15 @@
     <file>KeysDialog.qml</file>
     <file>MessageSheet.qml</file>
     <file>PhoneBar.qml</file>
+    <file>NetworkFace.qml</file>
+    <file>Card.qml</file>
+    <file>ChatList.qml</file>
+    <file>SheetHandle.qml</file>
+    <file>RoundButton.qml</file>
+    <file>ChatRow.qml</file>
+    <file>PlaceSheet.qml</file>
+    <file>NetworkSheet.qml</file>
+    <file>NetworkRow.qml</file>
     <file>PhonePages.qml</file>
     <file>SetupDialog.qml</file>
         <file>Shortcuts.qml</file>

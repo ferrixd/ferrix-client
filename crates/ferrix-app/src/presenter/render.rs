@@ -283,6 +283,24 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
         "every": buffer.place.every,
         // For good if there is no time.
         "mutedUntil": (buffer.place.muted != i64::MAX).then_some(buffer.place.muted),
+        "last": buffer.last.as_deref().map(last),
+    })
+}
+
+/// The newest message, for the list of conversations.
+fn last(message: &ChatMessage) -> Value {
+    let files = files::links(&message.text, message.voice.as_deref());
+    // The address of a file says nothing.
+    let file = files.first().filter(|file| file["link"].as_str() == Some(message.text.trim()));
+    json!({
+        "nick": format::clean(&message.nick),
+        "own": message.own,
+        "time": message.time,
+        "text": if file.is_some() { String::new() } else { preview(&message.text) },
+        "file": file.map(|file| &file["kind"]),
+        "seal": message.sealed.as_ref().map(|sealed| seal(sealed.seal)),
+        "waits": message.delivery.is_waiting(),
+        "lost": message.delivery.is_lost(),
     })
 }
 

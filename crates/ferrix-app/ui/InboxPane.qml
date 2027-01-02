@@ -12,6 +12,8 @@ Rectangle {
     /// What the list of messages shows now.
     property string loaded: ""
     readonly property var unread: visible && what === "unread" ? Ferrix.everywhere().filter(c => c.kind !== "server" && c.unread > 0 && !c.muted).sort((a, b) => b.mentions - a.mentions) : []
+    /// Whether its name is above it.
+    property bool headed: true
     signal hitChosen(string conversation, int message)
     signal conversationChosen
 
@@ -41,6 +43,7 @@ Rectangle {
         anchors.topMargin: 12
         spacing: 8
         Label {
+            visible: pane.headed
             Layout.leftMargin: 14
             text: qsTr("Inbox")
             font.pixelSize: Theme.large
@@ -80,30 +83,46 @@ Rectangle {
             Accessible.role: Accessible.List
             Accessible.name: qsTr("Unread conversations")
             ScrollBar.vertical: ScrollBar {}
-            delegate: Pressable {
-                id: entry
-                required property var modelData
-                width: ListView.view.width
-                implicitHeight: place.implicitHeight + 16
-                text: modelData.name
-                Accessible.name: qsTr("%1, unread: %2").arg(modelData.name).arg(modelData.unread)
-                onClicked: {
-                    Ferrix.open(modelData.id);
-                    pane.conversationChosen();
+            delegate: Ferrix.touch ? large : small
+            function choose(id) {
+                Ferrix.open(id);
+                pane.conversationChosen();
+            }
+            Component {
+                id: large
+                ChatRow {
+                    required property var modelData
+                    x: 8
+                    width: ListView.view.width - 16
+                    conversation: modelData
+                    place: Ferrix.overview.networks > 1 ? modelData.network : ""
+                    onClicked: unreadList.choose(modelData.id)
                 }
-                background: Rectangle { color: entry.hovered || entry.visualFocus ? Theme.raised : "transparent" }
-                leftPadding: 14
-                rightPadding: 14
-                contentItem: RowLayout {
-                    id: place
-                    spacing: 8
-                    Icon { name: entry.modelData.kind === "channel" ? "hash" : "people"; size: 15; color: Theme.muted }
-                    ColumnLayout {
-                        spacing: 0
-                        Label { Layout.fillWidth: true; text: entry.modelData.name.replace(/^#/, ""); font.weight: Font.DemiBold; elide: Text.ElideRight; wrapMode: Text.NoWrap }
-                        Label { Layout.fillWidth: true; text: entry.modelData.network; color: Theme.muted; font.pixelSize: Theme.small; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+            }
+            Component {
+                id: small
+                Pressable {
+                    id: entry
+                    required property var modelData
+                    width: ListView.view.width
+                    implicitHeight: place.implicitHeight + 16
+                    text: modelData.name
+                    Accessible.name: qsTr("%1, unread: %2").arg(modelData.name).arg(modelData.unread)
+                    onClicked: unreadList.choose(modelData.id)
+                    background: Rectangle { color: entry.hovered || entry.visualFocus ? Theme.raised : "transparent" }
+                    leftPadding: 14
+                    rightPadding: 14
+                    contentItem: RowLayout {
+                        id: place
+                        spacing: 8
+                        Icon { name: entry.modelData.kind === "channel" ? "hash" : "people"; size: 15; color: Theme.muted }
+                        ColumnLayout {
+                            spacing: 0
+                            Label { Layout.fillWidth: true; text: entry.modelData.name.replace(/^#/, ""); font.weight: Font.DemiBold; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                            Label { Layout.fillWidth: true; text: entry.modelData.network; color: Theme.muted; font.pixelSize: Theme.small; elide: Text.ElideRight; wrapMode: Text.NoWrap }
+                        }
+                        Badge { count: entry.modelData.mentions || entry.modelData.unread; loud: entry.modelData.mentions > 0 || entry.modelData.kind === "direct" }
                     }
-                    Badge { count: entry.modelData.mentions || entry.modelData.unread; loud: entry.modelData.mentions > 0 || entry.modelData.kind === "direct" }
                 }
             }
         }

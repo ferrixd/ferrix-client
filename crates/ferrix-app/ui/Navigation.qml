@@ -21,8 +21,6 @@ Rectangle {
     signal staffRequested
     /// Whether the administration is open.
     property bool staff: false
-    /// On a phone, what is below has a view of its own.
-    property bool phone: false
     /// Something was chosen: in a narrow window, the conversation comes up.
     signal chosen
 
@@ -373,7 +371,7 @@ Rectangle {
             readonly property var mineToo: navigation.network && navigation.network.profile || ({})
             readonly property bool away: !!navigation.network && typeof navigation.network.away === "string"
 
-            visible: !!navigation.network && !navigation.phone
+            visible: !!navigation.network
             Layout.fillWidth: true
             Layout.margins: 8
             implicitHeight: 48

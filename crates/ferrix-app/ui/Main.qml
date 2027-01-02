@@ -16,7 +16,9 @@ ApplicationWindow {
     /// Which of its main views a phone shows: `chats`, `servers`, `calls`, `me`.
     property string tab: "chats"
     /// Whether that is one of the others than the conversations.
-    readonly property bool paged: phone && showsList && tab !== "chats"
+    readonly property bool paged: atHome && tab !== "chats"
+    /// Whether one of its main views is shown, and nothing above it.
+    readonly property bool atHome: phone && showsList && side === ""
     property bool showsList: Ferrix.touch
     property bool quits: false
     /// A link that came before the networks were there.
@@ -49,7 +51,8 @@ ApplicationWindow {
     height: 760
     minimumWidth: 340
     minimumHeight: 420
-    color: Theme.background
+    // Seen behind the status line of a phone: as what is below it.
+    color: !phone || !ready ? Theme.background : atHome || side !== "" ? Theme.sidebar : Theme.surface
     title: (Ferrix.overview.mentions > 0 ? "(" + Ferrix.overview.mentions + ") " : "") + (ready && Ferrix.current.name ? Ferrix.current.name + " – " : "") + "Ferrix"
 
     palette {
@@ -220,7 +223,8 @@ ApplicationWindow {
     }
     Loader {
         id: tray
-        source: "Tray.qml"
+        // No phone has such a bar, and the app there not the module for it.
+        source: ["android", "ios"].includes(Qt.platform.os) ? "" : "Tray.qml"
         onLoaded: Ferrix.tray = Qt.binding(() => item.available)
     }
     Connections {
@@ -410,10 +414,19 @@ ApplicationWindow {
         }
     }
 
+    // Below the bar, where the system has its own.
+    Rectangle {
+        visible: phoneBar.visible
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        height: window.coveredBottom
+        color: phoneBar.color
+    }
     PhoneBar {
         id: phoneBar
-        // The keyboard needs the room.
-        visible: window.phone && window.ready && !conversation.writing
+        // A conversation and the keyboard need the room.
+        visible: window.atHome && window.ready && !Ferrix.covered.typing
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -453,7 +466,7 @@ ApplicationWindow {
                 last = 0;
                 if (by === 0)
                     return;
-                if (!window.showsList) {
+                if (!window.atHome) {
                     if (by < 0)
                         window.goBack();
                     return;
@@ -475,7 +488,7 @@ ApplicationWindow {
             }
         }
         Navigation {
-            visible: window.narrow ? window.showsList && !window.paged : Ferrix.settings.interface.show_list !== false
+            visible: window.narrow ? window.showsList && !window.phone : Ferrix.settings.interface.show_list !== false
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
             Layout.preferredWidth: window.listWidth
@@ -491,8 +504,25 @@ ApplicationWindow {
             onChannelsRequested: channelsDialog.begin("")
             onFolderRequested: conversation => folderDialog.begin(conversation)
             staff: window.staff
-            phone: window.phone
             onStaffRequested: window.showStaff()
+        }
+        ChatList {
+            visible: window.atHome && !window.paged
+            Layout.fillHeight: true
+            Layout.fillWidth: true
+            onAddRequested: networkDialog.begin(null)
+            onEditRequested: networkDialog.begin(Ferrix.network)
+            onJoinRequested: joinDialog.begin()
+            onSecurityRequested: securityDialog.open()
+            onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
+            onChannelsRequested: channelsDialog.begin("")
+            onFolderRequested: conversation => folderDialog.begin(conversation)
+            onStaffRequested: window.showStaff()
+            onSearchRequested: text => {
+                window.side = "search";
+                search.look(text);
+            }
+            onChosen: window.showsList = false
         }
         PhonePages {
             visible: window.paged
@@ -503,10 +533,7 @@ ApplicationWindow {
             onConversationChosen: window.showsList = false
             onAddRequested: networkDialog.begin(null)
             onEditRequested: networkDialog.begin(Ferrix.network)
-            onInboxRequested: {
-                window.showsList = false;
-                window.side = "inbox";
-            }
+            onInboxRequested: window.side = "inbox"
             onProfileRequested: profileDialog.begin()
             onAwayRequested: awayDialog.begin()
             onAccountRequested: accountDialog.begin()
@@ -539,6 +566,10 @@ ApplicationWindow {
         }
         Conversation {
             id: conversation
+            // On a phone, it comes in from the side.
+            transform: Translate { id: slide }
+            NumberAnimation { id: arrives; target: slide; property: "x"; from: 48; to: 0; duration: Theme.duration; easing.type: Easing.OutCubic }
+            onVisibleChanged: if (visible && window.phone) arrives.restart()
             visible: !window.staff && (!window.narrow || (!window.showsList && window.side === ""))
             Layout.fillWidth: true
             Layout.fillHeight: true
@@ -583,11 +614,28 @@ ApplicationWindow {
             Layout.fillWidth: window.narrow
             Layout.preferredWidth: window.sideWidth
             spacing: 0
-            IconButton {
+            Rectangle {
                 visible: window.narrow
-                symbol: "back"
-                text: qsTr("Back")
-                onClicked: window.side = ""
+                Layout.fillWidth: true
+                implicitHeight: way.implicitHeight + 12
+                color: Theme.sidebar
+                RowLayout {
+                    id: way
+                    anchors { fill: parent; leftMargin: 4; rightMargin: 12; topMargin: 8 }
+                    spacing: 4
+                    IconButton {
+                        symbol: "back"
+                        text: qsTr("Back")
+                        onClicked: window.side = ""
+                    }
+                    Label {
+                        Layout.fillWidth: true
+                        text: window.side === "members" ? qsTr("Members") : window.side === "search" ? qsTr("Search") : qsTr("Inbox")
+                        font.pixelSize: Theme.large
+                        font.weight: Font.Bold
+                        Accessible.role: Accessible.Heading
+                    }
+                }
             }
             Members {
                 visible: window.side === "members"
@@ -606,7 +654,13 @@ ApplicationWindow {
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 onHitChosen: (id, message) => window.showMessage(id, message)
-                onConversationChosen: if (window.narrow) window.side = ""
+                headed: !window.narrow
+                onConversationChosen: {
+                    if (!window.narrow)
+                        return;
+                    window.side = "";
+                    window.showsList = false;
+                }
             }
         }
     }

@@ -10,7 +10,7 @@ Rectangle {
     implicitWidth: Math.max(implicitHeight, label.implicitWidth + 10)
     implicitHeight: label.implicitHeight + 4
     radius: height / 2
-    color: loud ? Theme.primary : Theme.raised
+    color: loud ? Theme.primary : Theme.tint(Theme.text, 0.1)
 
     Text {
         id: label

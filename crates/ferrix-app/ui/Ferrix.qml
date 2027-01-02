@@ -559,6 +559,19 @@ Item {
         return text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
     }
 
+    /// When something was, in a few letters.
+    function when(ms) {
+        const date = new Date(ms), now = new Date();
+        if (date.toDateString() === now.toDateString())
+            return time(ms);
+        now.setDate(now.getDate() - 1);
+        if (date.toDateString() === now.toDateString())
+            return qsTr("Yesterday");
+        if (Math.abs(now - date) < 5 * 86400000)
+            return date.toLocaleDateString(locale(), "ddd");
+        return date.toLocaleDateString(locale(), Locale.ShortFormat);
+    }
+
     function dayTime(ms) {
         const date = new Date(ms);
         return date.toDateString() === new Date().toDateString() ? time(ms) : date.toLocaleString(locale(), Locale.ShortFormat);

@@ -3,6 +3,24 @@
 What is new for people who use Ferrix. The versions follow
 [Semantic Versioning](https://semver.org).
 
+## 1.0.1 (not released yet)
+
+### On the phone
+
+- A new design: the list of conversations shows who wrote what and when, with a
+  field that finds conversations and messages, and a round button for new ones
+- A conversation has the whole screen, and larger buttons to write, record and
+  attach
+- What can be done with a conversation, a network or a file comes from below, in
+  reach of the thumb, and can be pushed away
+- The pages for servers, calls and the profile are in order
+- From the inbox, the way back leads to where one came from
+
+### Android
+
+- The app is much smaller. There is one for each kind of processor:
+  `arm64-v8a` is the one for phones
+
 ## 1.0.0 (2027-01-02)
 
 The first version: an IRC client for Linux, Windows, macOS, FreeBSD and Android,

@@ -20,16 +20,19 @@ Controls.Popup {
 
     /// On a phone, it comes from below, and is as wide as the screen.
     readonly property bool low: Ferrix.touch && !!parent && parent.width < 760
+    /// How far a finger has pushed it down there.
+    property real pushed: 0
 
     parent: Controls.Overlay.overlay
     x: parent ? Math.round((parent.width - width) / 2) : 0
-    y: parent ? (low ? parent.height - height : Math.round((parent.height - Ferrix.covered.bottom - height) / 2)) : 0
+    y: parent ? (low ? parent.height - height + pushed : Math.round((parent.height - Ferrix.covered.bottom - height) / 2)) : 0
     width: low ? parent.width : Math.min(preferredWidth, parent ? parent.width - 24 : preferredWidth)
     height: Math.min(implicitHeight, parent ? parent.height - 24 - Ferrix.covered.top - (low ? 0 : Ferrix.covered.bottom) : implicitHeight)
     modal: true
     focus: true
     padding: 20
-    bottomPadding: 20 + (low ? Ferrix.covered.bottom : 0)
+    topPadding: low ? 0 : 20
+    bottomPadding: (low ? 16 : 20) + (low ? Ferrix.covered.bottom : 0)
     closePolicy: Controls.Popup.CloseOnEscape
 
     function toTop() {
@@ -37,7 +40,10 @@ Controls.Popup {
     }
 
     // Otherwise Escape would go to whatever had the focus before.
-    onAboutToShow: contentItem.forceActiveFocus()
+    onAboutToShow: {
+        pushed = 0;
+        contentItem.forceActiveFocus();
+    }
     onVisibleChanged: Ferrix.dialogs += visible ? 1 : -1
 
     Connections {
@@ -47,11 +53,11 @@ Controls.Popup {
 
     Controls.Overlay.modal: Rectangle { color: Theme.tint(Qt.rgba(0, 0, 0, 1), 0.55) }
     background: Rectangle {
-        radius: dialog.low ? 18 : 14
+        radius: dialog.low ? 24 : 14
         color: Theme.surface
         border.color: Theme.border
         border.width: dialog.low ? 0 : 1
-        Rectangle { visible: dialog.low; anchors.bottom: parent.bottom; width: parent.width; height: 20; color: parent.color }
+        Rectangle { visible: dialog.low; anchors.bottom: parent.bottom; width: parent.width; height: 26; color: parent.color }
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.duration } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.duration } }
@@ -61,6 +67,7 @@ Controls.Popup {
         Accessible.role: Accessible.Dialog
         Accessible.name: dialog.title
 
+        SheetHandle { visible: dialog.low; Layout.bottomMargin: -14; sheet: dialog; closes: dialog.closePolicy !== Controls.Popup.NoAutoClose }
         RowLayout {
             Label {
                 text: dialog.title

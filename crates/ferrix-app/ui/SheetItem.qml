@@ -11,16 +11,21 @@ Pressable {
     property string detail
     property color color: Theme.text
     property int badge: 0
+    /// Whether it leads on to something else.
+    property bool more: false
+    /// With the icon on a ground of its color, for the pages of a phone.
+    property bool tiled: false
+    property color tone: Theme.secondary
 
     Layout.fillWidth: true
-    implicitHeight: Math.max(50, Theme.fontSize + (detail ? Theme.small : 0) + 30)
-    leftPadding: 14
+    implicitHeight: Math.max(tiled ? 58 : 52, Theme.fontSize + (detail ? Theme.small : 0) + 32)
+    leftPadding: tiled ? 10 : 14
     rightPadding: 14
     Accessible.role: Accessible.Button
     Accessible.name: detail ? text + ". " + detail : text
 
     background: Rectangle {
-        radius: 10
+        radius: 14
         color: item.down ? Theme.tint(Theme.text, 0.1) : item.hovered ? Theme.tint(Theme.text, 0.05) : "transparent"
         border.width: item.visualFocus ? 2 : 0
         border.color: Theme.secondary
@@ -28,13 +33,22 @@ Pressable {
     contentItem: RowLayout {
         spacing: 14
         opacity: item.enabled ? 1 : 0.5
-        Icon { visible: item.symbol !== ""; name: item.symbol; size: 20; color: item.color === Theme.text ? Theme.muted : item.color }
+        Rectangle {
+            visible: item.symbol !== ""
+            implicitWidth: item.tiled ? 38 : 22
+            implicitHeight: implicitWidth
+            radius: 12
+            color: item.tiled ? Theme.tint(item.tone, Theme.dark ? 0.2 : 0.13) : "transparent"
+            Icon { anchors.centerIn: parent; name: item.symbol; size: item.tiled ? 19 : 21; color: item.tiled ? item.tone : item.color === Theme.text ? Theme.muted : item.color }
+        }
         ColumnLayout {
             spacing: 1
             Label {
                 Layout.fillWidth: true
-                text: item.text
+                // On a phone, everything leads on to something.
+                text: item.text.replace(/\s*…$/, "")
                 color: item.color
+                font.weight: item.tiled ? Font.Medium : Font.Normal
                 elide: Text.ElideRight
                 wrapMode: Text.NoWrap
             }
@@ -49,5 +63,6 @@ Pressable {
             }
         }
         Badge { count: item.badge; loud: true }
+        Icon { visible: item.more; name: "right"; size: 13; color: Theme.muted }
     }
 }
