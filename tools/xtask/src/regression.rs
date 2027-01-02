@@ -46,7 +46,7 @@ pub(crate) fn run(than: &str) -> Result<(), String> {
                 Command::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
                     .args(["bench", "--locked", "--manifest-path"])
                     .arg(from.join("Cargo.toml"))
-                    .args(["-p", name, "--benches", "--"])
+                    .args(["-p", name, "--bench", "*", "--"])
                     .args(how)
                     .env("CARGO_TARGET_DIR", crate::target())
                     .env("CRITERION_HOME", &results),

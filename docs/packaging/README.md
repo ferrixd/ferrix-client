@@ -7,9 +7,10 @@ Each package is made on the system that it is for:
 | `cargo xtask package deb` | `.deb` for the Debian or Ubuntu it is made on | dpkg |
 | `cargo xtask package rpm` | `.rpm` for the Fedora it is made on | rpmbuild |
 | `cargo xtask package appimage` | An AppImage with Qt inside, for systems that are not older than the one it is made on (in CI: Ubuntu 24.04 with glibc 2.39) | `LINUXDEPLOY` names [linuxdeploy](https://github.com/linuxdeploy/linuxdeploy), with its Qt plugin next to it |
-| `cargo xtask package windows` | A ZIP that runs from any directory, and an installer | Visual Studio; Inno Setup 6 for the installer |
+| `cargo xtask package windows` | A ZIP that runs from any directory, an installer, and an MSI for many computers | Visual Studio; Inno Setup 6 for the installer, WiX 5 for the MSI |
 | `cargo xtask package macos` | A disk image | The tools of Xcode |
 | `cargo xtask package freebsd` | A `.pkg` | pkg |
+| `cargo xtask package port` | The [port](../../packaging/freebsd) for FreeBSD with its list of crates; nobody has built it in the tree of ports yet | |
 
 They end up in `target/packages`, each with a list of its parts in the format
 of CycloneDX (`.cdx.json`). The Flatpak is made from its
@@ -19,6 +20,14 @@ The workflow [Packages](../../.github/workflows/packages.yml) makes all of them,
 installs them on a fresh system and starts them. It runs for tags, by hand, and
 for pull requests that touch the packages. What it makes stays with the run.
 
+CI makes the `.deb` and the AppImage for x86-64 and for ARM, and a list of
+checksums for everything. For a tag such as `v1.0.0` it also says, signed by
+GitHub, which commit and which run a package is from:
+
+```sh
+gh attestation verify <package> --repo ferrixd/ferrix-client
+```
+
 ## Not there yet
 
 - **Nothing is released.** There is no [license](../development/README.md#license) yet, so nobody would be
@@ -26,9 +35,10 @@ for pull requests that touch the packages. What it makes stays with the run.
 - **Nothing is signed.** That takes certificates of Apple and of Microsoft.
   Until then, macOS refuses the app at first (System Settings, Privacy &
   Security, *Open Anyway*), and Windows warns about the installer.
-- MSI and MSIX, packages for ARM apart from macOS, and entries in Flathub or
-  other stores.
-- Updates: Ferrix does not look for newer versions.
+- MSIX, packages for Windows on ARM, RPM and Flatpak for ARM, and entries in
+  Flathub or other stores.
+- Ferrix only says that there is a newer version, if the person wants that. It
+  does not install it.
 
 ## What belongs to a package
 

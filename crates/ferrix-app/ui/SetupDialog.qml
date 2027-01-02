@@ -59,7 +59,7 @@ Dialog {
         spacing: 14
         Choice {
             label: qsTr("Privacy")
-            hint: dialog.settings.privacy.strict ? qsTr("Nobody sees that you write or what you have read, no picture in a message loads by itself, the search stays here, and notifications do not show the text. This does not make you anonymous: the server still knows your address, unless you use Tor.") : qsTr("Others see that you write, your devices know what you have read, and pictures from your own server load by themselves. Ferrix never sends anything to its makers.")
+            hint: dialog.settings.privacy.strict ? qsTr("Nobody sees that you write or what you have read, no picture in a message loads by itself, the search stays here, and notifications do not show the text. This does not make you anonymous: the server still knows your address, unless you use Tor.") : qsTr("Others see that you write, your devices know what you have read, and pictures from your own server load by themselves. On its own, Ferrix never sends anything to its makers.")
             value: dialog.settings.privacy.strict
             options: [{ value: false, name: qsTr("Comfortable") }, { value: true, name: qsTr("Strict") }]
             onChosen: value => Ferrix.change({ privacy: { strict: value } })

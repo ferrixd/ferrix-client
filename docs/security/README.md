@@ -31,8 +31,17 @@
   so they learn the words, unless it is turned off in the settings. They are
   never asked about bookmarks, mentions or kinds of files. Bookmarks, folders and
   silent conversations are known to this device only.
-- **Nothing else goes out.** There is no telemetry, no search for updates, and
+- **By itself, nothing else goes out.** There is no telemetry, and
   previews of links come from the server of the network alone.
+- **Looking for newer versions** is off until the person turns it on. Then
+  Ferrix asks GitHub once a day, through the proxy if there is one for
+  everything. GitHub learns the address, and that somebody uses Ferrix.
+- **Shared pictures and videos** lose their hidden details, such as the place
+  and the camera, unless the person wants to keep them.
+- **Fetched files** stay on the device up to a limit, each encrypted with a key
+  that is in the database.
+- **Pasted commands** need a second Enter, and a file that is a program is
+  named as one when it is saved.
 - **Encrypted messages** use the format of the web client of ferrixd: MLS with
   X-Wing (X25519 and ML-KEM-768), and signatures with Ed25519. Where encryption
   is on, nothing is sent without it; if it is not possible, the message stays

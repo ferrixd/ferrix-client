@@ -192,6 +192,7 @@ fn notices(crates: &[Crate]) -> String {
         }
     }
     let mut all = format!("Ferrix contains these parts made by others:\n\n{list}");
+    all += "The names of the emoji, from CLDR 48 (Unicode, Inc.): Unicode-3.0, with the same text as the crates of icu\n";
     for (text, names) in texts.iter().filter(|(text, _)| !text.is_empty()) {
         all += &format!("\n{}\n{}:\n\n{text}\n", "=".repeat(78), names.join(", "));
     }

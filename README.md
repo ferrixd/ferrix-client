@@ -25,12 +25,17 @@ Ferrix talks only to the servers you enter.
 - SOCKS5 proxies and Tor, for everything or for single networks
 - A lock with a passphrase, also by itself after some time; a strict mode for
   privacy; encrypted backups, and export of messages and networks
-- Files, pictures, videos and voice messages, encrypted before the upload
-- Calls with sound, camera and shared screens, between two people and in channels
+- Files, pictures, videos and voice messages, encrypted before the upload, and
+  without the hidden details of a photo; a gallery for each conversation
+- Quoting and forwarding, all emoji, colors for code
+- Invitations to a channel, also as a QR code
+- Calls with sound, camera and shared screens, between two people and in channels,
+  also with a key to hold for talking
 - Profiles, moderation, ignoring people, and the commands of bots
 - Administration for those who run a ferrixd server: people, bans, accounts,
   channels, links, events, restart; only what their role allows
-- Notifications of the system
+- Notifications of the system, with quiet hours
+- IRC over WebSocket, and a check that says why a connection fails
 - An encrypted database on the device, and search in it without a connection,
   with operators such as `from:`, `server:`, `has:image`, `is:mention`, `before:`
 - Writing without a connection: messages wait, also over a new start of Ferrix
@@ -39,7 +44,7 @@ Ferrix talks only to the servers you enter.
 - `irc://` and `ircs://` links, an icon in the tray, staying in the background,
   and starting with the computer
 - Dark, light, black and high-contrast themes; a modern, a compact and a
-  classic layout; narrow windows
+  classic layout; own colors; narrow windows
 - Everything works with the keyboard, and the shortcuts can be changed
 - German and English
 
