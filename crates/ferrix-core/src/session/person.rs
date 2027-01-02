@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use ferrix_irc::{Message, format};
-use ferrix_storage::ChatMessage;
+use ferrix_storage::{ChatMessage, MessageKind};
 
 use super::ask::{Asked, WHOIS_SESSION};
 use super::{BufferKind, Notice, Phase, Session, StoreOp};
@@ -337,6 +337,15 @@ impl Session {
         let Some(buffer) = self.buffers.get(key) else { return Vec::new() };
         let shown = |m: &&Arc<ChatMessage>| m.own || !self.is_ignored(&m.nick, m.account.as_deref());
         buffer.messages.iter().filter(shown).cloned().collect()
+    }
+
+    /// The newest message of a conversation that somebody wrote, without
+    /// those of ignored people.
+    #[must_use]
+    pub fn last(&self, key: &str) -> Option<Arc<ChatMessage>> {
+        let written = |m: &&Arc<ChatMessage>| !matches!(m.kind, MessageKind::Event(_));
+        let shown = |m: &&Arc<ChatMessage>| m.own || !self.is_ignored(&m.nick, m.account.as_deref());
+        self.buffers.get(key)?.messages.iter().rev().filter(written).find(shown).cloned()
     }
 }
 

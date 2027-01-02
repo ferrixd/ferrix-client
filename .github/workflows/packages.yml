@@ -473,7 +473,7 @@ jobs:
           target: default
           arch: x86_64
           disable-animations: true
-          script: sh packaging/mobile/smoke.sh target/packages/*-android*.apk
+          script: sh packaging/mobile/smoke.sh target/packages/*-android*-x86_64.apk
       - uses: actions/upload-artifact@v6
         if: always()
         with:
@@ -594,7 +594,7 @@ jobs:
           cargo xtask release "$GITHUB_REF_NAME" > notes.md
           # Not what is only there for tests, or cannot be installed as it is.
           mkdir files
-          find all -type f -not -path '*-pictures/*' -not -path '*/port/*' -not -name '*-android-test.*' \
+          find all -type f -not -path '*-pictures/*' -not -path '*/port/*' -not -name '*-android-test*' \
             -not -name '*-ios-*' -not -name '*.aab*' -exec mv -n -t files {} +
           cd files
           # All that is in the release, and nothing else.

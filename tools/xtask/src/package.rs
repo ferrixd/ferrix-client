@@ -22,12 +22,14 @@ pub(crate) fn phone(name: &str, release: bool) -> Result<(), String> {
     let out = absolute(&target().join("packages"))?;
     create(&out)?;
     let work = absolute(&target().join("mobile").join(name))?;
-    let file = match name {
+    let all = match name {
         "android" => phones::android(&work, &out, release),
-        "ios" => phones::ios(&work, &out, release),
+        "ios" => phones::ios(&work, &out, release).map(|file| vec![file]),
         _ => return Err(format!("There is no platform {name}, only: android, ios")),
     }?;
-    println!("{}", out.join(file).display());
+    for file in all {
+        println!("{}", out.join(file).display());
+    }
     Ok(())
 }
 
@@ -41,15 +43,16 @@ pub(crate) fn make(kind: &str) -> Result<(), String> {
     create(&work)?;
     // The tools run in other directories.
     let (work, out) = (absolute(&work)?, absolute(&out)?);
-    let file = match kind {
-        "deb" => systems::deb(&work, &out),
-        "rpm" => systems::rpm(&work, &out),
-        "appimage" => systems::appimage(&work, &out),
-        "windows" => systems::windows(&work, &out),
-        "macos" => systems::macos(&work, &out),
-        "freebsd" => systems::freebsd(&work, &out),
+    let one = |file: String| vec![file];
+    let all = match kind {
+        "deb" => systems::deb(&work, &out).map(one),
+        "rpm" => systems::rpm(&work, &out).map(one),
+        "appimage" => systems::appimage(&work, &out).map(one),
+        "windows" => systems::windows(&work, &out).map(one),
+        "macos" => systems::macos(&work, &out).map(one),
+        "freebsd" => systems::freebsd(&work, &out).map(one),
         "android" => phones::android(&work, &out, true),
-        "ios" => phones::ios(&work, &out, true),
+        "ios" => phones::ios(&work, &out, true).map(one),
         _ => return Err(format!("There is no package {kind}, only: {KINDS}")),
     }?;
     let crates = match kind {
@@ -57,9 +60,11 @@ pub(crate) fn make(kind: &str) -> Result<(), String> {
         "ios" => licenses::crates(Some("aarch64-apple-ios")),
         _ => licenses::crates(None),
     }?;
-    let bill = out.join(format!("{}.cdx.json", file.trim_end_matches(".tar")));
-    write(&bill, licenses::bill(&crates)?)?;
-    println!("{}", out.join(file).display());
+    for file in all {
+        let bill = out.join(format!("{}.cdx.json", file.trim_end_matches(".tar")));
+        write(&bill, licenses::bill(&crates)?)?;
+        println!("{}", out.join(file).display());
+    }
     Ok(())
 }
 

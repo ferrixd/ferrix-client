@@ -19,6 +19,17 @@ qt_standard_project_setup()
 
 set(ui ${CMAKE_CURRENT_SOURCE_DIR}/../../crates/ferrix-app/ui)
 
+if(ANDROID)
+    # Leaves out what Ferrix does not use. The app would be a third larger.
+    find_program(scanner qmlimportscanner REQUIRED NO_DEFAULT_PATH
+        PATHS ${QT_HOST_PATH}/${QT6_HOST_INFO_LIBEXECDIR} ${QT_HOST_PATH}/${QT6_HOST_INFO_BINDIR})
+    configure_file(imports.sh ${CMAKE_CURRENT_BINARY_DIR}/imports.sh @ONLY)
+    foreach(kind "" _RELEASE _RELWITHDEBINFO _DEBUG)
+        set_property(TARGET Qt6::qmlimportscanner PROPERTY
+            IMPORTED_LOCATION${kind} ${CMAKE_CURRENT_BINARY_DIR}/imports.sh)
+    endforeach()
+endif()
+
 qt_add_executable(ferrix MANUAL_FINALIZATION main.cpp)
 target_link_libraries(ferrix PRIVATE
     Qt6::Core Qt6::Gui Qt6::Network Qt6::Qml Qt6::Quick Qt6::QuickControls2 Qt6::Multimedia)
@@ -26,6 +37,8 @@ target_link_libraries(ferrix PRIVATE
 if(ANDROID)
     set(libs ${FERRIX_LIBS}/${ANDROID_ABI})
     target_link_libraries(ferrix PRIVATE ${libs}/libferrix_app.a ${libs}/libvpx.a log android aaudio mediandk OpenSLES)
+    target_link_options(ferrix PRIVATE
+        -Wl,--version-script=${CMAKE_CURRENT_SOURCE_DIR}/exports.map -Wl,--gc-sections -Wl,--icf=safe)
     # The numbers of versions have to grow.
     math(EXPR code "${PROJECT_VERSION_MAJOR} * 1000000 + ${PROJECT_VERSION_MINOR} * 1000 + ${PROJECT_VERSION_PATCH}")
     set_target_properties(ferrix PROPERTIES
@@ -39,9 +52,13 @@ if(ANDROID)
         QT_ANDROID_VERSION_NAME ${FERRIX_VERSION}
         # Reads pushes while the rest is not there.
         QT_ANDROID_EXTRA_LIBS ${libs}/libferrix_push.so
+        # Small to download. Android unpacks the libraries when it installs.
+        QT_ANDROID_LEGACY_PACKAGING TRUE
         # The interface is inside of the library, where the tools of Qt do not
         # look for what it imports.
         QT_QML_ROOT_PATH ${ui})
+    # The system plays videos itself, and nobody debugs an interface here.
+    qt_import_plugins(ferrix EXCLUDE Qt6::QFFmpegMediaPlugin EXCLUDE_BY_TYPE qmltooling)
 elseif(IOS)
     set(pictures ${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets)
     target_sources(ferrix PRIVATE ${pictures})

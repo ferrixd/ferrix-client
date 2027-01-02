@@ -11,19 +11,20 @@ Rectangle {
     signal chosen(string tab)
 
     readonly property var tabs: [
-        { key: "chats", symbol: "hash", text: qsTr("Chats"), count: Ferrix.overview.mentions },
+        { key: "chats", symbol: "chat", text: qsTr("Chats"), count: Ferrix.overview.mentions },
         { key: "servers", symbol: "grid", text: qsTr("Servers"), count: 0 },
         { key: "calls", symbol: "phone", text: qsTr("Calls"), count: Phone.calls.ringing.length },
-        { key: "me", symbol: "people", text: qsTr("Profile"), count: 0 }
+        { key: "me", symbol: "person", text: qsTr("Profile"), count: 0 }
     ]
 
-    implicitHeight: 58
-    color: Theme.background
+    implicitHeight: 48 + Theme.small + 8
+    color: Theme.surface
     Accessible.role: Accessible.PageTabList
 
-    Rectangle { width: parent.width; height: 1; color: Theme.border; opacity: 0.6 }
     RowLayout {
         anchors.fill: parent
+        anchors.leftMargin: 6
+        anchors.rightMargin: 6
         spacing: 0
         Repeater {
             model: bar.tabs
@@ -39,30 +40,36 @@ Rectangle {
                 Accessible.name: modelData.count > 0 ? text + ", " + modelData.count : text
                 Accessible.selected: current
                 onClicked: bar.chosen(modelData.key)
-                background: Rectangle {
-                    anchors.fill: parent
-                    anchors.margins: 4
-                    radius: 12
-                    color: button.down ? Theme.tint(Theme.text, 0.08) : "transparent"
-                    border.width: button.visualFocus ? 2 : 0
-                    border.color: Theme.secondary
-                }
-                contentItem: Column {
-                    spacing: 2
-                    topPadding: 4
+                background: null
+                contentItem: Item {
+                    // Around the icon of the one that is shown.
+                    Rectangle {
+                        anchors.centerIn: picture
+                        width: button.current || button.down ? 60 : 32
+                        height: 32
+                        radius: 16
+                        color: button.current ? Theme.tint(Theme.primary, Theme.dark ? 0.24 : 0.16) : button.down ? Theme.tint(Theme.text, 0.08) : "transparent"
+                        border.width: button.visualFocus ? 2 : 0
+                        border.color: Theme.secondary
+                        Behavior on width { NumberAnimation { duration: Theme.duration; easing.type: Easing.OutCubic } }
+                    }
                     Item {
+                        id: picture
                         anchors.horizontalCenter: parent.horizontalCenter
-                        width: 30
+                        y: 10
+                        width: 24
                         height: 24
                         Icon { anchors.centerIn: parent; name: button.modelData.symbol; size: 22; color: button.current ? Theme.primary : Theme.muted }
-                        Badge { x: 20; y: -4; count: button.modelData.count; loud: true }
+                        Badge { x: 15; y: -6; count: button.modelData.count; loud: true }
                     }
                     Text {
                         anchors.horizontalCenter: parent.horizontalCenter
+                        anchors.top: picture.bottom
+                        anchors.topMargin: 6
                         text: button.text
                         color: button.current ? Theme.text : Theme.muted
                         font.pixelSize: Theme.small
-                        font.weight: button.current ? Font.DemiBold : Font.Normal
+                        font.weight: button.current ? Font.Bold : Font.Medium
                     }
                 }
             }

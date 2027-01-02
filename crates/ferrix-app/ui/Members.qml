@@ -143,7 +143,7 @@ Rectangle {
                 id: button
                 x: 8
                 width: parent.width - 16
-                height: Math.max(Theme.fontSize + (Theme.modern ? 21 : 10), implicitContentHeight + 6)
+                height: Math.max(Theme.fontSize + (Ferrix.touch ? 35 : Theme.modern ? 21 : 10), implicitContentHeight + 6)
                 Accessible.role: Accessible.ListItem
                 Accessible.name: entry.name + (entry.name !== entry.member.nick ? " (" + entry.member.nick + ")" : "") + (entry.member.oper ? ", " + qsTr("operator of the server") : "") + (entry.member.away ? ", " + qsTr("away") : "")
                 ToolTip.visible: hovered && ToolTip.text !== ""
@@ -158,12 +158,12 @@ Rectangle {
                 }
                 leftPadding: 6
                 contentItem: RowLayout {
-                    spacing: 8
+                    spacing: Ferrix.touch ? 12 : 8
                     opacity: entry.member.away ? 0.55 : 1
                     Avatar {
                         visible: Theme.modern
-                        Layout.preferredWidth: 24
-                        Layout.preferredHeight: 24
+                        Layout.preferredWidth: Ferrix.touch ? 36 : 24
+                        Layout.preferredHeight: Layout.preferredWidth
                         name: entry.member.nick
                         colorIndex: entry.member.color
                         accent: entry.member.profile && entry.member.profile.color || ""

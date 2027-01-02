@@ -914,6 +914,116 @@
     </message>
 </context>
 <context>
+    <name>ChatList</name>
+    <message>
+        <source>Favorites</source>
+        <translation>Favoriten</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Channels</translation>
+    </message>
+    <message>
+        <source>Direct messages</source>
+        <translation>Direktnachrichten</translation>
+    </message>
+    <message>
+        <source>Archive</source>
+        <translation>Archiv</translation>
+    </message>
+    <message>
+        <source>Network</source>
+        <translation>Netzwerk</translation>
+    </message>
+    <message>
+        <source>Search</source>
+        <translation>Suchen</translation>
+    </message>
+    <message>
+        <source>Find conversations and messages</source>
+        <translation>Unterhaltungen und Nachrichten finden</translation>
+    </message>
+    <message>
+        <source>Clear</source>
+        <translation>Leeren</translation>
+    </message>
+    <message>
+        <source>Conversations</source>
+        <translation>Unterhaltungen</translation>
+    </message>
+    <message>
+        <source>Search the messages for “%1”</source>
+        <translation>Nachrichten nach „%1“ durchsuchen</translation>
+    </message>
+    <message>
+        <source>Administration</source>
+        <translation>Verwaltung</translation>
+    </message>
+    <message>
+        <source>%1, closed</source>
+        <translation>%1, zugeklappt</translation>
+    </message>
+    <message>
+        <source>Join or write to somebody</source>
+        <translation>Beitreten oder jemandem schreiben</translation>
+    </message>
+</context>
+<context>
+    <name>ChatRow</name>
+    <message>
+        <source>Server messages</source>
+        <translation>Servermeldungen</translation>
+    </message>
+    <message>
+        <source>You are not in this channel now.</source>
+        <translation>Du bist gerade nicht in diesem Channel.</translation>
+    </message>
+    <message>
+        <source>You: %1</source>
+        <translation>Du: %1</translation>
+    </message>
+    <message>
+        <source>Picture</source>
+        <translation>Bild</translation>
+    </message>
+    <message>
+        <source>Video</source>
+        <translation>Video</translation>
+    </message>
+    <message>
+        <source>Sound</source>
+        <translation>Ton</translation>
+    </message>
+    <message>
+        <source>File</source>
+        <translation>Datei</translation>
+    </message>
+    <message>
+        <source>%1, unread: %2</source>
+        <translation>%1, ungelesen: %2</translation>
+    </message>
+    <message>
+        <source>away</source>
+        <translation>abwesend</translation>
+    </message>
+    <message>
+        <source>online</source>
+        <translation>online</translation>
+    </message>
+    <message>
+        <source>A call goes on</source>
+        <translation>Ein Anruf läuft</translation>
+    </message>
+    <message>
+        <source>Silent</source>
+        <translation>Stumm</translation>
+    </message>
+    <message>
+        <source>Encrypted</source>
+        <translation>Verschlüsselt</translation>
+    </message>
+</context>
+<context>
     <name>ColorField</name>
     <message>
         <source>As in the theme</source>
@@ -3434,6 +3544,10 @@
         <source>The first steps once more</source>
         <translation>Die ersten Schritte noch einmal</translation>
     </message>
+    <message>
+        <source>Search</source>
+        <translation>Suchen</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -4306,6 +4420,49 @@
     </message>
 </context>
 <context>
+    <name>NetworkSheet</name>
+    <message>
+        <source>Networks</source>
+        <translation>Netzwerke</translation>
+    </message>
+    <message>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Trennen</translation>
+    </message>
+    <message>
+        <source>Connect</source>
+        <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>Find channels…</source>
+        <translation>Channels finden …</translation>
+    </message>
+    <message>
+        <source>Edit network…</source>
+        <translation>Netzwerk bearbeiten …</translation>
+    </message>
+    <message>
+        <source>Security…</source>
+        <translation>Sicherheit …</translation>
+    </message>
+    <message>
+        <source>Check the connection…</source>
+        <translation>Verbindung prüfen …</translation>
+    </message>
+    <message>
+        <source>Administration</source>
+        <translation>Verwaltung</translation>
+    </message>
+    <message>
+        <source>Log in as a server operator…</source>
+        <translation>Als Server-Operator anmelden …</translation>
+    </message>
+</context>
+<context>
     <name>NetworksDialog</name>
     <message>
         <source>Networks from a file</source>
@@ -4953,6 +5110,14 @@
         <source>Lock Ferrix</source>
         <translation>Ferrix sperren</translation>
     </message>
+    <message>
+        <source>Online now</source>
+        <translation>Jetzt online</translation>
+    </message>
+    <message>
+        <source>Call with video…</source>
+        <translation>Videoanruf …</translation>
+    </message>
 </context>
 <context>
     <name>PictureDialog</name>
@@ -4963,6 +5128,89 @@
     <message>
         <source>Save</source>
         <translation>Speichern</translation>
+    </message>
+</context>
+<context>
+    <name>PlaceSheet</name>
+    <message>
+        <source>Not a favorite any more</source>
+        <translation>Kein Favorit mehr</translation>
+    </message>
+    <message>
+        <source>Favorite</source>
+        <translation>Favorit</translation>
+    </message>
+    <message>
+        <source>Folder</source>
+        <translation>Ordner</translation>
+    </message>
+    <message>
+        <source>Silence</source>
+        <translation>Stummschalten</translation>
+    </message>
+    <message>
+        <source>Silent until %1</source>
+        <translation>Stumm bis %1</translation>
+    </message>
+    <message>
+        <source>Silent</source>
+        <translation>Stumm</translation>
+    </message>
+    <message>
+        <source>Notify of every message</source>
+        <translation>Bei jeder Nachricht benachrichtigen</translation>
+    </message>
+    <message>
+        <source>Out of the archive</source>
+        <translation>Aus dem Archiv holen</translation>
+    </message>
+    <message>
+        <source>Into the archive</source>
+        <translation>Ins Archiv</translation>
+    </message>
+    <message>
+        <source>Who is this?</source>
+        <translation>Wer ist das?</translation>
+    </message>
+    <message>
+        <source>Leave channel</source>
+        <translation>Channel verlassen</translation>
+    </message>
+    <message>
+        <source>Close conversation</source>
+        <translation>Unterhaltung schließen</translation>
+    </message>
+    <message>
+        <source>New folder…</source>
+        <translation>Neuer Ordner …</translation>
+    </message>
+    <message>
+        <source>No folder</source>
+        <translation>Kein Ordner</translation>
+    </message>
+    <message>
+        <source>Not silent any more</source>
+        <translation>Nicht mehr stumm</translation>
+    </message>
+    <message>
+        <source>For an hour</source>
+        <translation>Für eine Stunde</translation>
+    </message>
+    <message>
+        <source>For 8 hours</source>
+        <translation>Für 8 Stunden</translation>
+    </message>
+    <message>
+        <source>For a day</source>
+        <translation>Für einen Tag</translation>
+    </message>
+    <message>
+        <source>For a week</source>
+        <translation>Für eine Woche</translation>
+    </message>
+    <message>
+        <source>For good</source>
+        <translation>Auf Dauer</translation>
     </message>
 </context>
 <context>

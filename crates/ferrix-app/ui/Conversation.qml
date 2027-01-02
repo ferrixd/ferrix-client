@@ -37,8 +37,6 @@ Rectangle {
 
     /// Whether the call of this person is shown here.
     readonly property bool hasCall: !!Phone.active && Phone.size !== "mini" && Phone.active.buffer === current.id
-    /// Whether the person writes, with the keyboard on the screen.
-    readonly property bool writing: visible && composer.input.activeFocus && (Qt.inputMethod.visible || !phone)
     readonly property bool onlyCall: hasCall && Phone.size === "full"
 
     color: Theme.surface
@@ -134,7 +132,7 @@ Rectangle {
             Layout.fillWidth: true
             Layout.leftMargin: conversation.narrow ? 4 : 16
             Layout.rightMargin: 8
-            Layout.minimumHeight: 54
+            Layout.minimumHeight: conversation.phone ? 60 : 54
             spacing: 6
             IconButton {
                 visible: conversation.narrow
@@ -142,16 +140,46 @@ Rectangle {
                 text: qsTr("Back to the list")
                 onClicked: conversation.backRequested()
             }
+            Item {
+                visible: conversation.phone
+                implicitWidth: 40
+                implicitHeight: 40
+                Avatar {
+                    visible: conversation.current.kind === "direct"
+                    anchors.fill: parent
+                    name: conversation.current.name || ""
+                    colorIndex: conversation.current.color || 0
+                    accent: conversation.current.profile && conversation.current.profile.color || ""
+                    picture: conversation.current.profile && conversation.current.profile.avatar || ""
+                }
+                Rectangle {
+                    readonly property color tone: conversation.current.kind === "channel" ? Theme.nameColor(conversation.current.color || 0) : Theme.muted
+                    visible: conversation.current.kind !== "direct"
+                    anchors.fill: parent
+                    radius: width * 0.32
+                    color: Theme.tint(tone, Theme.dark ? 0.2 : 0.14)
+                    Icon { anchors.centerIn: parent; name: conversation.current.kind === "channel" ? "hash" : "grid"; size: 19; color: parent.tone }
+                }
+                TapHandler { onTapped: about.show() }
+            }
             ColumnLayout {
+                id: about
+                function show() {
+                    if (conversation.current.kind === "direct")
+                        Ferrix.personWanted(conversation.current.name, null);
+                    else if (conversation.phone)
+                        moreSheet.open();
+                }
                 spacing: 0
+                Layout.leftMargin: conversation.phone ? 6 : 0
                 Layout.topMargin: 6
                 Layout.bottomMargin: 6
                 Label {
                     Layout.fillWidth: true
-                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.profile && conversation.current.profile["display-name"] ? conversation.current.profile["display-name"] + " (" + conversation.current.name + ")" : conversation.current.name
+                    text: conversation.current.kind === "server" ? qsTr("Server messages") : conversation.current.profile && conversation.current.profile["display-name"] ? conversation.current.profile["display-name"] + " (" + conversation.current.name + ")" : conversation.phone ? (conversation.current.name || "").replace(/^#/, "") : conversation.current.name
                     TapHandler {
-                        enabled: conversation.current.kind === "direct"
-                        onTapped: Ferrix.personWanted(conversation.current.name, null)
+                        enabled: conversation.phone || conversation.current.kind === "direct"
+                        onTapped: about.show()
                     }
                     font.pixelSize: Theme.large
                     font.weight: Font.Bold
@@ -245,16 +273,19 @@ Rectangle {
             Layout.fillWidth: true
             implicitHeight: bannerRow.implicitHeight + 20
             color: Theme.tint(Theme.warning, 0.14)
-            RowLayout {
+            // On a phone, the buttons are below the words.
+            GridLayout {
                 id: bannerRow
+                columns: conversation.narrow ? 2 : 3
                 anchors.fill: parent
                 anchors.margins: 10
                 anchors.leftMargin: 16
-                spacing: 12
+                columnSpacing: 12
+                rowSpacing: 8
                 Icon { name: "warning"; color: Theme.warning; size: 22 }
                 ColumnLayout {
                     spacing: 2
-                    Label { text: banner.words.title; font.weight: Font.DemiBold; Layout.fillWidth: true; Accessible.role: Accessible.AlertMessage }
+                    Label { text: banner.words.title; font.weight: Font.DemiBold; wrapMode: Text.Wrap; Layout.fillWidth: true; Accessible.role: Accessible.AlertMessage }
                     Label {
                         visible: text !== ""
                         Layout.fillWidth: true
@@ -263,25 +294,30 @@ Rectangle {
                         font.pixelSize: Theme.small
                     }
                 }
-                TextButton {
-                    visible: !!conversation.problem && ["host-not-found", "unreachable", "timeout", "tls", "proxy", "lost"].includes(conversation.problem.kind)
-                    text: qsTr("Find out why…")
-                    onClicked: conversation.diagnosisRequested()
-                }
-                TextButton {
-                    readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""
-                    readonly property bool settings: ["login-refused", "login-impossible", "account-required", "settings", "plaintext-forbidden", "password-missing", "certificate-missing"].includes(kindOf)
-                    readonly property bool proxy: kindOf === "proxy" || kindOf === "needs-proxy"
-                    text: proxy ? qsTr("Settings") : kindOf === "certificate" ? qsTr("Check…") : settings ? qsTr("Edit…") : qsTr("Connect now")
-                    onClicked: {
-                        if (kindOf === "certificate")
-                            conversation.certificateRequested();
-                        else if (settings)
-                            conversation.editRequested();
-                        else if (proxy)
-                            conversation.settingsRequested();
-                        else
-                            Ferrix.ask("connect", { id: conversation.current.network.id });
+                RowLayout {
+                    Layout.column: conversation.narrow ? 1 : 2
+                    Layout.row: conversation.narrow ? 1 : 0
+                    spacing: 8
+                    TextButton {
+                        visible: !!conversation.problem && ["host-not-found", "unreachable", "timeout", "tls", "proxy", "lost"].includes(conversation.problem.kind)
+                        text: qsTr("Find out why…")
+                        onClicked: conversation.diagnosisRequested()
+                    }
+                    TextButton {
+                        readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""
+                        readonly property bool settings: ["login-refused", "login-impossible", "account-required", "settings", "plaintext-forbidden", "password-missing", "certificate-missing"].includes(kindOf)
+                        readonly property bool proxy: kindOf === "proxy" || kindOf === "needs-proxy"
+                        text: proxy ? qsTr("Settings") : kindOf === "certificate" ? qsTr("Check…") : settings ? qsTr("Edit…") : qsTr("Connect now")
+                        onClicked: {
+                            if (kindOf === "certificate")
+                                conversation.certificateRequested();
+                            else if (settings)
+                                conversation.editRequested();
+                            else if (proxy)
+                                conversation.settingsRequested();
+                            else
+                                Ferrix.ask("connect", { id: conversation.current.network.id });
+                        }
                     }
                 }
             }
@@ -539,6 +575,7 @@ Rectangle {
             onCameraRequested: conversation.cameraRequested()
             before: list
             id: composer
+            phone: conversation.phone
             visible: !conversation.onlyCall
             Layout.fillWidth: true
             onSent: list.toEnd()

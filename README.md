@@ -24,7 +24,7 @@ and useful with any other server.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.png">
-  <img src="docs/pictures/hero-light.png" alt="A channel in Ferrix, in a window and on a phone" width="900">
+  <img src="docs/pictures/hero-light.png" alt="A channel in Ferrix in a window, and the conversations on a phone" width="900">
 </picture>
 
 </div>
@@ -53,7 +53,7 @@ The packages are at the
 | **Windows** | Installer, MSI, ZIP | Tested in CI; nobody has tried it by hand yet |
 | **macOS** | DMG, for Apple and Intel | Tested in CI; nobody has tried it by hand yet |
 | **FreeBSD** | Package, port | The same; calls have no camera and no screen of one's own |
-| **Android** 10 or later | APK | Started in an emulator; nobody has tried it on a phone yet |
+| **Android** 10 or later | APK; `arm64-v8a` is the one for phones | Started in an emulator; nobody has tried it on a phone yet |
 | **iOS** | To build yourself | Started in a simulator. No pushes, and no camera in calls |
 
 [Komi Store](https://github.com/komi-store/komi-store) can install them from

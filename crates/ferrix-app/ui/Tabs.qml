@@ -52,7 +52,7 @@ Flickable {
                         tabs.contentX = Math.max(0, Math.min(x - (tabs.width - width) / 2, tabs.contentWidth - tabs.width));
                 }
                 background: Rectangle {
-                    radius: 8
+                    radius: Ferrix.touch ? height / 2 : 8
                     color: tab.current ? Theme.raised : tab.hovered || tab.down ? Theme.tint(Theme.text, 0.06) : "transparent"
                     border.width: tab.visualFocus ? 2 : 0
                     border.color: Theme.secondary

@@ -622,7 +622,9 @@ fn ignored_people_are_not_seen() {
     let mut session = operator();
     receive(&mut session, &["@msgid=1 :bob!b@h PRIVMSG #c :me: hallo"]);
     assert_eq!(session.buffer("#c").unwrap().mentions, 1);
+    assert_eq!(session.last("#c").unwrap().text, "me: hallo");
     say(&mut session, "/ignore bob");
+    assert!(session.last("#c").is_none());
     assert_eq!(sent(&mut session), ["SILENCE +bob!*@*"]);
     assert_eq!(session.buffer("#c").unwrap().mentions, 0);
     receive(

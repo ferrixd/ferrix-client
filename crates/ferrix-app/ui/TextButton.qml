@@ -10,13 +10,13 @@ Pressable {
     readonly property color base: kind === "primary" ? Theme.primary : kind === "danger" ? Theme.error : Theme.raised
 
     implicitWidth: Math.max(88, label.implicitWidth + 32)
-    implicitHeight: label.implicitHeight + 18
+    implicitHeight: label.implicitHeight + (Ferrix.touch ? 26 : 18)
     opacity: enabled ? 1 : 0.5
     Accessible.role: Accessible.Button
     Accessible.name: text
 
     background: Rectangle {
-        radius: 8
+        radius: Ferrix.touch ? height / 2 : 8
         color: button.kind === "danger" ? "transparent" : button.base
         border.width: button.visualFocus ? 2 : button.kind === "danger" ? 1 : 0
         border.color: button.visualFocus ? Theme.secondary : button.base

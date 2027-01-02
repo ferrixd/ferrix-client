@@ -1019,6 +1019,7 @@ impl<S: Screen> Presenter<S> {
             };
             value["id"] = json!(Id::text(&buffer.id));
             value["name"] = json!(buffer.name);
+            value["color"] = json!(render::name_color(&buffer.name));
             value["topic"] = json!(ferrix_irc::format::to_rich(&buffer.topic));
             value["kind"] = json!(render::kind(buffer.kind));
             value["joined"] = json!(buffer.joined);

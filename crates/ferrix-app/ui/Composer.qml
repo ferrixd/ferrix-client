@@ -27,6 +27,9 @@ ColumnLayout {
         return word ? Ferrix.commands(word[1]).find(c => c.bot && c.name.toLowerCase() === word[1].toLowerCase()) || null : null;
     }
 
+    /// With a round button at the side, and everything larger.
+    property bool phone: false
+
     signal sent
     signal cameraRequested
 
@@ -290,13 +293,14 @@ ColumnLayout {
         /// Buttons stand in the middle of the last line.
         function gap(height) {
             const line = input.contentHeight / Math.max(1, input.lineCount) + input.topPadding + input.bottomPadding + 12;
-            return Math.round((line - height) / 2);
+            return Math.round((Math.max(line, composer.phone ? mainButton.height : 0) - height) / 2);
         }
         Layout.fillWidth: true
-        Layout.margins: 14
+        Layout.margins: composer.phone ? 8 : 14
         Layout.topMargin: 6
-        implicitHeight: Math.min(scroll.contentHeight + 12, 200)
-        radius: 12
+        Layout.rightMargin: composer.phone ? mainButton.width + 16 : 14
+        implicitHeight: Math.max(composer.phone ? mainButton.height : 0, Math.min(scroll.contentHeight + 12, 200))
+        radius: composer.phone ? 24 : 12
         color: Theme.raised
         border.width: input.activeFocus ? 1 : 0
         border.color: Theme.secondary
@@ -309,6 +313,7 @@ ColumnLayout {
             anchors.top: parent.top
             anchors.bottom: parent.bottom
             anchors.margins: 6
+            anchors.leftMargin: composer.phone && attachButton.visible ? -4 : 6
             contentWidth: availableWidth
             TextArea {
                 id: input
@@ -386,7 +391,7 @@ ColumnLayout {
         RowLayout {
             visible: !!composer.recording
             anchors.left: parent.left
-            anchors.right: sendButton.left
+            anchors.right: sendButton.visible ? sendButton.left : parent.right
             anchors.verticalCenter: parent.verticalCenter
             anchors.margins: 6
             spacing: 10
@@ -429,7 +434,7 @@ ColumnLayout {
             anchors.bottomMargin: field.gap(height)
             symbol: "clip"
             text: qsTr("Share files")
-            onClicked: attachments.popup(attachButton, 0, -attachments.height - 4)
+            onClicked: composer.phone ? attachSheet.open() : attachments.popup(attachButton, 0, -attachments.height - 4)
             ActionMenu {
                 id: attachments
                 ActionItem { text: qsTr("Files…"); onTriggered: fileDialog.open() }
@@ -439,7 +444,8 @@ ColumnLayout {
         IconButton {
             id: smile
             visible: !composer.recording
-            anchors.right: sendButton.left
+            anchors.right: sendButton.visible ? sendButton.left : parent.right
+            anchors.rightMargin: sendButton.visible ? 0 : 4
             anchors.bottom: parent.bottom
             anchors.bottomMargin: field.gap(height)
             symbol: "smile"
@@ -452,27 +458,54 @@ ColumnLayout {
                 onChosen: emoji => composer.insert(emoji)
             }
         }
+        // An empty field has nothing to send, but room for a voice message.
+        readonly property bool empty: input.text.trim() === "" && !input.inputMethodComposing
+        readonly property bool voice: !composer.recording && composer.canAttach && input.text === "" && empty
+        readonly property string go: voice ? qsTr("Record a voice message") : qsTr("Send")
+        readonly property bool ready: voice || !!composer.recording || !empty
+        function run() {
+            if (composer.recording)
+                Ferrix.endRecording(true);
+            else if (voice)
+                Ferrix.record(composer.conversation);
+            else
+                composer.send();
+        }
         IconButton {
             id: sendButton
+            visible: !composer.phone
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 4
             anchors.bottomMargin: field.gap(height)
-            // An empty field has nothing to send, but room for a voice message.
-            readonly property bool empty: input.text.trim() === "" && !input.inputMethodComposing
-            readonly property bool voice: !composer.recording && composer.canAttach && input.text === "" && empty
-            symbol: voice ? "microphone" : "send"
-            text: voice ? qsTr("Record a voice message") : qsTr("Send")
-            color: voice ? Theme.muted : Theme.primary
-            enabled: voice || !!composer.recording || !empty
-            onClicked: {
-                if (composer.recording)
-                    Ferrix.endRecording(true);
-                else if (voice)
-                    Ferrix.record(composer.conversation);
-                else
-                    composer.send();
-            }
+            symbol: field.voice ? "microphone" : "send"
+            text: field.go
+            color: field.voice ? Theme.muted : Theme.primary
+            enabled: field.ready
+            onClicked: field.run()
         }
+        // Beside the field. It never takes the focus: the keyboard stays.
+        RoundButton {
+            id: mainButton
+            visible: composer.phone
+            anchors.left: parent.right
+            anchors.leftMargin: 8
+            anchors.bottom: parent.bottom
+            size: 48
+            focusPolicy: Qt.TabFocus
+            symbol: field.voice ? "microphone" : "send"
+            text: field.go
+            ground: field.voice || !field.ready ? Theme.raised : Theme.primary
+            color: field.voice || !field.ready ? Theme.muted : Theme.primaryText
+            enabled: field.ready
+            onClicked: field.run()
+        }
+    }
+
+    Sheet {
+        id: attachSheet
+        title: qsTr("Share files")
+        SheetItem { tiled: true; symbol: "folder"; text: qsTr("Files…"); onClicked: { attachSheet.close(); fileDialog.open(); } }
+        SheetItem { tiled: true; tone: Theme.primary; symbol: "video"; text: qsTr("Photo from the camera…"); onClicked: { attachSheet.close(); composer.cameraRequested(); } }
     }
 }

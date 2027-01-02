@@ -20,7 +20,7 @@ Pressable {
     ToolTip.text: text
 
     background: Rectangle {
-        radius: 8
+        radius: Ferrix.touch ? height / 2 : 8
         color: button.down || button.checked ? Theme.raised : button.hovered ? Theme.tint(Theme.text, 0.08) : "transparent"
         border.width: button.visualFocus ? 2 : 0
         border.color: Theme.secondary

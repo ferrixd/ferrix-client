@@ -1,0 +1,6 @@
+/* What Android looks for in the library of Ferrix. Everything else is hidden,
+   so that the linker can leave out what nobody calls. */
+{
+    global: main; JNI_OnLoad;
+    local: *;
+};

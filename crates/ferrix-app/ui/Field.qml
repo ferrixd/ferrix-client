@@ -40,16 +40,16 @@ ColumnLayout {
             selectionColor: Theme.secondary
             selectedTextColor: Theme.background
             font.pixelSize: Theme.fontSize
-            padding: 9
+            padding: Ferrix.touch ? 13 : 9
             selectByMouse: true
             echoMode: field.secret && !reveal.checked ? TextInput.Password : TextInput.Normal
             // With suggestions, the text would only be there after the word.
             inputMethodHints: field.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase : Ferrix.touch ? Qt.ImhNoPredictiveText : Qt.ImhNone
-            rightPadding: field.secret ? 44 : 9
+            rightPadding: field.secret ? 48 : padding
             Accessible.name: field.label
             Accessible.description: field.problem || field.hint
             background: Rectangle {
-                radius: 8
+                radius: Ferrix.touch ? 12 : 8
                 color: Theme.background
                 border.width: input.activeFocus ? 2 : 1
                 border.color: field.problem ? Theme.error : input.activeFocus ? Theme.secondary : Theme.border
