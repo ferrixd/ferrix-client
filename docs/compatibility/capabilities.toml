@@ -101,8 +101,8 @@ state = "implemented"
 
 [[capability]]
 name = "no-implicit-names"
-state = "planned"
-note = "Ferrix needs the names of a channel as soon as it opens."
+state = "not-applicable"
+note = "Left out on purpose. Ferrix has to know at all times who shares a channel with this person: for who may call, for the keys of encrypted channels, and for completing names."
 
 [[capability]]
 name = "draft/metadata-3"
@@ -114,8 +114,8 @@ state = "implemented"
 
 [[capability]]
 name = "draft/account-registration"
-state = "planned"
-note = "Making an account from within Ferrix."
+state = "interoperable"
+note = "Accounts are made before the login, over a connection of its own."
 
 [[capability]]
 name = "draft/event-playback"
@@ -127,8 +127,8 @@ state = "implemented"
 
 [[capability]]
 name = "draft/oper-tag"
-state = "planned"
-note = "A badge for operators of the server."
+state = "tested"
+note = "Operators are marked in the list of members."
 
 [[capability]]
 name = "draft/named-modes"
@@ -136,13 +136,13 @@ state = "implemented"
 
 [[capability]]
 name = "draft/webpush"
-state = "planned"
-note = "Phase 4; needs a push service of the platform."
+state = "interoperable"
+note = "Asked for everywhere, used by the app for Android (UnifiedPush). Signing up and decrypting are tested; that a push arrives through a real push service is not."
 
 [[capability]]
 name = "soju.im/webpush"
-state = "planned"
-note = "As `draft/webpush`."
+state = "implemented"
+note = "As `draft/webpush`, for servers that only know this name."
 
 [[capability]]
 name = "soju.im/search"

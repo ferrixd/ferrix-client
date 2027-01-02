@@ -29,6 +29,8 @@ pub struct Member {
     pub account: Option<String>,
     pub away: bool,
     pub bot: bool,
+    /// Whether they are an operator of the server, as far as it tells.
+    pub oper: bool,
     /// Tells one person from the next one with the same nickname.
     pub id: i64,
 }
@@ -189,6 +191,11 @@ impl Buffer {
     /// Own messages that the server never confirmed.
     pub(crate) fn unsent(&self) -> impl Iterator<Item = &Arc<ChatMessage>> {
         self.messages.iter().filter(|m| m.own && !m.delivery.is_done())
+    }
+
+    /// How many unread messages the person is told about.
+    pub(crate) fn calling(&self) -> usize {
+        if self.place.every { self.unread } else { self.mentions }
     }
 
     #[must_use]

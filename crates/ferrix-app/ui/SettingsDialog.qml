@@ -38,7 +38,22 @@ Dialog {
         Ferrix.change({ network: { proxy: { kind: proxyKind, address: proxyAddress.text.trim(), user: proxyKind === "socks5" ? proxyUser.text.trim() : "", all: proxyAll.checked } } });
     }
 
+    function paint(which, value) {
+        const colors = Object.assign({}, settings.interface.colors);
+        colors[which] = value;
+        Ferrix.change({ interface: { colors: colors } });
+    }
+    function isClock(text) {
+        return /^([01]\d|2[0-3]):[0-5]\d$/.test(text);
+    }
+    function saveQuiet(on) {
+        const old = settings.general.quiet_hours;
+        Ferrix.change({ general: { quiet_hours: { on: on, from: isClock(quietFrom.text) ? quietFrom.text : old.from, until: isClock(quietUntil.text) ? quietUntil.text : old.until } } });
+    }
+
     onAboutToShow: {
+        quietFrom.text = settings.general.quiet_hours.from;
+        quietUntil.text = settings.general.quiet_hours.until;
         autostart.start = Ferrix.autostart();
         proxyKind = proxyNow.kind;
         proxyAddress.text = proxyNow.address;
@@ -68,6 +83,41 @@ Dialog {
         value: dialog.settings.interface.layout
         options: [{ value: "modern", name: qsTr("Modern") }, { value: "compact", name: qsTr("Compact") }, { value: "classic", name: qsTr("Classic") }]
         onChosen: value => Ferrix.change({ interface: { layout: value } })
+    }
+    Toggle {
+        visible: Ferrix.device.accent !== ""
+        text: qsTr("Colors of the system")
+        hint: qsTr("Buttons, headings and links look like the rest of this phone.")
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        checked: dialog.settings.mobile.system_colors
+        onClicked: Ferrix.change({ mobile: { system_colors: checked } })
+    }
+    ColorField {
+        label: qsTr("Color of buttons and headings")
+        value: dialog.settings.interface.colors.accent
+        suggestions: ["#FF7748", "#E0527A", "#9B7BFF", "#3E8EF7", "#1FA38A", "#C98A1B"]
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        onChosen: value => dialog.paint("accent", value)
+    }
+    ColorField {
+        label: qsTr("Color of links")
+        value: dialog.settings.interface.colors.links
+        suggestions: ["#779CFF", "#5CD6C0", "#EE9BE3", "#FFB066"]
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        onChosen: value => dialog.paint("links", value)
+    }
+    ColorField {
+        label: qsTr("Background")
+        value: dialog.settings.interface.colors.background
+        suggestions: ["#1B1F27", "#1A2431", "#241C2C", "#1B2620", "#FFFFFF", "#FBF6EC", "#EDF3F8"]
+        enabled: dialog.settings.interface.theme !== "high-contrast"
+        onChosen: value => dialog.paint("background", value)
+    }
+    Label {
+        Layout.fillWidth: true
+        text: qsTr("Ferrix makes your colors lighter or darker where they could not be read otherwise.")
+        color: Theme.muted
+        font.pixelSize: Theme.small
     }
     Choice {
         label: qsTr("Font size")
@@ -104,6 +154,7 @@ Dialog {
     }
     Toggle {
         text: qsTr("Animations")
+        hint: Ferrix.lessMotion ? qsTr("Your system asks for less motion, and so there are none now.") : ""
         checked: dialog.settings.interface.animations
         onClicked: Ferrix.change({ interface: { animations: checked } })
     }
@@ -128,6 +179,83 @@ Dialog {
         options: [{ value: "text", name: qsTr("With the text") }, { value: "sender", name: qsTr("Only who writes") }, { value: "off", name: qsTr("None") }]
         onChosen: value => Ferrix.change({ general: { notifications: value } })
     }
+    Toggle {
+        text: qsTr("With a tone")
+        checked: dialog.settings.general.notification_sound === true
+        enabled: dialog.settings.general.notifications !== "off"
+        onClicked: {
+            Ferrix.change({ general: { notification_sound: checked } });
+            if (checked)
+                Ferrix.ask("chime", {});
+        }
+    }
+    Toggle {
+        text: qsTr("Quiet hours")
+        hint: qsTr("No notifications between these times. The messages are in the inbox afterwards.")
+        checked: dialog.settings.general.quiet_hours.on === true
+        onClicked: dialog.saveQuiet(checked)
+    }
+    RowLayout {
+        visible: dialog.settings.general.quiet_hours.on === true
+        spacing: 12
+        Layout.fillWidth: true
+        Field {
+            id: quietFrom
+            label: qsTr("From")
+            problem: dialog.isClock(text) ? "" : qsTr("A time such as 22:00")
+            input.onEditingFinished: dialog.saveQuiet(true)
+        }
+        Field {
+            id: quietUntil
+            label: qsTr("Until")
+            problem: dialog.isClock(text) ? "" : qsTr("A time such as 22:00")
+            input.onEditingFinished: dialog.saveQuiet(true)
+        }
+    }
+
+    // What only a phone can do.
+    Heading { visible: Ferrix.device.phone; text: qsTr("While Ferrix is not open") }
+    Toggle {
+        visible: Ferrix.device.phone
+        text: qsTr("Notify me through a push service")
+        hint: Ferrix.device.push.length === 0 ? qsTr("This needs an app that receives pushes, such as ntfy from F-Droid or the Play Store. Ferrix does not use the service of Google.") : qsTr("The server sends messages for you through an app on this phone. They are encrypted: the service learns when something comes, and not what. Each server must be able to do it.")
+        enabled: checked || (Ferrix.device.push.length > 0 && dialog.settings.privacy.strict !== true)
+        checked: dialog.settings.mobile.push
+        onClicked: {
+            if (checked)
+                Ferrix.askPerson("may-notify");
+            Ferrix.change({ mobile: { push: checked } });
+        }
+    }
+    Choice {
+        visible: Ferrix.device.phone && dialog.settings.mobile.push && Ferrix.device.push.length > 1
+        label: qsTr("The app that receives them")
+        value: Ferrix.device.pushed
+        options: Ferrix.device.push.map(service => ({ value: service.name, name: service.title }))
+        onChosen: value => {
+            Ferrix.askDevice("push-service", { name: value });
+            Ferrix.readDevice();
+            Ferrix.ask("push-anew", {});
+        }
+    }
+    Toggle {
+        visible: Ferrix.device.phone
+        text: qsTr("Stay connected")
+        hint: qsTr("Android shows that Ferrix runs, and it needs more power. With pushes, this is not needed.")
+        checked: dialog.settings.mobile.stay_connected
+        onClicked: {
+            if (checked)
+                Ferrix.askPerson("may-notify");
+            Ferrix.change({ mobile: { stay_connected: checked } });
+        }
+    }
+    Toggle {
+        visible: Ferrix.device.phone
+        text: qsTr("Load pictures on mobile data")
+        hint: qsTr("Otherwise a picture is loaded when you tap it, unless there is a network without a limit.")
+        checked: dialog.settings.mobile.download_on_mobile_data
+        onClicked: Ferrix.change({ mobile: { download_on_mobile_data: checked } })
+    }
 
     Heading { text: qsTr("Privacy") }
     Toggle {
@@ -142,6 +270,13 @@ Dialog {
         checked: !!dialog.settings.privacy && dialog.settings.privacy.load_pictures === true
         enabled: !Ferrix.strict
         onClicked: Ferrix.change({ privacy: { load_pictures: checked } })
+    }
+    Toggle {
+        text: qsTr("Remove hidden details from pictures and videos that I share")
+        hint: qsTr("Such as the place, the time and the camera. The picture itself stays as it is.")
+        checked: dialog.settings.privacy.strip_metadata === true
+        enabled: !Ferrix.strict
+        onClicked: Ferrix.change({ privacy: { strip_metadata: checked } })
     }
     Toggle {
         text: qsTr("Show others that I am writing")
@@ -177,6 +312,27 @@ Dialog {
         options: [{ value: 7, name: qsTr("7 days") }, { value: 30, name: qsTr("30 days") }, { value: 90, name: qsTr("90 days") }, { value: 365, name: qsTr("1 year") }, { value: 0, name: qsTr("Always") }]
         onChosen: value => Ferrix.change({ storage: { history_retention_days: value } })
     }
+
+    Choice {
+        label: qsTr("Keep fetched pictures and files")
+        hint: shelf < 0 ? qsTr("Encrypted, so that they need not be fetched again. What was not used for longest goes first.") : qsTr("Encrypted, so that they need not be fetched again. What was not used for longest goes first. Now there are %1 MB.").arg(Math.ceil(shelf / 1048576))
+        property real shelf: -1
+        readonly property bool wanted: dialog.visible
+        onWantedChanged: if (wanted) Ferrix.ask("shelf", { clear: false })
+        value: dialog.settings.storage.media_cache_mb
+        options: [{ value: 0, name: qsTr("Never") }, { value: 100, name: "100 MB" }, { value: 500, name: "500 MB" }, { value: 2000, name: "2 GB" }, { value: 10000, name: "10 GB" }]
+        onChosen: value => { Ferrix.change({ storage: { media_cache_mb: value } }); Ferrix.ask("shelf", { clear: false }); }
+        id: shelves
+    }
+    Connections {
+        target: Ferrix
+        enabled: dialog.visible
+        function onHappened(event) {
+            if (event.what === "shelf")
+                shelves.shelf = event.bytes;
+        }
+    }
+    TextButton { visible: shelves.shelf > 0; text: qsTr("Delete fetched files"); onClicked: Ferrix.ask("shelf", { clear: true }) }
 
     TextButton { text: qsTr("My data on this device…"); onClicked: { dialog.close(); dialog.dataRequested(); } }
 
@@ -244,6 +400,21 @@ Dialog {
         TextButton { text: dialog.isProtected ? qsTr("Change the passphrase…") : qsTr("Set a passphrase…"); onClicked: dialog.passphraseRequested("set") }
         TextButton { visible: dialog.isProtected; text: qsTr("Remove the passphrase…"); onClicked: dialog.passphraseRequested("remove") }
     }
+    Toggle {
+        visible: Ferrix.device.person !== "no"
+        text: qsTr("Unlock with finger or face")
+        hint: dialog.isProtected ? "" : qsTr("This needs a passphrase.")
+        enabled: dialog.isProtected
+        checked: Ferrix.device.person === "on"
+        onClicked: {
+            const on = checked;
+            checked = Qt.binding(() => Ferrix.device.person === "on");
+            if (on)
+                dialog.passphraseRequested("person");
+            else
+                Ferrix.askPerson("person-off");
+        }
+    }
     Choice {
         label: qsTr("Lock Ferrix when nobody uses it")
         hint: dialog.isProtected ? qsTr("While it is locked, Ferrix is not connected, and its database is closed. This never happens during a call.") : qsTr("This needs a passphrase.")
@@ -252,6 +423,12 @@ Dialog {
         value: dialog.settings.security ? dialog.settings.security.lock_after_minutes : 0
         options: [{ value: 0, name: qsTr("Never") }, { value: 5, name: qsTr("5 minutes") }, { value: 15, name: qsTr("15 minutes") }, { value: 60, name: qsTr("1 hour") }]
         onChosen: value => Ferrix.change({ security: { lock_after_minutes: value } })
+    }
+    Toggle {
+        text: qsTr("Lock Ferrix after the device slept")
+        enabled: dialog.isProtected
+        checked: dialog.settings.security.lock_on_suspend === true
+        onClicked: Ferrix.change({ security: { lock_on_suspend: checked } })
     }
     Label {
         Layout.fillWidth: true
@@ -275,5 +452,30 @@ Dialog {
         hint: qsTr("Only for networks that are set up without TLS. Everybody on the way can read and change everything there, also your password.")
         checked: !!dialog.settings.security && dialog.settings.security.allow_plaintext
         onClicked: Ferrix.change({ security: { allow_plaintext: checked } })
+    }
+
+    Heading { text: qsTr("Ferrix itself") }
+    Toggle {
+        text: qsTr("Look for newer versions")
+        hint: qsTr("Asks GitHub once a day, where Ferrix is made. It learns your address, unless you use a proxy, and nothing else. Ferrix never installs anything by itself.")
+        checked: dialog.settings.general.look_for_updates === true
+        onClicked: Ferrix.change({ general: { look_for_updates: checked } })
+    }
+    Flow {
+        Layout.fillWidth: true
+        spacing: 10
+        TextButton {
+            text: qsTr("Look now")
+            onClicked: { news.text = qsTr("Looking …"); Ferrix.ask("newest", {}); }
+        }
+        Label { id: news; height: 36; verticalAlignment: Text.AlignVCenter }
+    }
+    Connections {
+        target: Ferrix
+        enabled: dialog.visible
+        function onHappened(event) {
+            if (event.what === "newest")
+                news.text = event.why ? qsTr("That did not work: %1").arg(event.why) : event.newer ? qsTr("There is a newer Ferrix: %1").arg(event.version) : event.version ? qsTr("You have the newest version, %1.").arg(event.mine) : qsTr("Nothing has been released yet. You have %1.").arg(event.mine);
+        }
     }
 }

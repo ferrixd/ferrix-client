@@ -9,7 +9,9 @@ use std::{fs, io};
 use ferrix_storage::{Key, Safe, StorageError, Store};
 use zeroize::Zeroizing;
 
-const SERVICE: &str = "chat.ferrix.client";
+mod keep;
+
+use keep::Keep;
 
 /// What opening led to.
 #[derive(Debug)]
@@ -47,17 +49,13 @@ fn database(dir: &Path) -> io::Result<PathBuf> {
     Ok(dir.join("ferrix.db"))
 }
 
-fn entry(path: &Path) -> keyring::Result<keyring::Entry> {
-    keyring::Entry::new(SERVICE, &path.to_string_lossy())
-}
-
 /// Makes a key and puts it into the key store.
-fn new_key(entry: &keyring::Entry) -> Option<Zeroizing<[u8; 32]>> {
+fn new_key(keep: &Keep) -> Option<Zeroizing<[u8; 32]>> {
     let mut key = Zeroizing::new([0u8; 32]);
     aws_lc_rs::rand::fill(&mut *key).ok()?;
-    entry.set_secret(&*key).ok()?;
+    keep.set(&*key).ok()?;
     // A key that does not come back would lock the database forever.
-    let saved = entry.get_secret().map(Zeroizing::new).ok()?;
+    let saved = keep.get().ok()??;
     (saved.as_slice() == key.as_slice()).then_some(key)
 }
 
@@ -90,20 +88,18 @@ pub fn open(dir: &Path) -> Result<Vault, VaultError> {
     let path = database(dir)?;
     let exists = path.exists();
     let locked = Vault::Locked { new: !exists };
-    let Ok(entry) = entry(&path) else {
-        return Ok(locked);
-    };
-    let key = match entry.get_secret().map(Zeroizing::new) {
-        Ok(secret) => match <[u8; 32]>::try_from(secret.as_slice()) {
+    let keep = Keep::of(&path);
+    let key = match keep.get() {
+        Ok(Some(secret)) => match <[u8; 32]>::try_from(secret.as_slice()) {
             Ok(key) => Zeroizing::new(key),
             Err(_) => return Ok(locked),
         },
-        Err(keyring::Error::NoEntry) if !exists => match new_key(&entry) {
+        Ok(None) if !exists => match new_key(&keep) {
             Some(key) => key,
             None => return Ok(locked),
         },
         // It has a passphrase.
-        Err(keyring::Error::NoEntry) => return Ok(locked),
+        Ok(None) => return Ok(locked),
         Err(error) => {
             tracing::warn!("the key store of the system cannot be used: {error}");
             return Ok(locked);
@@ -155,9 +151,7 @@ pub fn set_passphrase(dir: &Path, safe: &Safe, passphrase: Zeroizing<String>) ->
     }
     safe.change_key(&Key::Passphrase(passphrase))?;
     // An old key that stays opens nothing any more.
-    if let Ok(entry) = entry(&database(dir)?) {
-        let _ = entry.delete_credential();
-    }
+    Keep::of(&database(dir)?).forget();
     Ok(())
 }
 
@@ -167,9 +161,9 @@ pub fn set_passphrase(dir: &Path, safe: &Safe, passphrase: Zeroizing<String>) ->
 ///
 /// There is no key store, or the database fails; the passphrase stays then.
 pub fn drop_passphrase(dir: &Path, safe: &Safe) -> Result<(), VaultError> {
-    let entry = entry(&database(dir)?).map_err(|_| VaultError::NoKeyStore)?;
+    let keep = Keep::of(&database(dir)?);
     // Whatever goes wrong from here on, the passphrase still opens it.
-    let key = new_key(&entry).ok_or(VaultError::NoKeyStore)?;
+    let key = new_key(&keep).ok_or(VaultError::NoKeyStore)?;
     Ok(safe.change_key(&Key::Raw(key))?)
 }
 
@@ -215,8 +209,10 @@ pub fn restore(
 /// A file cannot be deleted.
 pub fn wipe(dir: &Path) -> Result<(), VaultError> {
     let path = database(dir)?;
-    if let Ok(entry) = entry(&path) {
-        let _ = entry.delete_credential();
+    Keep::of(&path).forget();
+    let media = crate::engine::cache::directory(dir);
+    if media.exists() {
+        fs::remove_dir_all(media)?;
     }
     Ok(remove(&path)?)
 }

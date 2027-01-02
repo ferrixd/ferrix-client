@@ -3,6 +3,7 @@
 use ferrix_core::{Act, Arrange, Browse, BufferId, Enroll, NetworkConfig, Question};
 use ferrix_settings::Settings;
 use serde::{Deserialize, Deserializer, de::Error as _};
+use serde_json::Value;
 
 /// The id of a conversation as the interface writes it: `<network>/<key>`.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -134,6 +135,15 @@ pub(crate) enum Call {
         #[serde(default)]
         sound: bool,
     },
+    /// The key to talk is down or up.
+    Talk {
+        on: bool,
+    },
+    /// How loud somebody is, only here, in percent.
+    Volume {
+        sid: String,
+        volume: u8,
+    },
     /// Turns off the sound that somebody shares, only here.
     Hush {
         sid: String,
@@ -162,6 +172,8 @@ pub(crate) enum Request {
     },
     /// Closes the database until the passphrase comes again.
     Lock,
+    /// Plays the tone of a notification.
+    Chime,
     /// Sets a passphrase, or takes it away.
     Protect {
         old: Option<Password>,
@@ -201,6 +213,17 @@ pub(crate) enum Request {
     },
     /// Deletes everything on this device.
     Wipe,
+    /// A push service has said where it takes messages for a network.
+    Pushed {
+        network: i64,
+    },
+    /// A question to the phone that may take a while, see `system.rs`.
+    Device {
+        what: String,
+        details: Value,
+    },
+    /// The person has chosen another push service.
+    PushAnew,
     AddNetwork {
         config: NetworkConfig,
         password: Password,
@@ -230,6 +253,12 @@ pub(crate) enum Request {
         fingerprint: String,
     },
     ShowNetwork {
+        id: i64,
+    },
+    /// Looks which version of Ferrix is the newest.
+    Newest,
+    /// Checks the way to a network, step by step.
+    Diagnose {
         id: i64,
     },
     Open {
@@ -316,6 +345,22 @@ pub(crate) enum Request {
         id: Id,
         /// As an address, `file://…`.
         file: Option<String>,
+    },
+    /// Shares what the camera shows right now.
+    Photo {
+        id: Id,
+    },
+    /// Looks for a QR code in a file, or else in what the camera shows.
+    Scan {
+        file: Option<String>,
+    },
+    /// Asks for the messages of a conversation with files.
+    Gallery {
+        id: Id,
+    },
+    /// Asks how much was fetched and is kept here, or deletes it.
+    Shelf {
+        clear: bool,
     },
     /// Uploads a new picture of this person.
     Face {

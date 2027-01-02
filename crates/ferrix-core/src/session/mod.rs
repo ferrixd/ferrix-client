@@ -10,6 +10,7 @@ mod channel;
 mod login;
 mod passkey;
 mod person;
+mod push;
 mod receive;
 mod search;
 mod secret;
@@ -18,6 +19,7 @@ mod staff;
 
 pub(crate) use ask::outcome;
 pub use calls::CallAct;
+pub use push::Subscription;
 
 use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::sync::Arc;
@@ -153,6 +155,8 @@ pub struct Arrange {
     pub archived: Option<bool>,
     /// For how many minutes it is silent: 0 for not at all, less for good.
     pub mute: Option<i64>,
+    /// Tell about every message.
+    pub every: Option<bool>,
 }
 
 /// A short text for the person, outside of any conversation.
@@ -279,12 +283,14 @@ pub struct Changes {
 }
 
 /// A line to send, and how much of the flood limit it takes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outgoing {
     pub line: String,
     pub cost: f32,
     /// Long uploads of keys let everything else go first.
     pub patient: bool,
+    /// The connection may be dead: without an answer soon, it is given up.
+    pub probe: bool,
 }
 
 /// What belongs to one connection.
@@ -328,6 +334,10 @@ struct Link {
     msgid: Option<String>,
     /// Whether the server has calls.
     calls: bool,
+    /// Where the server was told to push to.
+    pushes: Option<String>,
+    /// Whether it has agreed.
+    push_agreed: bool,
     nick_tries: u32,
     catch_up: HashMap<String, CatchUp>,
     /// Conversations an older page was asked for.
@@ -374,6 +384,7 @@ pub struct Session {
     bots: bots::Bots,
     secrets: secret::Secrets,
     calls: ferrix_calls::Calls,
+    push: push::Push,
     /// The channel whose settings are on the screen.
     looked_at: Option<String>,
     /// The ids of messages that a search has found, by `msgid`.
@@ -413,6 +424,7 @@ impl Session {
             bots: bots::Bots::default(),
             secrets: secret::Secrets::default(),
             calls: ferrix_calls::Calls::default(),
+            push: push::Push::default(),
             looked_at: None,
             found_ids: HashMap::new(),
             joining: HashMap::new(),
@@ -720,7 +732,7 @@ impl Session {
     /// Sends something that has time.
     fn send_patiently(&mut self, message: &Message) {
         if let Ok(line) = message.to_line() {
-            self.out.push_back(Outgoing { line, cost: 1.0, patient: true });
+            self.out.push_back(Outgoing { line, cost: 1.0, patient: true, probe: false });
         }
     }
 
@@ -728,7 +740,7 @@ impl Session {
         // A message that cannot be written is a mistake of the caller or an
         // odd name; not sending it is always right.
         if let Ok(line) = message.to_line() {
-            self.out.push_back(Outgoing { line, cost, patient: false });
+            self.out.push_back(Outgoing { line, cost, ..Outgoing::default() });
         }
     }
 
@@ -781,6 +793,7 @@ impl Session {
         let place = &mut buffer.place;
         place.favorite = arrange.favorite.unwrap_or(place.favorite);
         place.archived = arrange.archived.unwrap_or(place.archived);
+        place.every = arrange.every.unwrap_or(place.every);
         if let Some(folder) = arrange.folder {
             folder.trim().clone_into(&mut place.folder);
         }

@@ -34,9 +34,14 @@ FocusScope {
     /// How the HTML of `markdown.rs` looks.
     readonly property string style: "<style>a { color: " + Theme.secondary + "; } p, ul, ol, pre, blockquote, h3, h4, h5 { margin-top: 6px; margin-bottom: 0; } .first { margin-top: 0; } "
         + "code, pre { font-family: monospace; background-color: " + Theme.raised + "; } .plain { background-color: transparent; } .mark { background-color: #ffe066; color: #101216; } "
-        + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; }</style>"
+        + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; } "
+        + ".cc { color: " + Theme.muted + "; } .cs { color: " + Theme.ok + "; } .cn { color: " + Theme.warning + "; } .cw { color: " + Theme.secondary + "; }</style>"
 
+    /// A finger has rested on it.
+    signal held
     signal replyRequested
+    signal quoteRequested
+    signal forwardRequested
     signal editRequested
     signal pictureRequested(string link, string name)
     signal videoRequested(string link, string name)
@@ -87,6 +92,12 @@ FocusScope {
     }
 
     HoverHandler { id: hover }
+    TapHandler {
+        enabled: Ferrix.touch && !row.event
+        // Otherwise the text in the row would keep it.
+        grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesTakeOverByAnything
+        onLongPressed: row.held()
+    }
     Rectangle {
         visible: row.activeFocus
         anchors.fill: parent
@@ -137,7 +148,7 @@ FocusScope {
             id: area
             width: parent.width
             height: content.height + (Theme.modern ? (row.starts && row.speaks ? 12 : 4) : 3)
-            color: row.marked ? Theme.tint(Theme.secondary, 0.2) : row.message.mentions ? Theme.tint(Theme.primary, 0.1) : hover.hovered && !row.event ? Theme.tint(Theme.text, 0.035) : "transparent"
+            color: row.marked ? Theme.tint(Theme.secondary, 0.2) : row.message.mentions ? Theme.tint(Theme.primary, 0.1) : hover.hovered && !Ferrix.touch && !row.event ? Theme.tint(Theme.text, 0.035) : "transparent"
             Behavior on color { ColorAnimation { duration: Theme.duration } }
 
             Rectangle {
@@ -280,7 +291,8 @@ FocusScope {
                     visible: row.message.event !== "work" && !(row.message.files.length === 1 && row.message.files[0].encrypted && row.message.text.trim() === row.message.files[0].link)
                     Layout.fillWidth: true
                     readOnly: true
-                    selectByMouse: true
+                    // A finger scrolls, and holds to see what can be done.
+                    selectByMouse: !Ferrix.touch
                     // With the focus here, the shortcuts of the window would
                     // not work, and typing would go nowhere.
                     activeFocusOnPress: false
@@ -382,7 +394,8 @@ FocusScope {
                     active: row.failed || row.message.state === "queued"
                     visible: active
                     Layout.leftMargin: 22
-                    sourceComponent: RowLayout {
+                    Layout.fillWidth: true
+                    sourceComponent: Flow {
                         spacing: 14
                         Repeater {
                             model: [...(row.message.code === "changed" ? [{ name: qsTr("Compare keys"), ask: "key" }] : []), ...(row.failed ? [{ name: qsTr("Send again"), ask: "retry" }] : []), { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }]
@@ -476,7 +489,7 @@ FocusScope {
             // --- what can be done with it ---
             // Only made when it is needed: the menus in it take longer than everything else here.
             Loader {
-                active: (hover.hovered || row.activeFocus || row.busy) && !row.event
+                active: !Ferrix.touch && (hover.hovered || row.activeFocus || row.busy) && !row.event
                 visible: active
                 anchors.right: parent.right
                 anchors.rightMargin: 14
@@ -521,22 +534,21 @@ FocusScope {
                             color: row.message.bookmark ? Theme.secondary : Theme.muted
                             text: qsTr("Bookmark and reminder")
                             onClicked: keeping.popup()
-                            Menu {
+                            ActionMenu {
                                 id: keeping
                                 onAboutToShow: row.busy = true
                                 onClosed: row.busy = false
-                                width: 290
-                                MenuItem {
+                                ActionItem {
                                     text: row.message.bookmark ? qsTr("Remove the bookmark") : qsTr("Bookmark")
                                     onTriggered: row.message.bookmark ? Ferrix.bookmark(Ferrix.current.id, row.message.id, false, null) : row.keep(null)
                                 }
                                 MenuSeparator {}
-                                MenuItem { text: qsTr("Remind me in 20 minutes"); onTriggered: row.keep(Date.now() + 20 * 60000) }
-                                MenuItem { text: qsTr("Remind me in an hour"); onTriggered: row.keep(Date.now() + 3600000) }
-                                MenuItem { text: qsTr("Remind me in three hours"); onTriggered: row.keep(Date.now() + 3 * 3600000) }
-                                MenuItem { text: qsTr("Remind me tomorrow at 9"); onTriggered: row.keep(row.morning(1)) }
-                                MenuItem { text: qsTr("Remind me in a week at 9"); onTriggered: row.keep(row.morning(7)) }
-                                MenuItem {
+                                ActionItem { text: qsTr("Remind me in 20 minutes"); onTriggered: row.keep(Date.now() + 20 * 60000) }
+                                ActionItem { text: qsTr("Remind me in an hour"); onTriggered: row.keep(Date.now() + 3600000) }
+                                ActionItem { text: qsTr("Remind me in three hours"); onTriggered: row.keep(Date.now() + 3 * 3600000) }
+                                ActionItem { text: qsTr("Remind me tomorrow at 9"); onTriggered: row.keep(row.morning(1)) }
+                                ActionItem { text: qsTr("Remind me in a week at 9"); onTriggered: row.keep(row.morning(7)) }
+                                ActionItem {
                                     visible: !!row.message.bookmark && !!row.message.bookmark.remind
                                     height: visible ? implicitHeight : 0
                                     text: qsTr("No reminder")
@@ -553,6 +565,20 @@ FocusScope {
                                 clipboard.selectAll();
                                 clipboard.copy();
                                 clipboard.clear();
+                            }
+                        }
+                        IconButton {
+                            visible: !!row.message.text
+                            symbol: "forward"
+                            size: 17
+                            text: qsTr("Quote or forward")
+                            onClicked: passing.popup()
+                            ActionMenu {
+                                id: passing
+                                onAboutToShow: row.busy = true
+                                onClosed: row.busy = false
+                                ActionItem { text: qsTr("Quote"); enabled: Ferrix.current.canWrite === true || Ferrix.current.canQueue === true; onTriggered: row.quoteRequested() }
+                                ActionItem { text: qsTr("Forward…"); onTriggered: row.forwardRequested() }
                             }
                         }
                         IconButton {

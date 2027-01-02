@@ -62,6 +62,7 @@ impl Session {
             _ => {}
         }
         self.check_calls();
+        self.sync_push();
         self.changes.network = true;
     }
 
@@ -226,6 +227,7 @@ impl Session {
             self.send_queued(&self.fold(name));
         }
         self.start_profiles();
+        self.sync_push();
         self.sync_silence();
         if let Some(away) = self.away.clone().filter(|_| !self.link.caps.has("draft/pre-away")) {
             self.send(&Message::new("AWAY", [away]));

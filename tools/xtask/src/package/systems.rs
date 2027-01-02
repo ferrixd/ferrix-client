@@ -139,7 +139,7 @@ pub(super) fn windows(work: &Path, out: &Path) -> Result<String, String> {
     for library in runtime()? {
         copy(&library, &tree.join(library.file_name().unwrap_or_default()))?;
     }
-    licenses::put(&tree.join("licenses"), true)?;
+    licenses::put(&tree.join("licenses"), true, None)?;
     let name = format!("ferrix-{VERSION}-windows-{}", std::env::consts::ARCH);
     let file = format!("{name}.zip");
     // The tar of Windows, and not that of Git.
@@ -160,6 +160,21 @@ pub(super) fn windows(work: &Path, out: &Path) -> Result<String, String> {
             .arg(crate::root().join("packaging/windows/ferrix.iss")))?;
     } else {
         eprintln!("Inno Setup 6 is not there: no installer.");
+    }
+    if Command::new("wix").arg("--version").output().is_ok() {
+        let source = crate::root().join("packaging/windows");
+        run(Command::new("wix")
+            .args(["build", "-arch", "x64", "-pdbtype", "none", "-d"])
+            .arg(format!("Version={VERSION}"))
+            .arg("-d")
+            .arg(format!("Tree={}", tree.display()))
+            .arg("-b")
+            .arg(&source)
+            .arg("-o")
+            .arg(out.join(format!("{name}.msi")))
+            .arg(source.join("ferrix.wxs")))?;
+    } else {
+        eprintln!("WiX 5 is not there: no MSI.");
     }
     Ok(file)
 }
@@ -189,7 +204,7 @@ pub(super) fn macos(work: &Path, out: &Path) -> Result<String, String> {
     copy(&build()?, &contents.join("MacOS/ferrix"))?;
     copy(&source.join("ferrix.icns"), &contents.join("Resources/ferrix.icns"))?;
     write(&contents.join("Info.plist"), read(&source.join("Info.plist"))?.replace("@version@", VERSION))?;
-    licenses::put(&contents.join("Resources/licenses"), true)?;
+    licenses::put(&contents.join("Resources/licenses"), true, None)?;
     run(Command::new(qt_tool("macdeployqt")?).arg(&app).arg(format!("-qmldir={}", ui().display())))?;
     // Without a certificate of Apple. An app without any does not start on
     // their own processors, and the one of the linker is for another content.

@@ -252,22 +252,22 @@ Rectangle {
         ColumnLayout { id: column; width: scroll.availableWidth - 10; spacing: 12 }
     }
 
-    Menu {
+    ActionMenu {
         id: does
         property var user: ({})
         readonly property string address: user.address || user.host || ""
-        MenuItem { text: qsTr("Who is this?"); onTriggered: Ferrix.personWanted(does.user.nick, null) }
-        MenuItem {
+        ActionItem { text: qsTr("Who is this?"); onTriggered: Ferrix.personWanted(does.user.nick, null) }
+        ActionItem {
             text: qsTr("Account %1").arg(does.user.account || "")
             visible: !!does.user.account
             height: visible ? implicitHeight : 0
             onTriggered: { page.account = { name: does.user.account, found: false, waits: true }; lookup.text = does.user.account; page.part = "accounts"; }
         }
         MenuSeparator {}
-        MenuItem { text: qsTr("Another host…"); enabled: Ferrix.may("chghost"); onTriggered: page.actionRequested("host", { nick: does.user.nick }) }
-        MenuItem { text: qsTr("Disconnect…"); enabled: Ferrix.may("kill"); onTriggered: page.actionRequested("kill", { nick: does.user.nick }) }
-        MenuItem { text: qsTr("Ban from the server…"); enabled: Ferrix.may("kline"); onTriggered: page.actionRequested("ban", { kind: "kline", mask: "*!*@" + does.address }) }
-        MenuItem { text: qsTr("Ban the address…"); enabled: Ferrix.may("dline") && !!does.user.address; onTriggered: page.actionRequested("ban", { kind: "dline", mask: does.user.address }) }
+        ActionItem { text: qsTr("Another host…"); enabled: Ferrix.may("chghost"); onTriggered: page.actionRequested("host", { nick: does.user.nick }) }
+        ActionItem { text: qsTr("Disconnect…"); enabled: Ferrix.may("kill"); onTriggered: page.actionRequested("kill", { nick: does.user.nick }) }
+        ActionItem { text: qsTr("Ban from the server…"); enabled: Ferrix.may("kline"); onTriggered: page.actionRequested("ban", { kind: "kline", mask: "*!*@" + does.address }) }
+        ActionItem { text: qsTr("Ban the address…"); enabled: Ferrix.may("dline") && !!does.user.address; onTriggered: page.actionRequested("ban", { kind: "dline", mask: does.user.address }) }
     }
 
     ColumnLayout {

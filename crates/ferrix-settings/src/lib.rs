@@ -22,6 +22,7 @@ pub struct Settings {
     pub privacy: Privacy,
     pub calls: Calls,
     pub storage: Storage,
+    pub mobile: Mobile,
     /// Other keys for an action, such as `switch = "Ctrl+G"`; empty for none.
     /// The interface knows the actions.
     pub keys: BTreeMap<String, String>,
@@ -63,8 +64,41 @@ pub struct General {
     pub language: Language,
     /// What the system shows when somebody writes to this person.
     pub notifications: Notifications,
+    /// Play a tone with them.
+    pub notification_sound: bool,
+    pub quiet_hours: QuietHours,
     /// Go on without a window when it is closed.
     pub background: bool,
+    /// Ask once a day whether there is a newer Ferrix.
+    pub look_for_updates: bool,
+    /// Whether the first steps have been shown.
+    pub set_up: bool,
+}
+
+/// A part of each day without notifications, in the time of this device.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct QuietHours {
+    pub on: bool,
+    /// Such as `22:00`. It may end on the next day.
+    pub from: String,
+    pub until: String,
+}
+
+impl Default for QuietHours {
+    fn default() -> Self {
+        Self { on: false, from: "22:00".to_owned(), until: "07:00".to_owned() }
+    }
+}
+
+/// Whether this is a time such as `07:30`.
+fn is_clock(text: &str) -> bool {
+    let fits = |part: &str, below: u8| {
+        part.len() == 2
+            && part.bytes().all(|b| b.is_ascii_digit())
+            && part.parse::<u8>().is_ok_and(|number| number < below)
+    };
+    text.split_once(':').is_some_and(|(hour, minute)| fits(hour, 24) && fits(minute, 60))
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -91,6 +125,32 @@ pub struct Interface {
     pub markdown: bool,
     /// Show what the server found out about links.
     pub link_previews: bool,
+    /// Whether the list of conversations is there, in a window with room.
+    pub show_list: bool,
+    /// How wide the list of conversations is, and what is at the other side.
+    pub list_width: u16,
+    pub side_width: u16,
+    pub colors: Colors,
+}
+
+/// Colors in the place of those of the theme, as `#rrggbb`; empty for those
+/// of the theme. What is written with them or on them is changed as far as
+/// needed to be read.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Colors {
+    pub background: String,
+    /// For buttons and headings.
+    pub accent: String,
+    /// For links and what is chosen.
+    pub links: String,
+}
+
+fn is_color(text: &str) -> bool {
+    text.is_empty()
+        || text
+            .strip_prefix('#')
+            .is_some_and(|hex| hex.len() == 6 && hex.bytes().all(|byte| byte.is_ascii_hexdigit()))
 }
 
 impl Default for Interface {
@@ -103,6 +163,10 @@ impl Default for Interface {
             show_join_part: false,
             markdown: true,
             link_previews: true,
+            show_list: true,
+            list_width: 248,
+            side_width: 280,
+            colors: Colors::default(),
         }
     }
 }
@@ -175,6 +239,8 @@ pub struct Security {
     /// Lock Ferrix when nobody has used it for so long; 0 never does. This
     /// needs a passphrase.
     pub lock_after_minutes: u32,
+    /// Lock Ferrix when the device slept.
+    pub lock_on_suspend: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -194,6 +260,9 @@ pub struct Privacy {
     pub local_search: bool,
     /// Load the pictures in messages by itself, from wherever that is allowed.
     pub load_pictures: bool,
+    /// Take out what pictures and videos tell about their making, such as the
+    /// place, before they are shared.
+    pub strip_metadata: bool,
 }
 
 impl Default for Privacy {
@@ -205,6 +274,7 @@ impl Default for Privacy {
             external_media: false,
             local_search: false,
             load_pictures: true,
+            strip_metadata: true,
         }
     }
 }
@@ -236,6 +306,23 @@ pub struct Calls {
     pub microphone: String,
     pub speaker: String,
     pub camera: String,
+    /// When the microphone sends, while it is on.
+    pub talk: Talk,
+    /// How loud a voice has to be for `voice`, in percent.
+    pub sensitivity: u8,
+    /// How loud calls are, in percent.
+    pub volume: u8,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Talk {
+    #[default]
+    Always,
+    /// While somebody speaks.
+    Voice,
+    /// While a key is held.
+    Key,
 }
 
 impl Default for Calls {
@@ -247,6 +334,9 @@ impl Default for Calls {
             microphone: String::new(),
             speaker: String::new(),
             camera: String::new(),
+            talk: Talk::Always,
+            sensitivity: 8,
+            volume: 100,
         }
     }
 }
@@ -256,12 +346,30 @@ impl Default for Calls {
 pub struct Storage {
     /// Days to keep messages on this device; 0 keeps them all.
     pub history_retention_days: u32,
+    /// How many megabytes of fetched pictures and other files may stay on
+    /// this device, encrypted; 0 keeps none.
+    pub media_cache_mb: u32,
 }
 
 impl Default for Storage {
     fn default() -> Self {
-        Self { history_retention_days: 90 }
+        Self { history_retention_days: 90, media_cache_mb: 500 }
     }
+}
+
+/// What matters only on a phone.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Mobile {
+    /// Let the servers send messages through a push service while Ferrix is
+    /// not connected. The service learns when there is something, and not what.
+    pub push: bool,
+    /// Keep the connections while nobody looks at Ferrix.
+    pub stay_connected: bool,
+    /// Load pictures by itself also where the connection may cost something.
+    pub download_on_mobile_data: bool,
+    /// Take the colors of the system in place of those of the theme.
+    pub system_colors: bool,
 }
 
 /// Why the settings could not be read or written.
@@ -295,8 +403,19 @@ impl Settings {
     /// The text is not valid TOML, or a setting has no such value.
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text).map_err(|e| SettingsError::Invalid(e.to_string()))?;
-        let Self { interface, network, security, .. } = &settings;
+        let Self { general, interface, network, security, calls, .. } = &settings;
+        let (quiet, colors) = (&general.quiet_hours, &interface.colors);
         let in_range = [
+            ("general.quiet_hours", is_clock(&quiet.from) && is_clock(&quiet.until), "times such as 22:00"),
+            ("calls.sensitivity", (1..=100).contains(&calls.sensitivity), "1 to 100"),
+            ("calls.volume", calls.volume <= 200, "0 to 200"),
+            ("interface.list_width", (180..=480).contains(&interface.list_width), "180 to 480"),
+            ("interface.side_width", (180..=600).contains(&interface.side_width), "180 to 600"),
+            (
+                "interface.colors",
+                [&colors.background, &colors.accent, &colors.links].iter().all(|color| is_color(color)),
+                "such as #3366cc",
+            ),
             ("interface.font_size", (10..=32).contains(&interface.font_size), "10 to 32"),
             (
                 "network.connection_timeout_seconds",
@@ -334,8 +453,10 @@ impl Settings {
                 external_media: false,
                 local_search: true,
                 load_pictures: false,
+                strip_metadata: true,
             };
             all.interface.link_previews = false;
+            all.mobile.push = false;
             if all.general.notifications == Notifications::Text {
                 all.general.notifications = Notifications::Sender;
             }
@@ -431,6 +552,10 @@ mod tests {
             "[network.proxy]\nkind = \"tor\"",
             "[network.proxy]\nkind = \"socks5\"\naddress = \"socks5://127.0.0.1:1080\"",
             "[security]\nlock_after_minutes = 100000",
+            "[general.quiet_hours]\nfrom = \"24:00\"",
+            "[general.quiet_hours]\nuntil = \"7:+1\"",
+            "[interface.colors]\naccent = \"red\"",
+            "[interface]\nlist_width = 20",
         ] {
             assert!(Settings::parse(text).is_err(), "{text}");
         }

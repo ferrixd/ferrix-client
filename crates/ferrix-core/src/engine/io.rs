@@ -19,6 +19,8 @@ const PER_SECOND: f32 = 5.0;
 /// A silent connection is asked for a sign of life, and then given up.
 const QUIET: Duration = Duration::from_secs(90);
 const DEAD: Duration = Duration::from_secs(120);
+/// How long an answer may take when there is a reason to doubt.
+const PROBE: Duration = Duration::from_secs(10);
 
 const WRITE_LIMIT: Duration = Duration::from_secs(30);
 
@@ -85,6 +87,7 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
     let mut refilled = Instant::now();
     let mut heard = Instant::now();
     let mut asked = false;
+    let mut doubt: Option<Instant> = None;
     loop {
         let now = Instant::now();
         tokens = (tokens + (now - refilled).as_secs_f32() * PER_SECOND).min(BURST);
@@ -107,6 +110,7 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
             None if asked => DEAD.saturating_sub(heard.elapsed()),
             None => QUIET.saturating_sub(heard.elapsed()),
         };
+        let wait = doubt.map_or(wait, |until| wait.min(until.saturating_duration_since(now)));
         tokio::select! {
             line = reader.next() => {
                 let line = line.map_err(|error| Problem::Lost(error.to_string()))?;
@@ -117,15 +121,20 @@ async fn carry<R: tokio::io::AsyncRead + Unpin, W: AsyncWrite + Unpin>(
                 }
                 heard = Instant::now();
                 asked = false;
+                doubt = None;
                 source.send(What::Lines(received)).await;
             }
             next = lines.recv(), if open => match next {
+                Some(line) if line.probe => {
+                    doubt = Some(Instant::now() + PROBE);
+                    write(writer, &line.line).await?;
+                }
                 Some(line) if line.patient => patient.push_back(line),
                 Some(line) => queue.push_back(line),
                 None => open = false,
             },
             () = sleep(wait) => {
-                if heard.elapsed() >= DEAD {
+                if heard.elapsed() >= DEAD || doubt.is_some_and(|until| until <= Instant::now()) {
                     return Err(Problem::Timeout);
                 }
                 if heard.elapsed() >= QUIET && !asked {

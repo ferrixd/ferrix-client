@@ -11,6 +11,7 @@ on:
       - .github/workflows/packages.yml
       - packaging/**
       - tools/xtask/**
+      - crates/ferrix-android/**
       - Cargo.lock
 
 concurrency:
@@ -25,7 +26,14 @@ env:
 
 jobs:
   deb:
-    runs-on: ubuntu-24.04
+    name: deb · ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x86_64 }
+          - { os: ubuntu-24.04-arm, arch: aarch64 }
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -39,7 +47,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          shared-key: packages-deb
+          shared-key: packages-deb-${{ matrix.arch }}
       - name: The files for the desktop are valid
         run: |
           desktop-file-validate packaging/linux/chat.ferrix.Ferrix.desktop
@@ -56,7 +64,7 @@ jobs:
             test "$status" -eq 124'
       - uses: actions/upload-artifact@v6
         with:
-          name: deb
+          name: deb-${{ matrix.arch }}
           path: target/packages/*
           if-no-files-found: error
 
@@ -91,7 +99,14 @@ jobs:
   # On the oldest system with a PipeWire that is new enough. The AppImage runs
   # on all that are not older.
   appimage:
-    runs-on: ubuntu-24.04
+    name: appimage · ${{ matrix.arch }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-24.04, arch: x86_64, qt: linux }
+          - { os: ubuntu-24.04-arm, arch: aarch64, qt: linux_arm64 }
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
@@ -106,28 +121,38 @@ jobs:
       - name: Install Qt
         uses: jurplel/install-qt-action@v4
         with:
+          host: ${{ matrix.qt }}
           version: 6.8.*
           modules: qtmultimedia
           cache: true
+      # Videos are played with FFmpeg, which Qt brings along. Its other way
+      # needs half of GStreamer.
+      - name: Leave GStreamer out
+        run: rm -f "$QT_ROOT_DIR/plugins/multimedia/libgstreamermediaplugin.so"
       - name: Get linuxdeploy
         run: |
           mkdir "$RUNNER_TEMP/linuxdeploy" && cd "$RUNNER_TEMP/linuxdeploy"
           base=https://github.com/linuxdeploy
-          curl -fLO "$base/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-x86_64.AppImage"
-          curl -fLO "$base/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-x86_64.AppImage"
-          curl -fLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
-          sha256sum -c <<'EOF'
+          arch=${{ matrix.arch }}
+          curl -fLO "$base/linuxdeploy/releases/download/1-alpha-20250213-2/linuxdeploy-$arch.AppImage"
+          curl -fLO "$base/linuxdeploy-plugin-qt/releases/download/1-alpha-20250213-1/linuxdeploy-plugin-qt-$arch.AppImage"
+          curl -fLO "https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-$arch"
+          cat > SUMS <<'EOF'
           4648f278ab3ef31f819e67c30d50f462640e5365a77637d7e6f2ad9fd0b4522a  linuxdeploy-x86_64.AppImage
           15106be885c1c48a021198e7e1e9a48ce9d02a86dd0a1848f00bdbf3c1c92724  linuxdeploy-plugin-qt-x86_64.AppImage
           2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          06706ac8189797dccd36bd384105892cb5e6e71f784f4df526cc958adc223cd6  linuxdeploy-aarch64.AppImage
+          bf1c24aff6d749b5cf423afad6f15abd4440f81dec1aab95706b25f6667cdcf1  linuxdeploy-plugin-qt-aarch64.AppImage
+          00cbdfcf917cc6c0ff6d3347d59e0ca1f7f45a6df1a428a0d6d8a78664d87444  runtime-aarch64
           EOF
+          grep -- "-$arch" SUMS | sha256sum -c
           chmod +x ./*.AppImage
-          echo "LINUXDEPLOY=$PWD/linuxdeploy-x86_64.AppImage" >> "$GITHUB_ENV"
-          echo "LDAI_RUNTIME_FILE=$PWD/runtime-x86_64" >> "$GITHUB_ENV"
+          echo "LINUXDEPLOY=$PWD/linuxdeploy-$arch.AppImage" >> "$GITHUB_ENV"
+          echo "LDAI_RUNTIME_FILE=$PWD/runtime-$arch" >> "$GITHUB_ENV"
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          shared-key: packages-appimage
+          shared-key: packages-appimage-${{ matrix.arch }}
       - run: cargo xtask package appimage
       # An AppImage leaves out what every desktop has: these libraries here.
       - name: It starts on a system without Qt
@@ -144,7 +169,7 @@ jobs:
             test "$status" -eq 124'
       - uses: actions/upload-artifact@v6
         with:
-          name: appimage
+          name: appimage-${{ matrix.arch }}
           path: target/packages/*
           if-no-files-found: error
 
@@ -200,6 +225,9 @@ jobs:
       - name: Install Inno Setup
         run: |
           if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) { choco install innosetup -y --no-progress }
+      # The last version without a fee for those who sell what it makes.
+      - name: Install WiX
+        run: dotnet tool install --global wix --version 5.0.2
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
@@ -222,6 +250,24 @@ jobs:
           if (-not (Test-Path "HKCU:\Software\Ferrix\Capabilities")) { throw "irc:// is not registered" }
           Start-Process "$app\unins000.exe" -Wait -ArgumentList "/VERYSILENT"
           Start-Sleep 3
+          if (Test-Path "$app\ferrix.exe") { throw "ferrix.exe is still there" }
+      - name: The MSI does the same
+        run: |
+          $msi = (Get-Item target\packages\*.msi).FullName
+          $xtask = (Get-Item target\debug\xtask.exe).FullName
+          $app = "$env:ProgramFiles\Ferrix"
+          function Install($how) {
+            $it = Start-Process msiexec -Wait -PassThru -ArgumentList "$how `"$msi`" /qn /l*v `"$env:RUNNER_TEMP\msi.log`""
+            if ($it.ExitCode) { Get-Content "$env:RUNNER_TEMP\msi.log" -Tail 60; throw "msiexec $how says $($it.ExitCode)" }
+          }
+          Install "/i"
+          $env:PATH = "$env:SystemRoot\System32;$env:SystemRoot"
+          Remove-Item Env:QT_PLUGIN_PATH, Env:QML2_IMPORT_PATH -ErrorAction SilentlyContinue
+          $env:QT_QPA_PLATFORM = "windows"
+          & $xtask smoke "$app\ferrix.exe"
+          if ($LASTEXITCODE) { exit 1 }
+          if (-not (Test-Path "HKLM:\Software\Ferrix\Capabilities")) { throw "irc:// is not registered" }
+          Install "/x"
           if (Test-Path "$app\ferrix.exe") { throw "ferrix.exe is still there" }
       - uses: actions/upload-artifact@v6
         with:
@@ -317,6 +363,8 @@ jobs:
             pkg install -y ./target/packages/*.pkg
             ferrix --version
             cargo xtask smoke /usr/local/bin/ferrix
+            # The port is complete, as far as that can be seen without a tree.
+            cargo xtask package port
             # Only the packages go back to the other machine.
             mv target/packages packages && rm -rf target
       - uses: actions/upload-artifact@v6
@@ -325,15 +373,158 @@ jobs:
           path: packages/*
           if-no-files-found: error
 
+  android:
+    runs-on: ubuntu-24.04
+    env:
+      ANDROID_NDK_ROOT: /usr/local/lib/android/sdk/ndk/27.2.12479018
+      QT: 6.11.3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android, x86_64-linux-android
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Install the tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends nasm ninja-build libgl-dev libclang-dev
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "ndk;27.2.12479018" "platforms;android-36" "build-tools;35.0.0" > /dev/null
+      - uses: actions/cache@v6
+        id: qt
+        with:
+          path: ~/Qt
+          key: qt-android-${{ env.QT }}
+      # The action for it knows only one kit at a time.
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pipx install aqtinstall
+          aqt install-qt -O ~/Qt linux desktop "$QT" linux_gcc_64 -m qtmultimedia qtshadertools
+          aqt install-qt -O ~/Qt all_os android "$QT" android_arm64_v8a -m qtmultimedia qtshadertools
+          aqt install-qt -O ~/Qt all_os android "$QT" android_x86_64 -m qtmultimedia qtshadertools
+      - uses: actions/cache@v6
+        with:
+          path: target/mobile/vpx
+          key: libvpx-android-${{ hashFiles('packaging/mobile/libvpx.sh') }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          shared-key: packages-android
+      - name: Make the package
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package android
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: It starts
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          # (The smaller images for tests show nothing on their screen.)
+          target: default
+          arch: x86_64
+          disable-animations: true
+          script: sh packaging/mobile/smoke.sh target/packages/*-android-test.apk
+      - uses: actions/upload-artifact@v6
+        if: always()
+        with:
+          name: android-pictures
+          path: target/smoke/*
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v6
+        with:
+          name: android
+          path: target/packages/*
+          if-no-files-found: error
+
+  # In two jobs: a simulator leaves little of its computer for anything else.
+  ios:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Qt has a simulator only for these processors.
+          - { os: macos-15-intel, for: simulator }
+          - { os: macos-15, for: devices }
+    name: ios · ${{ matrix.for }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    env:
+      QT: 6.11.3
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios, x86_64-apple-ios
+      - uses: actions/cache@v6
+        id: qt
+        with:
+          path: ~/Qt
+          key: qt-ios-${{ env.QT }}
+      - name: Install Qt
+        if: steps.qt.outputs.cache-hit != 'true'
+        run: |
+          pipx install aqtinstall
+          aqt install-qt -O ~/Qt mac desktop "$QT" clang_64 -m qtmultimedia qtshadertools
+          aqt install-qt -O ~/Qt mac ios "$QT" ios -m qtmultimedia qtshadertools
+      - uses: actions/cache@v6
+        with:
+          path: target/mobile/vpx
+          key: libvpx-ios-${{ matrix.for }}-${{ hashFiles('packaging/mobile/libvpx.sh') }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          cache-on-failure: true
+          shared-key: packages-ios-${{ matrix.for }}
+      - run: command -v nasm || brew install nasm
+      - name: Build it for the simulator
+        if: matrix.for == 'simulator'
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask build --platform ios
+      - name: It starts
+        if: matrix.for == 'simulator'
+        timeout-minutes: 30
+        run: sh packaging/mobile/smoke-ios.sh target/mobile/ios/image/Payload/Ferrix.app
+      - uses: actions/upload-artifact@v6
+        if: always() && matrix.for == 'simulator'
+        with:
+          name: ios-pictures
+          path: target/smoke/*
+          if-no-files-found: ignore
+      - name: Make the package
+        if: matrix.for == 'devices'
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package ios
+      - uses: actions/upload-artifact@v6
+        if: matrix.for == 'devices'
+        with:
+          name: ios
+          path: target/packages/*
+          if-no-files-found: error
+
   checksums:
-    needs: [deb, rpm, appimage, flatpak, windows, macos, freebsd]
+    needs: [deb, rpm, appimage, flatpak, windows, macos, freebsd, android, ios]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # To say where the packages come from, signed by GitHub.
+      id-token: write
+      attestations: write
     steps:
       - uses: actions/download-artifact@v7
         with:
           path: all
       - run: |
-          cd all && find . -type f -printf '%P\n' | sort | xargs sha256sum | sed 's,  .*/,  ,' | tee ../SHA256SUMS
+          cd all && find . -type f -printf '%P\n' | sort | tr '\n' '\0' | xargs -0 sha256sum | sed 's,  .*/,  ,' | tee ../SHA256SUMS
+      # Whoever has a package can ask `gh attestation verify` which commit and
+      # which run it is from. Only for versions: this stays public for good.
+      - name: Say where they come from
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: actions/attest-build-provenance@v3
+        with:
+          subject-checksums: SHA256SUMS
       - uses: actions/upload-artifact@v6
         with:
           name: SHA256SUMS

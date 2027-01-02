@@ -229,6 +229,7 @@ pub(super) fn members(members: &[Member], profile: impl Fn(&str) -> Option<Arc<P
             "id": member.id,
             "away": member.away,
             "bot": member.bot,
+            "oper": member.oper,
             "profile": profile(&member.nick),
             "rank": own,
             "heads": heads,
@@ -278,6 +279,7 @@ pub(super) fn conversation(buffer: &BufferView) -> Value {
         "folder": buffer.place.folder,
         "archived": buffer.place.archived,
         "muted": buffer.muted,
+        "every": buffer.place.every,
         // For good if there is no time.
         "mutedUntil": (buffer.place.muted != i64::MAX).then_some(buffer.place.muted),
     })
@@ -446,6 +448,7 @@ pub(super) fn network(network: &NetworkView) -> Value {
         "passwordless": network.passwordless,
         "commands": network.commands,
         "files": network.files,
+        "icon": network.icon,
         "keys": network.keys,
         "certificate": network.certificate.map(|f| f.to_string()),
         "proxied": network.proxied,

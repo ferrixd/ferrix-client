@@ -102,4 +102,14 @@ mod tests {
         }
         assert_eq!(read("irc://a.b/x?a%20b").unwrap().channels[0].key, "");
     }
+
+    proptest::proptest! {
+        #[test]
+        fn no_link_brings_a_line_of_its_own(text in "ircs?://[a-z.%0-9\\[\\]:]{0,20}/[#a-z,?&%0-9=\r\n ]{0,40}") {
+            for channel in read(&text).into_iter().flat_map(|place| place.channels) {
+                let all = channel.name + &channel.key;
+                proptest::prop_assert!(!all.contains([' ', '\r', '\n', '\0']), "{all:?}");
+            }
+        }
+    }
 }

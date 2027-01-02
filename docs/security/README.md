@@ -31,8 +31,17 @@
   so they learn the words, unless it is turned off in the settings. They are
   never asked about bookmarks, mentions or kinds of files. Bookmarks, folders and
   silent conversations are known to this device only.
-- **Nothing else goes out.** There is no telemetry, no search for updates, and
+- **By itself, nothing else goes out.** There is no telemetry, and
   previews of links come from the server of the network alone.
+- **Looking for newer versions** is off until the person turns it on. Then
+  Ferrix asks GitHub once a day, through the proxy if there is one for
+  everything. GitHub learns the address, and that somebody uses Ferrix.
+- **Shared pictures and videos** lose their hidden details, such as the place
+  and the camera, unless the person wants to keep them.
+- **Fetched files** stay on the device up to a limit, each encrypted with a key
+  that is in the database.
+- **Pasted commands** need a second Enter, and a file that is a program is
+  named as one when it is saved.
 - **Encrypted messages** use the format of the web client of ferrixd: MLS with
   X-Wing (X25519 and ML-KEM-768), and signatures with Ed25519. Where encryption
   is on, nothing is sent without it; if it is not possible, the message stays
@@ -64,6 +73,17 @@
   After 15 minutes without use, Ferrix gives the rights back. Events of the
   server, which hold addresses of people, stay out of the database. Who logs in
   with a command of their own (`/raw OPER`) keeps the rights until they end them.
+- **Pushes** on Android are off until the person turns them on. Each network
+  has keys of its own; the server encrypts for them (RFC 8291), and only this
+  device can read it. The push service, an app that the person chooses, learns
+  that something comes, when, and how large it is. The keys are in a file of
+  the app (`push.json`) outside of the encrypted database, because a push has to
+  be read while the database is locked. Notifications show as much of it as the
+  settings say. In the strict mode, there are no pushes.
+- **On Android**, the key of the database is sealed with one in the key store of
+  the device, and nothing of Ferrix goes into the backups of Google. If a finger
+  or the face opens Ferrix, the key store keeps the passphrase and gives it out
+  only after Android has recognized somebody; a new finger makes it useless.
 - **Links from outside** (`irc://`) never do anything by themselves: Ferrix shows
   where they lead, and asks. They cannot turn off TLS.
 - **Other programs** of the same person can ask a running Ferrix to come to the

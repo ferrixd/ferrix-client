@@ -185,6 +185,38 @@
         <source>Camera</source>
         <translation>Kamera</translation>
     </message>
+    <message>
+        <source>The microphone sends</source>
+        <translation>Das Mikrofon sendet</translation>
+    </message>
+    <message>
+        <source>Hold %1 to talk, or the button in the call. Your desktop may ask for a key that also works while another program is in front.</source>
+        <translation>Halte zum Sprechen %1 gedrückt oder den Knopf im Anruf. Dein System fragt vielleicht nach einer Taste, die auch wirkt, während ein anderes Programm vorn ist.</translation>
+    </message>
+    <message>
+        <source>Hold the button in the call to talk. No key is chosen for it.</source>
+        <translation>Halte zum Sprechen den Knopf im Anruf gedrückt. Dafür ist keine Taste festgelegt.</translation>
+    </message>
+    <message>
+        <source>Always</source>
+        <translation>Immer</translation>
+    </message>
+    <message>
+        <source>While I speak</source>
+        <translation>Wenn ich spreche</translation>
+    </message>
+    <message>
+        <source>While I hold a key</source>
+        <translation>Solange ich eine Taste halte</translation>
+    </message>
+    <message>
+        <source>How loud you have to be</source>
+        <translation>So laut musst du sein</translation>
+    </message>
+    <message>
+        <source>How loud calls are</source>
+        <translation>Lautstärke von Anrufen</translation>
+    </message>
 </context>
 <context>
     <name>CallInviteDialog</name>
@@ -426,6 +458,22 @@
         <source>Raise your hand</source>
         <translation>Hand heben</translation>
     </message>
+    <message>
+        <source>Others hear you now.</source>
+        <translation>Andere hören dich jetzt.</translation>
+    </message>
+    <message>
+        <source>Hold %1 to talk.</source>
+        <translation>Zum Sprechen %1 halten.</translation>
+    </message>
+    <message>
+        <source>Hold the button to talk.</source>
+        <translation>Zum Sprechen den Knopf halten.</translation>
+    </message>
+    <message>
+        <source>Hold to talk</source>
+        <translation>Zum Sprechen halten</translation>
+    </message>
 </context>
 <context>
     <name>CallTile</name>
@@ -482,10 +530,6 @@
         <translation>Als Vollbild zeigen</translation>
     </message>
     <message>
-        <source>Moderate %1</source>
-        <translation>%1 moderieren</translation>
-    </message>
-    <message>
         <source>Let speak again</source>
         <translation>Wieder sprechen lassen</translation>
     </message>
@@ -500,6 +544,45 @@
     <message>
         <source>Ban from the call</source>
         <translation>Vom Anruf ausschließen</translation>
+    </message>
+    <message>
+        <source>In a window of its own</source>
+        <translation>In einem eigenen Fenster</translation>
+    </message>
+    <message>
+        <source>More about %1</source>
+        <translation>Mehr zu %1</translation>
+    </message>
+    <message>
+        <source>How loud %1 is for you</source>
+        <translation>Wie laut %1 für dich ist</translation>
+    </message>
+</context>
+<context>
+    <name>CameraDialog</name>
+    <message>
+        <source>Read a QR code</source>
+        <translation>QR-Code lesen</translation>
+    </message>
+    <message>
+        <source>Take a photo</source>
+        <translation>Foto aufnehmen</translation>
+    </message>
+    <message>
+        <source>The camera is turned on…</source>
+        <translation>Die Kamera wird eingeschaltet …</translation>
+    </message>
+    <message>
+        <source>Hold the code in front of the camera.</source>
+        <translation>Halte den Code vor die Kamera.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Share the photo</source>
+        <translation>Foto teilen</translation>
     </message>
 </context>
 <context>
@@ -831,6 +914,13 @@
     </message>
 </context>
 <context>
+    <name>ColorField</name>
+    <message>
+        <source>As in the theme</source>
+        <translation>Wie im Design</translation>
+    </message>
+</context>
+<context>
     <name>Composer</name>
     <message>
         <source>Only commands can be sent here, such as /join.</source>
@@ -912,6 +1002,22 @@
         <source>Message to %1 (sent once there is a connection)</source>
         <translation>Nachricht an %1 (wird gesendet, sobald es eine Verbindung gibt)</translation>
     </message>
+    <message>
+        <source>This was pasted, and it is a command. Press Enter once more to run it.</source>
+        <translation>Das wurde eingefügt und ist ein Befehl. Drück noch einmal Enter, um ihn auszuführen.</translation>
+    </message>
+    <message>
+        <source>Files…</source>
+        <translation>Dateien …</translation>
+    </message>
+    <message>
+        <source>Photo from the camera…</source>
+        <translation>Foto mit der Kamera …</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>Emoji</translation>
+    </message>
 </context>
 <context>
     <name>Conversation</name>
@@ -929,11 +1035,11 @@
     </message>
     <message>
         <source>Check…</source>
-        <translation>Prüfen…</translation>
+        <translation>Prüfen …</translation>
     </message>
     <message>
         <source>Edit…</source>
-        <translation>Bearbeiten…</translation>
+        <translation>Bearbeiten …</translation>
     </message>
     <message>
         <source>Connect now</source>
@@ -957,15 +1063,15 @@
     </message>
     <message>
         <source>%1 is writing…</source>
-        <translation>%1 schreibt…</translation>
+        <translation>%1 schreibt …</translation>
     </message>
     <message>
         <source>%1 are writing…</source>
-        <translation>%1 schreiben…</translation>
+        <translation>%1 schreiben …</translation>
     </message>
     <message>
         <source>Several people are writing…</source>
-        <translation>Mehrere Personen schreiben…</translation>
+        <translation>Mehrere Personen schreiben …</translation>
     </message>
     <message>
         <source>Delete this message?</source>
@@ -1026,6 +1132,22 @@
     <message>
         <source>Search</source>
         <translation>Suchen</translation>
+    </message>
+    <message>
+        <source>More</source>
+        <translation>Mehr</translation>
+    </message>
+    <message>
+        <source>Pictures and files…</source>
+        <translation>Bilder und Dateien …</translation>
+    </message>
+    <message>
+        <source>Invitation with a QR code…</source>
+        <translation>Einladung mit QR-Code …</translation>
+    </message>
+    <message>
+        <source>Find out why…</source>
+        <translation>Ursache suchen …</translation>
     </message>
 </context>
 <context>
@@ -1168,10 +1290,147 @@
     </message>
 </context>
 <context>
+    <name>DiagnosisDialog</name>
+    <message>
+        <source>Check the connection</source>
+        <translation>Verbindung prüfen</translation>
+    </message>
+    <message>
+        <source>The name %1 is known</source>
+        <translation>Der Name %1 ist bekannt</translation>
+    </message>
+    <message>
+        <source>%1 answers</source>
+        <translation>%1 antwortet</translation>
+    </message>
+    <message>
+        <source>Secure connection (%1)</source>
+        <translation>Sichere Verbindung (%1)</translation>
+    </message>
+    <message>
+        <source>Connection</source>
+        <translation>Verbindung</translation>
+    </message>
+    <message>
+        <source>The server speaks IRC</source>
+        <translation>Der Server spricht IRC</translation>
+    </message>
+    <message>
+        <source>Ferrix does not try this way: something in the settings does not fit. The message above the conversation says what.</source>
+        <translation>Ferrix versucht diesen Weg nicht, weil eine Einstellung nicht passt. Die Meldung über der Unterhaltung sagt, welche.</translation>
+    </message>
+    <message>
+        <source>The name was not found. Either it is written wrong, or this device is offline.</source>
+        <translation>Der Name wurde nicht gefunden. Entweder ist er falsch geschrieben, oder dieses Gerät ist offline.</translation>
+    </message>
+    <message>
+        <source>The name is right, but nobody answers there. The server is down, the port is wrong, or a firewall is in between. Many servers can also be reached over WebSocket at port 443; that is in the settings of the network.</source>
+        <translation>Der Name stimmt, aber dort antwortet niemand. Der Server läuft nicht, der Port ist falsch, oder eine Firewall steht dazwischen. Viele Server sind auch über WebSocket auf Port 443 erreichbar; das steht in den Einstellungen des Netzwerks.</translation>
+    </message>
+    <message>
+        <source>Something answers, but no connection that is good enough comes about.</source>
+        <translation>Etwas antwortet, aber es kommt keine ausreichend sichere Verbindung zustande.</translation>
+    </message>
+    <message>
+        <source>The connection is fine, but there is no IRC server behind it.</source>
+        <translation>Die Verbindung klappt, aber dahinter ist kein IRC-Server.</translation>
+    </message>
+    <message>
+        <source>Everything works, though not over every address. Ferrix takes one that answers.</source>
+        <translation>Alles funktioniert, nur nicht über jede Adresse. Ferrix nimmt eine, die antwortet.</translation>
+    </message>
+    <message>
+        <source>Everything works.</source>
+        <translation>Alles funktioniert.</translation>
+    </message>
+    <message>
+        <source>This takes a few seconds …</source>
+        <translation>Das dauert ein paar Sekunden …</translation>
+    </message>
+    <message>
+        <source>yes</source>
+        <translation>ja</translation>
+    </message>
+    <message>
+        <source>%1 ms</source>
+        <translation>%1 ms</translation>
+    </message>
+    <message>
+        <source>Check again</source>
+        <translation>Noch einmal prüfen</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+</context>
+<context>
     <name>Dialog</name>
     <message>
         <source>Close</source>
         <translation>Schließen</translation>
+    </message>
+</context>
+<context>
+    <name>Divider</name>
+    <message>
+        <source>Width of the list</source>
+        <translation>Breite der Liste</translation>
+    </message>
+</context>
+<context>
+    <name>EmojiGrid</name>
+    <message>
+        <source>Smileys</source>
+        <translation>Smileys</translation>
+    </message>
+    <message>
+        <source>People</source>
+        <translation>Personen</translation>
+    </message>
+    <message>
+        <source>Animals and nature</source>
+        <translation>Tiere und Natur</translation>
+    </message>
+    <message>
+        <source>Food and drink</source>
+        <translation>Essen und Trinken</translation>
+    </message>
+    <message>
+        <source>Travel and places</source>
+        <translation>Reisen und Orte</translation>
+    </message>
+    <message>
+        <source>Activities</source>
+        <translation>Aktivitäten</translation>
+    </message>
+    <message>
+        <source>Objects</source>
+        <translation>Gegenstände</translation>
+    </message>
+    <message>
+        <source>Symbols</source>
+        <translation>Symbole</translation>
+    </message>
+    <message>
+        <source>Flags</source>
+        <translation>Flaggen</translation>
+    </message>
+    <message>
+        <source>Find an emoji</source>
+        <translation>Emoji suchen</translation>
+    </message>
+    <message>
+        <source>Used often</source>
+        <translation>Oft benutzt</translation>
+    </message>
+    <message>
+        <source>Emoji</source>
+        <translation>Emoji</translation>
+    </message>
+    <message>
+        <source>Nothing fits.</source>
+        <translation>Nichts passt.</translation>
     </message>
 </context>
 <context>
@@ -1568,19 +1827,19 @@
     </message>
     <message>
         <source>Connecting…</source>
-        <translation>Verbindet…</translation>
+        <translation>Verbindet …</translation>
     </message>
     <message>
         <source>Agreeing on features…</source>
-        <translation>Funktionen werden abgestimmt…</translation>
+        <translation>Funktionen werden abgestimmt …</translation>
     </message>
     <message>
         <source>Logging in…</source>
-        <translation>Anmeldung…</translation>
+        <translation>Anmeldung …</translation>
     </message>
     <message>
         <source>Registering…</source>
-        <translation>Registrierung…</translation>
+        <translation>Registrierung …</translation>
     </message>
     <message>
         <source>Connected</source>
@@ -1588,7 +1847,7 @@
     </message>
     <message>
         <source>Trying again soon…</source>
-        <translation>Neuer Versuch in Kürze…</translation>
+        <translation>Neuer Versuch in Kürze …</translation>
     </message>
     <message>
         <source>The server was not found</source>
@@ -2377,6 +2636,104 @@
     </message>
 </context>
 <context>
+    <name>ForwardDialog</name>
+    <message>
+        <source>Forward a message</source>
+        <translation>Nachricht weiterleiten</translation>
+    </message>
+    <message>
+        <source>%1 wrote:</source>
+        <translation>%1 schrieb:</translation>
+    </message>
+    <message>
+        <source>Forwarded to %1.</source>
+        <translation>An %1 weitergeleitet.</translation>
+    </message>
+    <message>
+        <source>To</source>
+        <translation>An</translation>
+    </message>
+    <message>
+        <source>Conversations</source>
+        <translation>Unterhaltungen</translation>
+    </message>
+    <message>
+        <source>encrypted</source>
+        <translation>verschlüsselt</translation>
+    </message>
+    <message>
+        <source>Say who wrote it</source>
+        <translation>Dazusagen, von wem sie ist</translation>
+    </message>
+    <message>
+        <source>This message was encrypted from one end to the other. Where you send it now, the server can read it.</source>
+        <translation>Diese Nachricht war Ende-zu-Ende verschlüsselt. Dort, wohin du sie jetzt schickst, kann der Server sie lesen.</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>Forward</source>
+        <translation>Weiterleiten</translation>
+    </message>
+    <message>
+        <source>Send with Ferrix</source>
+        <translation>Mit Ferrix senden</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Senden</translation>
+    </message>
+</context>
+<context>
+    <name>GalleryDialog</name>
+    <message>
+        <source>Files in %1</source>
+        <translation>Dateien in %1</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Bilder</translation>
+    </message>
+    <message>
+        <source>Videos</source>
+        <translation>Videos</translation>
+    </message>
+    <message>
+        <source>Sounds</source>
+        <translation>Audio</translation>
+    </message>
+    <message>
+        <source>Other files</source>
+        <translation>Andere Dateien</translation>
+    </message>
+    <message>
+        <source>Picture from %1, %2</source>
+        <translation>Bild von %1, %2</translation>
+    </message>
+    <message>
+        <source>Loading …</source>
+        <translation>Wird geladen …</translation>
+    </message>
+    <message>
+        <source>Show</source>
+        <translation>Zeigen</translation>
+    </message>
+    <message>
+        <source>Load from %1</source>
+        <translation>Von %1 laden</translation>
+    </message>
+    <message>
+        <source>Show the message</source>
+        <translation>Nachricht zeigen</translation>
+    </message>
+    <message>
+        <source>There is nothing of this kind among the messages on this device.</source>
+        <translation>Unter den Nachrichten auf diesem Gerät gibt es nichts davon.</translation>
+    </message>
+</context>
+<context>
     <name>HelpDialog</name>
     <message>
         <source>Keys and commands</source>
@@ -2513,6 +2870,45 @@
     </message>
 </context>
 <context>
+    <name>InviteDialog</name>
+    <message>
+        <source>Invitation to %1</source>
+        <translation>Einladung zu %1</translation>
+    </message>
+    <message>
+        <source>QR code with the link</source>
+        <translation>QR-Code mit dem Link</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>With the password of the channel</source>
+        <translation>Mit dem Passwort des Channels</translation>
+    </message>
+    <message>
+        <source>Then whoever sees the link can join.</source>
+        <translation>Dann kann jeder beitreten, der den Link sieht.</translation>
+    </message>
+    <message>
+        <source>Ferrix and many other IRC programs open such links. Ferrix also reads the code: with “Open an invitation”.</source>
+        <translation>Ferrix und viele andere IRC-Programme öffnen solche Links. Ferrix liest auch den Code: mit „Einladung öffnen“.</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Copy the link</source>
+        <translation>Link kopieren</translation>
+    </message>
+    <message>
+        <source>Share</source>
+        <translation>Teilen</translation>
+    </message>
+</context>
+<context>
     <name>JoinDialog</name>
     <message>
         <source>Join or write to somebody</source>
@@ -2521,10 +2917,6 @@
     <message>
         <source>Channel or name</source>
         <translation>Channel oder Name</translation>
-    </message>
-    <message>
-        <source>Channels start with #.</source>
-        <translation>Channels beginnen mit #.</translation>
     </message>
     <message>
         <source>Key, if the channel needs one</source>
@@ -2545,6 +2937,34 @@
     <message>
         <source>The server wants the right key for this channel.</source>
         <translation>Der Server will den richtigen Schlüssel für diesen Channel.</translation>
+    </message>
+    <message>
+        <source>Channels start with #. An invitation, as in ircs://…, works as well.</source>
+        <translation>Channels beginnen mit #. Eine Einladung wie ircs://… geht auch.</translation>
+    </message>
+    <message>
+        <source>QR code from a picture…</source>
+        <translation>QR-Code aus einem Bild …</translation>
+    </message>
+    <message>
+        <source>QR code with the camera…</source>
+        <translation>QR-Code mit der Kamera …</translation>
+    </message>
+    <message>
+        <source>Picture with a QR code</source>
+        <translation>Bild mit einem QR-Code</translation>
+    </message>
+    <message>
+        <source>Pictures</source>
+        <translation>Bilder</translation>
+    </message>
+    <message>
+        <source>There is no QR code in this picture that Ferrix can read.</source>
+        <translation>In diesem Bild ist kein QR-Code, den Ferrix lesen kann.</translation>
+    </message>
+    <message>
+        <source>Open</source>
+        <translation>Öffnen</translation>
     </message>
 </context>
 <context>
@@ -2978,6 +3398,34 @@
         <source>Choose your own keys</source>
         <translation>Eigene Tasten wählen</translation>
     </message>
+    <message>
+        <source>There is a newer Ferrix: %1</source>
+        <translation>Es gibt ein neueres Ferrix: %1</translation>
+    </message>
+    <message>
+        <source>Saved: %1. This is a program: open it only if you trust whoever sent it.</source>
+        <translation>Gespeichert: %1. Das ist ein Programm: Öffne es nur, wenn du der Person vertraust, die es geschickt hat.</translation>
+    </message>
+    <message>
+        <source>Pictures and files</source>
+        <translation>Bilder und Dateien</translation>
+    </message>
+    <message>
+        <source>Invitation with a QR code</source>
+        <translation>Einladung mit QR-Code</translation>
+    </message>
+    <message>
+        <source>Open an invitation</source>
+        <translation>Einladung öffnen</translation>
+    </message>
+    <message>
+        <source>Show or hide the list of conversations</source>
+        <translation>Liste der Unterhaltungen ein- oder ausblenden</translation>
+    </message>
+    <message>
+        <source>The first steps once more</source>
+        <translation>Die ersten Schritte noch einmal</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -3024,6 +3472,34 @@
     <message>
         <source>Bot</source>
         <translation>Bot</translation>
+    </message>
+    <message>
+        <source>All</source>
+        <translation>Alle</translation>
+    </message>
+    <message>
+        <source>Present</source>
+        <translation>Anwesend</translation>
+    </message>
+    <message>
+        <source>With a rank</source>
+        <translation>Mit Rang</translation>
+    </message>
+    <message>
+        <source>Without</source>
+        <translation>Ohne</translation>
+    </message>
+    <message>
+        <source>Bots</source>
+        <translation>Bots</translation>
+    </message>
+    <message>
+        <source>operator of the server</source>
+        <translation>Betreut den Server</translation>
+    </message>
+    <message>
+        <source>Staff</source>
+        <translation>Serverteam</translation>
     </message>
 </context>
 <context>
@@ -3094,7 +3570,7 @@
     </message>
     <message>
         <source>Sending…</source>
-        <translation>Wird gesendet…</translation>
+        <translation>Wird gesendet …</translation>
     </message>
     <message>
         <source>Sent; this server does not confirm messages</source>
@@ -3216,6 +3692,89 @@
         <source>No reminder</source>
         <translation>Keine Erinnerung</translation>
     </message>
+    <message>
+        <source>Quote or forward</source>
+        <translation>Zitieren oder weiterleiten</translation>
+    </message>
+    <message>
+        <source>Quote</source>
+        <translation>Zitieren</translation>
+    </message>
+    <message>
+        <source>Forward…</source>
+        <translation>Weiterleiten …</translation>
+    </message>
+</context>
+<context>
+    <name>MessageSheet</name>
+    <message>
+        <source>Message</source>
+        <translation>Nachricht</translation>
+    </message>
+    <message>
+        <source>React with %1</source>
+        <translation>Mit %1 reagieren</translation>
+    </message>
+    <message>
+        <source>Another emoji</source>
+        <translation>Anderes Emoji</translation>
+    </message>
+    <message>
+        <source>Quote</source>
+        <translation>Zitieren</translation>
+    </message>
+    <message>
+        <source>Forward…</source>
+        <translation>Weiterleiten …</translation>
+    </message>
+    <message>
+        <source>Copy</source>
+        <translation>Kopieren</translation>
+    </message>
+    <message>
+        <source>Remove the bookmark</source>
+        <translation>Lesezeichen entfernen</translation>
+    </message>
+    <message>
+        <source>Bookmark</source>
+        <translation>Lesezeichen setzen</translation>
+    </message>
+    <message>
+        <source>Remind me…</source>
+        <translation>Erinnern …</translation>
+    </message>
+    <message>
+        <source>Remind me in 20 minutes</source>
+        <translation>In 20 Minuten erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in an hour</source>
+        <translation>In einer Stunde erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in three hours</source>
+        <translation>In drei Stunden erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me tomorrow at 9</source>
+        <translation>Morgen um 9 Uhr erinnern</translation>
+    </message>
+    <message>
+        <source>Remind me in a week at 9</source>
+        <translation>In einer Woche um 9 Uhr erinnern</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>Reply</source>
+        <translation>Antworten</translation>
+    </message>
+    <message>
+        <source>Share with another app…</source>
+        <translation>Mit einer anderen App teilen …</translation>
+    </message>
 </context>
 <context>
     <name>ModerationDialog</name>
@@ -3312,11 +3871,11 @@
     </message>
     <message>
         <source>Edit network…</source>
-        <translation>Netzwerk bearbeiten…</translation>
+        <translation>Netzwerk bearbeiten …</translation>
     </message>
     <message>
         <source>Security…</source>
-        <translation>Sicherheit…</translation>
+        <translation>Sicherheit …</translation>
     </message>
     <message>
         <source>Conversations</source>
@@ -3489,6 +4048,14 @@
     <message>
         <source>Join or write to somebody</source>
         <translation>Beitreten oder jemandem schreiben</translation>
+    </message>
+    <message>
+        <source>Notify of every message</source>
+        <translation>Bei jeder Nachricht benachrichtigen</translation>
+    </message>
+    <message>
+        <source>Check the connection…</source>
+        <translation>Verbindung prüfen …</translation>
     </message>
 </context>
 <context>
@@ -3721,6 +4288,14 @@
         <source>How the password is used</source>
         <translation>Wie das Passwort benutzt wird</translation>
     </message>
+    <message>
+        <source>Path of IRC over WebSocket</source>
+        <translation>Pfad für IRC über WebSocket</translation>
+    </message>
+    <message>
+        <source>For networks that let only the traffic of browsers through. The port is that of the web server then, often 443. Empty for the normal way.</source>
+        <translation>Für Netze, die nur den Verkehr von Browsern durchlassen. Der Port ist dann der des Webservers, oft 443. Leer für den normalen Weg.</translation>
+    </message>
 </context>
 <context>
     <name>NetworksDialog</name>
@@ -3925,6 +4500,14 @@
     <message>
         <source>Save</source>
         <translation>Speichern</translation>
+    </message>
+    <message>
+        <source>Unlock with finger or face</source>
+        <translation>Mit Finger oder Gesicht entsperren</translation>
+    </message>
+    <message>
+        <source>The device keeps the passphrase then, and gives it out only after it has recognized you. Whoever else is set up there can open Ferrix too.</source>
+        <translation>Das Gerät bewahrt die Passphrase dann auf und gibt sie erst heraus, wenn es dich erkannt hat. Wer dort sonst noch eingerichtet ist, kann Ferrix ebenfalls öffnen.</translation>
     </message>
 </context>
 <context>
@@ -4263,6 +4846,104 @@
     <message>
         <source>The sound device does not work: %1</source>
         <translation>Das Audiogerät funktioniert nicht: %1</translation>
+    </message>
+</context>
+<context>
+    <name>PhoneBar</name>
+    <message>
+        <source>Chats</source>
+        <translation>Chats</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Calls</source>
+        <translation>Anrufe</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+</context>
+<context>
+    <name>PhonePages</name>
+    <message>
+        <source>Servers</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Calls</source>
+        <translation>Anrufe</translation>
+    </message>
+    <message>
+        <source>Profile</source>
+        <translation>Profil</translation>
+    </message>
+    <message>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
+    </message>
+    <message>
+        <source>Edit network…</source>
+        <translation>Netzwerk bearbeiten …</translation>
+    </message>
+    <message>
+        <source>A call goes on</source>
+        <translation>Ein Anruf läuft</translation>
+    </message>
+    <message>
+        <source>Call…</source>
+        <translation>Anrufen …</translation>
+    </message>
+    <message>
+        <source>Here are the calls that go on, and the people you can call: those you have written with and who are online.</source>
+        <translation>Hier stehen laufende Anrufe und alle, die du anrufen kannst: Leute, mit denen du geschrieben hast und die online sind.</translation>
+    </message>
+    <message>
+        <source>This server has no calls, or there is no connection now.</source>
+        <translation>Dieser Server kann keine Anrufe, oder es besteht gerade keine Verbindung.</translation>
+    </message>
+    <message>
+        <source>Account %1</source>
+        <translation>Konto %1</translation>
+    </message>
+    <message>
+        <source>Guest</source>
+        <translation>Gast</translation>
+    </message>
+    <message>
+        <source>Inbox</source>
+        <translation>Posteingang</translation>
+    </message>
+    <message>
+        <source>Unread, mentions, bookmarks</source>
+        <translation>Ungelesenes, Erwähnungen, Lesezeichen</translation>
+    </message>
+    <message>
+        <source>Away…</source>
+        <translation>Abwesend …</translation>
+    </message>
+    <message>
+        <source>Account and devices…</source>
+        <translation>Konto und Geräte …</translation>
+    </message>
+    <message>
+        <source>Ignored people…</source>
+        <translation>Ignorierte Personen …</translation>
+    </message>
+    <message>
+        <source>Security…</source>
+        <translation>Sicherheit …</translation>
+    </message>
+    <message>
+        <source>Settings</source>
+        <translation>Einstellungen</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix</source>
+        <translation>Ferrix sperren</translation>
     </message>
 </context>
 <context>
@@ -4984,6 +5665,301 @@
         <source>No proxy</source>
         <translation>Kein Proxy</translation>
     </message>
+    <message>
+        <source>Color of buttons and headings</source>
+        <translation>Farbe von Knöpfen und Überschriften</translation>
+    </message>
+    <message>
+        <source>Color of links</source>
+        <translation>Farbe von Links</translation>
+    </message>
+    <message>
+        <source>Background</source>
+        <translation>Hintergrund</translation>
+    </message>
+    <message>
+        <source>Ferrix makes your colors lighter or darker where they could not be read otherwise.</source>
+        <translation>Ferrix macht deine Farben heller oder dunkler, wo man sonst nichts lesen könnte.</translation>
+    </message>
+    <message>
+        <source>Your system asks for less motion, and so there are none now.</source>
+        <translation>Dein System wünscht weniger Bewegung, daher gibt es gerade keine.</translation>
+    </message>
+    <message>
+        <source>With a tone</source>
+        <translation>Mit einem Ton</translation>
+    </message>
+    <message>
+        <source>Quiet hours</source>
+        <translation>Ruhezeiten</translation>
+    </message>
+    <message>
+        <source>No notifications between these times. The messages are in the inbox afterwards.</source>
+        <translation>Zwischen diesen Zeiten gibt es keine Benachrichtigungen. Die Nachrichten stehen danach im Eingang.</translation>
+    </message>
+    <message>
+        <source>From</source>
+        <translation>Von</translation>
+    </message>
+    <message>
+        <source>A time such as 22:00</source>
+        <translation>Eine Uhrzeit wie 22:00</translation>
+    </message>
+    <message>
+        <source>Until</source>
+        <translation>Bis</translation>
+    </message>
+    <message>
+        <source>Remove hidden details from pictures and videos that I share</source>
+        <translation>Versteckte Angaben aus Bildern und Videos entfernen, die ich teile</translation>
+    </message>
+    <message>
+        <source>Such as the place, the time and the camera. The picture itself stays as it is.</source>
+        <translation>Etwa Ort, Zeit und Kamera. Das Bild selbst bleibt, wie es ist.</translation>
+    </message>
+    <message>
+        <source>Keep fetched pictures and files</source>
+        <translation>Geladene Bilder und Dateien behalten</translation>
+    </message>
+    <message>
+        <source>Encrypted, so that they need not be fetched again. What was not used for longest goes first.</source>
+        <translation>Verschlüsselt, damit sie nicht erneut geladen werden müssen. Was am längsten nicht benutzt wurde, geht zuerst.</translation>
+    </message>
+    <message>
+        <source>Encrypted, so that they need not be fetched again. What was not used for longest goes first. Now there are %1 MB.</source>
+        <translation>Verschlüsselt, damit sie nicht erneut geladen werden müssen. Was am längsten nicht benutzt wurde, geht zuerst. Jetzt sind es %1 MB.</translation>
+    </message>
+    <message>
+        <source>Delete fetched files</source>
+        <translation>Geladene Dateien löschen</translation>
+    </message>
+    <message>
+        <source>Lock Ferrix after the device slept</source>
+        <translation>Ferrix sperren, nachdem das Gerät geschlafen hat</translation>
+    </message>
+    <message>
+        <source>Ferrix itself</source>
+        <translation>Ferrix selbst</translation>
+    </message>
+    <message>
+        <source>Look for newer versions</source>
+        <translation>Nach neueren Versionen sehen</translation>
+    </message>
+    <message>
+        <source>Asks GitHub once a day, where Ferrix is made. It learns your address, unless you use a proxy, and nothing else. Ferrix never installs anything by itself.</source>
+        <translation>Fragt einmal am Tag bei GitHub nach, wo Ferrix entsteht. GitHub erfährt dabei deine IP-Adresse, falls du keinen Proxy benutzt, und sonst nichts. Ferrix installiert nie von selbst etwas.</translation>
+    </message>
+    <message>
+        <source>Look now</source>
+        <translation>Jetzt nachsehen</translation>
+    </message>
+    <message>
+        <source>Looking …</source>
+        <translation>Ferrix sieht nach …</translation>
+    </message>
+    <message>
+        <source>That did not work: %1</source>
+        <translation>Das hat nicht geklappt: %1</translation>
+    </message>
+    <message>
+        <source>There is a newer Ferrix: %1</source>
+        <translation>Es gibt ein neueres Ferrix: %1</translation>
+    </message>
+    <message>
+        <source>You have the newest version, %1.</source>
+        <translation>Du hast die neueste Version, %1.</translation>
+    </message>
+    <message>
+        <source>Nothing has been released yet. You have %1.</source>
+        <translation>Bisher ist nichts veröffentlicht. Du hast %1.</translation>
+    </message>
+    <message>
+        <source>Colors of the system</source>
+        <translation>Farben des Systems</translation>
+    </message>
+    <message>
+        <source>Buttons, headings and links look like the rest of this phone.</source>
+        <translation>Knöpfe, Überschriften und Links sehen aus wie der Rest dieses Telefons.</translation>
+    </message>
+    <message>
+        <source>While Ferrix is not open</source>
+        <translation>Während Ferrix nicht offen ist</translation>
+    </message>
+    <message>
+        <source>Notify me through a push service</source>
+        <translation>Über einen Push-Dienst benachrichtigen</translation>
+    </message>
+    <message>
+        <source>This needs an app that receives pushes, such as ntfy from F-Droid or the Play Store. Ferrix does not use the service of Google.</source>
+        <translation>Dafür braucht es eine App, die Push-Nachrichten empfängt, etwa ntfy aus F-Droid oder dem Play Store. Ferrix nutzt den Dienst von Google nicht.</translation>
+    </message>
+    <message>
+        <source>The server sends messages for you through an app on this phone. They are encrypted: the service learns when something comes, and not what. Each server must be able to do it.</source>
+        <translation>Der Server schickt Nachrichten an dich über eine App auf diesem Telefon. Sie sind verschlüsselt: Der Dienst erfährt, wann etwas kommt, aber nicht was. Jeder Server muss das können.</translation>
+    </message>
+    <message>
+        <source>The app that receives them</source>
+        <translation>Die App, die sie empfängt</translation>
+    </message>
+    <message>
+        <source>Stay connected</source>
+        <translation>Verbunden bleiben</translation>
+    </message>
+    <message>
+        <source>Android shows that Ferrix runs, and it needs more power. With pushes, this is not needed.</source>
+        <translation>Android zeigt dann an, dass Ferrix läuft, und es braucht mehr Strom. Mit Push-Nachrichten ist das nicht nötig.</translation>
+    </message>
+    <message>
+        <source>Load pictures on mobile data</source>
+        <translation>Bilder über mobile Daten laden</translation>
+    </message>
+    <message>
+        <source>Otherwise a picture is loaded when you tap it, unless there is a network without a limit.</source>
+        <translation>Sonst lädt ein Bild erst, wenn du es antippst, außer in einem Netz ohne Begrenzung.</translation>
+    </message>
+    <message>
+        <source>Unlock with finger or face</source>
+        <translation>Mit Finger oder Gesicht entsperren</translation>
+    </message>
+</context>
+<context>
+    <name>SetupDialog</name>
+    <message>
+        <source>How Ferrix looks</source>
+        <translation>Wie Ferrix aussieht</translation>
+    </message>
+    <message>
+        <source>What others learn</source>
+        <translation>Was andere erfahren</translation>
+    </message>
+    <message>
+        <source>When Ferrix calls for you</source>
+        <translation>Wann Ferrix sich meldet</translation>
+    </message>
+    <message>
+        <source>Step %1 of %2. You can change all of this later.</source>
+        <translation>Schritt %1 von %2. Du kannst alles später ändern.</translation>
+    </message>
+    <message>
+        <source>Theme</source>
+        <translation>Design</translation>
+    </message>
+    <message>
+        <source>System</source>
+        <translation>System</translation>
+    </message>
+    <message>
+        <source>Dark</source>
+        <translation>Dunkel</translation>
+    </message>
+    <message>
+        <source>Light</source>
+        <translation>Hell</translation>
+    </message>
+    <message>
+        <source>Black</source>
+        <translation>Schwarz</translation>
+    </message>
+    <message>
+        <source>High contrast</source>
+        <translation>Hoher Kontrast</translation>
+    </message>
+    <message>
+        <source>Messages</source>
+        <translation>Nachrichten</translation>
+    </message>
+    <message>
+        <source>Modern has pictures and room, compact shows more at once, and classic looks like IRC always did.</source>
+        <translation>Modern hat Bilder und Platz, Kompakt zeigt mehr auf einmal, und Klassisch sieht aus wie IRC schon immer.</translation>
+    </message>
+    <message>
+        <source>Modern</source>
+        <translation>Modern</translation>
+    </message>
+    <message>
+        <source>Compact</source>
+        <translation>Kompakt</translation>
+    </message>
+    <message>
+        <source>Classic</source>
+        <translation>Klassisch</translation>
+    </message>
+    <message>
+        <source>Font size</source>
+        <translation>Schriftgröße</translation>
+    </message>
+    <message>
+        <source>Privacy</source>
+        <translation>Privatsphäre</translation>
+    </message>
+    <message>
+        <source>Nobody sees that you write or what you have read, no picture in a message loads by itself, the search stays here, and notifications do not show the text. This does not make you anonymous: the server still knows your address, unless you use Tor.</source>
+        <translation>Niemand sieht, dass du schreibst oder was du gelesen hast, kein Bild in einer Nachricht lädt von selbst, die Suche bleibt hier, und Benachrichtigungen zeigen den Text nicht. Anonym macht dich das nicht: Der Server kennt weiter deine Adresse, außer du benutzt Tor.</translation>
+    </message>
+    <message>
+        <source>Comfortable</source>
+        <translation>Bequem</translation>
+    </message>
+    <message>
+        <source>Strict</source>
+        <translation>Streng</translation>
+    </message>
+    <message>
+        <source>Connect only with protection against quantum computers</source>
+        <translation>Nur mit Schutz gegen Quantencomputer verbinden</translation>
+    </message>
+    <message>
+        <source>Servers that cannot do this cannot be used then. Otherwise it is used wherever the server can do it.</source>
+        <translation>Server, die das nicht können, lassen sich dann nicht nutzen. Sonst wird es überall genutzt, wo der Server es kann.</translation>
+    </message>
+    <message>
+        <source>Notifications</source>
+        <translation>Benachrichtigungen</translation>
+    </message>
+    <message>
+        <source>With the text</source>
+        <translation>Mit dem Text</translation>
+    </message>
+    <message>
+        <source>Only who writes</source>
+        <translation>Nur wer schreibt</translation>
+    </message>
+    <message>
+        <source>None</source>
+        <translation>Keine</translation>
+    </message>
+    <message>
+        <source>Play a tone with notifications</source>
+        <translation>Mit Benachrichtigungen einen Ton abspielen</translation>
+    </message>
+    <message>
+        <source>Start together with the computer</source>
+        <translation>Zusammen mit dem Computer starten</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Skip</source>
+        <translation>Überspringen</translation>
+    </message>
+    <message>
+        <source>Continue</source>
+        <translation>Weiter</translation>
+    </message>
+    <message>
+        <source>Done</source>
+        <translation>Fertig</translation>
+    </message>
+    <message>
+        <source>Add a network</source>
+        <translation>Netzwerk hinzufügen</translation>
+    </message>
+    <message>
+        <source>Others see that you write, your devices know what you have read, and pictures from your own server load by themselves. On its own, Ferrix never sends anything to its makers.</source>
+        <translation>Andere sehen, dass du schreibst, deine Geräte wissen, was du gelesen hast, und Bilder von deinem eigenen Server laden von selbst. Von sich aus schickt Ferrix nie etwas an die, die es entwickeln.</translation>
+    </message>
 </context>
 <context>
     <name>Shortcuts</name>
@@ -5070,6 +6046,14 @@
     <message>
         <source>These keys are already for: %1</source>
         <translation>Diese Tasten sind schon belegt: %1</translation>
+    </message>
+    <message>
+        <source>Show or hide the list of conversations</source>
+        <translation>Liste der Unterhaltungen ein- oder ausblenden</translation>
+    </message>
+    <message>
+        <source>In a call: hold to talk</source>
+        <translation>Im Anruf: zum Sprechen halten</translation>
     </message>
 </context>
 <context>
@@ -5872,7 +6856,7 @@
     </message>
     <message>
         <source>Opening…</source>
-        <translation>Wird geöffnet…</translation>
+        <translation>Wird geöffnet …</translation>
     </message>
     <message>
         <source>Unlock</source>
@@ -5901,6 +6885,10 @@
     <message>
         <source>Delete everything…</source>
         <translation>Alles löschen …</translation>
+    </message>
+    <message>
+        <source>Unlock with finger or face</source>
+        <translation>Mit Finger oder Gesicht entsperren</translation>
     </message>
 </context>
 <context>

@@ -28,12 +28,13 @@ struct Entry {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
-#[serde(rename_all = "lowercase")]
+#[serde(rename_all = "kebab-case")]
 enum State {
     Planned,
     Implemented,
     Tested,
     Interoperable,
+    NotApplicable,
 }
 
 #[derive(Deserialize)]
@@ -67,7 +68,10 @@ pub(crate) fn check() -> Result<(), String> {
     for known in KNOWN {
         match listed.get(known.name) {
             None => wrong.push(format!("capabilities.toml lacks {}", known.name)),
-            Some(state) if (*state == State::Planned) != (known.support == Support::NotYet) => {
+            Some(state)
+                if (*state == State::Planned) != (known.support == Support::NotYet)
+                    || (*state == State::NotApplicable) != (known.support == Support::Unwanted) =>
+            {
                 wrong.push(format!(
                     "{} is {state:?} in capabilities.toml, and {:?} in the code",
                     known.name, known.support

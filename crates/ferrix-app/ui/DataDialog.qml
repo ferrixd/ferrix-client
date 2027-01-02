@@ -74,7 +74,7 @@ Dialog {
     }
     Label { visible: text !== ""; Layout.fillWidth: true; text: dialog.problem; color: Theme.error; Accessible.role: Accessible.AlertMessage }
     Label { visible: text !== ""; Layout.fillWidth: true; text: dialog.news; color: Theme.ok; Accessible.role: Accessible.AlertMessage }
-    TextButton { visible: dialog.folder !== ""; text: qsTr("Open the folder"); onClicked: Qt.openUrlExternally(dialog.folder) }
+    TextButton { visible: dialog.folder !== ""; text: qsTr("Open the folder"); onClicked: Ferrix.show(dialog.folder) }
     Note { text: qsTr("Files go to your folder for downloads, each with a name of its own.") }
 
     Heading { text: qsTr("Backup"); Layout.topMargin: 0 }

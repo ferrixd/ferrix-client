@@ -7,19 +7,23 @@ use std::time::Duration;
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
 use ferrix_audio::{AudioError, Event};
-use ferrix_core::{Fetched, FileProblem, Source, Want};
+use ferrix_core::{ChatMessage, Fetched, FileProblem, Source, Want};
 use ferrix_files::{Kind, Link, Opened, container, picture};
 use ferrix_irc::format;
 use serde_json::{Value, json};
 use tempfile::TempDir;
 
-use crate::request;
+use crate::{request, system};
 
 /// More files than this are not shown below one message.
 const MOST: usize = 3;
 
 /// The file behind `file:///…`, as the toolkit names it.
 pub(crate) fn path(address: &str) -> Option<PathBuf> {
+    if address.starts_with("content:") {
+        // Android gives out no paths: this is a copy.
+        return system::ask("take", &json!({ "address": address })).map(PathBuf::from);
+    }
     url::Url::parse(address).ok()?.to_file_path().ok()
 }
 
@@ -27,7 +31,23 @@ pub(crate) fn from_address(address: &str) -> Option<Source> {
     path(address).map(Source::Path)
 }
 
+/// Whether opening this file would run something, whatever else its name says:
+/// `picture.jpg.exe` is a program.
+fn is_program(path: &std::path::Path) -> bool {
+    const RUN: &str = "app apk appimage appx bat cmd com cpl deb desktop dll dmg exe gadget hta inf jar js jse \
+        lnk msc msi msix msp pif pkg ps1 py pyw reg rpm run scf scr sh url vbe vbs workflow wsf wsh";
+    let extension = path.extension().and_then(|extension| extension.to_str()).unwrap_or_default();
+    RUN.split_ascii_whitespace().any(|known| known.eq_ignore_ascii_case(extension))
+}
+
+/// There is no way to it yet.
+#[cfg(any(target_os = "android", target_os = "ios"))]
+pub(crate) fn from_clipboard() -> Option<Source> {
+    None
+}
+
 /// The picture in the clipboard.
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 pub(crate) fn from_clipboard() -> Option<Source> {
     let image = match arboard::Clipboard::new().and_then(|mut clipboard| clipboard.get_image()) {
         Ok(image) => image,
@@ -77,6 +97,7 @@ pub(crate) fn fetched(link: &str, want: &Want, result: &Result<Fetched, FileProb
             "height": picture.height,
         }),
         Ok(Fetched::Saved(path)) => json!({
+            "program": is_program(path),
             "path": path.display().to_string(),
             "folder": path.parent().and_then(|dir| url::Url::from_directory_path(dir).ok()).map(String::from),
         }),
@@ -184,6 +205,34 @@ pub(crate) fn links(text: &str, voice: Option<&str>) -> Vec<Value> {
     found.take(MOST).collect()
 }
 
+/// The files of a message, each with who shared it and when.
+pub(crate) fn items(message: &ChatMessage) -> Vec<Value> {
+    let mut all = links(&message.text, message.voice.as_deref());
+    for item in &mut all {
+        item["id"] = json!(message.id);
+        item["nick"] = json!(message.nick);
+        item["time"] = json!(message.time);
+    }
+    all
+}
+
+/// A photo of the camera, to be shared.
+pub(crate) fn photo((width, height, pixels): (u32, u32, Vec<u8>)) -> Option<Source> {
+    let photo = picture::photo(width, height, pixels)?;
+    let now = jiff::Timestamp::now().strftime("%Y-%m-%dT%H-%M-%S");
+    let name = format!("photo-{now}Z.jpg");
+    Some(Source::Data { name, mime: photo.mime.into(), data: Arc::new(photo.data) })
+}
+
+/// The text of a QR code in a picture file.
+pub(crate) fn code(path: &std::path::Path) -> Option<String> {
+    // Pictures of screens and cameras are smaller than this.
+    const LARGEST: u64 = 32 * 1024 * 1024;
+    let about = std::fs::metadata(path).ok().filter(|about| about.is_file() && about.len() <= LARGEST)?;
+    tracing::debug!("looking for a code in {} bytes", about.len());
+    ferrix_files::code::read(&std::fs::read(path).ok()?)
+}
+
 /// `<milliseconds>.<bars>`, each bar a digit from `0` to `v`.
 fn read_voice(tag: &str) -> Option<Value> {
     let (time, bars) = tag.split_once('.').unwrap_or((tag, ""));
@@ -216,6 +265,13 @@ mod tests {
         assert!(!path.exists());
         let (event, dir) = film("l", &opened(b"#EXTM3U\nhttps://a.b/"));
         assert!(event["problem"]["why"] == "format" && dir.is_none());
+    }
+
+    #[test]
+    fn knows_programs_by_their_last_extension() {
+        for (name, program) in [("a.jpg.EXE", true), ("a.exe.jpg", false), ("run", false), ("b.sh", true)] {
+            assert_eq!(is_program(name.as_ref()), program, "{name}");
+        }
     }
 
     #[test]

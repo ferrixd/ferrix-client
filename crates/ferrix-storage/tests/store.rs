@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use ferrix_storage::{
-    Arrangement, Bookmark, ChatMessage, Delivery, Hit, Ignored, Key, Query, Seal, Sealed, Searched,
+    Arrangement, Bookmark, ChatMessage, Delivery, Hit, Ignored, Key, Query, Seal, Sealed, Searched, Shelved,
     StorageError, Store,
 };
 use zeroize::Zeroizing;
@@ -182,7 +182,7 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let db = rusqlite::Connection::open(&path).unwrap();
     db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
     db.execute_batch(
-        "DROP TABLE passkeys; DROP INDEX messages_newest; DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
+        "ALTER TABLE buffers DROP COLUMN every; DROP TABLE media; DROP TABLE passkeys; DROP INDEX messages_newest; DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
          DROP TABLE outbox; DROP TABLE bookmarks; ALTER TABLE buffers DROP COLUMN favorite;
          ALTER TABLE buffers DROP COLUMN folder; ALTER TABLE buffers DROP COLUMN archived;
          ALTER TABLE buffers DROP COLUMN muted; DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
@@ -308,7 +308,13 @@ fn what_was_not_sent_is_still_there_later() {
 #[test]
 fn the_arrangement_moves_with_the_name() {
     let (mut store, n) = store();
-    let place = Arrangement { favorite: true, folder: "Arbeit".into(), archived: false, muted: i64::MAX };
+    let place = Arrangement {
+        favorite: true,
+        folder: "Arbeit".into(),
+        archived: false,
+        muted: i64::MAX,
+        every: true,
+    };
     store.arrange(n, "#a", &place).unwrap();
     store.rename_buffer(n, "#a", "#b", "#B").unwrap();
     assert_eq!(store.buffers(n).unwrap()[0].1.place, place);
@@ -331,4 +337,21 @@ fn a_frequent_word_finds_the_newest_first() {
     let (networks, query) = ([], Query::parse("coffee"));
     let beans = store.search(&query, &networks, |message| message.text.contains("beans"), 50).unwrap();
     assert!(beans.iter().map(|hit| hit.message.time).eq((1..=10).rev()));
+}
+
+#[test]
+fn the_shelf_has_an_end() {
+    let store = Store::in_memory().unwrap();
+    let file = |name: &str| Shelved { file: name.into(), sealed: "k".into(), size: 10 };
+    for (link, time) in [("a", 1), ("b", 2), ("c", 3)] {
+        assert_eq!(store.shelve(link, &file(link), time).unwrap(), None);
+    }
+    // What is used stays.
+    assert_eq!(store.shelved("a", 4).unwrap(), Some(file("a")));
+    assert_eq!(store.shelved("x", 4).unwrap(), None);
+    assert_eq!(store.clear_shelf(20).unwrap(), ["b"]);
+    assert_eq!(store.shelve("a", &file("a2"), 5).unwrap().as_deref(), Some("a"));
+    assert_eq!(store.shelf().unwrap(), (vec!["a2".into(), "c".into()], 20));
+    assert_eq!(store.clear_shelf(-1).unwrap().len(), 2);
+    assert!(store.path().is_none());
 }

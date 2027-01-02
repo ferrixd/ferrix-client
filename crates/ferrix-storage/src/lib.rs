@@ -15,10 +15,10 @@ pub use passkeys::{Passkeys, SavedPasskey};
 pub use safe::{Form, Safe};
 pub use search::{Has, Hit, Query, Searched};
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, MutexGuard, Once, PoisonError};
 
-use rusqlite::{Connection, OptionalExtension as _, Transaction, params};
+use rusqlite::{Connection, OptionalExtension as _, Row, Transaction, params};
 use serde::Serialize;
 use serde::de::DeserializeOwned;
 use zeroize::Zeroizing;
@@ -73,6 +73,8 @@ pub struct Arrangement {
     pub archived: bool,
     /// Until when it is silent, in milliseconds; [`i64::MAX`] is for good.
     pub muted: i64,
+    /// Tell about every message, and not only about those to this person.
+    pub every: bool,
 }
 
 /// Somebody the person does not want to hear from.
@@ -211,7 +213,27 @@ CREATE TABLE passkeys (
 );
 CREATE INDEX messages_newest ON messages(time, id);
 ",
+    "
+ALTER TABLE buffers ADD COLUMN every INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE media (
+    link TEXT PRIMARY KEY,
+    file TEXT NOT NULL UNIQUE,
+    sealed TEXT NOT NULL,
+    size INTEGER NOT NULL,
+    used INTEGER NOT NULL
+) WITHOUT ROWID;
+",
 ];
+
+/// A file that is kept next to the database, encrypted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Shelved {
+    /// Its name.
+    pub file: String,
+    /// The key for it.
+    pub sealed: String,
+    pub size: i64,
+}
 
 /// The database.
 #[derive(Debug)]
@@ -423,7 +445,7 @@ impl Store {
     pub fn buffers(&self, network: i64) -> Result<Vec<(String, SavedBuffer)>> {
         let db = self.db();
         let mut statement = db.prepare(
-            "SELECT key, name, read, draft, channel_key, favorite, folder, archived, muted FROM buffers
+            "SELECT key, name, read, draft, channel_key, favorite, folder, archived, muted, every FROM buffers
              WHERE network = ?1 ORDER BY key",
         )?;
         let rows = statement.query_map([network], |row| {
@@ -437,6 +459,7 @@ impl Store {
                     folder: row.get(6)?,
                     archived: row.get(7)?,
                     muted: row.get(8)?,
+                    every: row.get(9)?,
                 },
             };
             Ok((row.get(0)?, buffer))
@@ -480,8 +503,10 @@ impl Store {
             }
             tx.execute(
                 "INSERT INTO buffers
-                   (network, key, name, read, draft, channel_key, favorite, folder, archived, muted)
-                 SELECT network, ?3, ?4, read, draft, channel_key, favorite, folder, archived, muted
+                   (network, key, name, read, draft, channel_key, favorite, folder, archived, muted,
+                    every)
+                 SELECT network, ?3, ?4, read, draft, channel_key, favorite, folder, archived, muted,
+                    every
                  FROM buffers WHERE network = ?1 AND key = ?2
                  ON CONFLICT DO UPDATE SET read = max(read, excluded.read)",
                 params![network, from, to, name],
@@ -526,9 +551,9 @@ impl Store {
     /// Remembers how the person arranged a conversation.
     pub fn arrange(&self, network: i64, key: &str, place: &Arrangement) -> Result<()> {
         self.db().execute(
-            "UPDATE buffers SET favorite = ?3, folder = ?4, archived = ?5, muted = ?6
+            "UPDATE buffers SET favorite = ?3, folder = ?4, archived = ?5, muted = ?6, every = ?7
              WHERE network = ?1 AND key = ?2",
-            params![network, key, place.favorite, place.folder, place.archived, place.muted],
+            params![network, key, place.favorite, place.folder, place.archived, place.muted, place.every],
         )?;
         Ok(())
     }
@@ -767,6 +792,79 @@ impl Store {
         limit: usize,
     ) -> Result<Vec<Hit>> {
         search::run(&self.db(), query, networks, fits, limit)
+    }
+
+    // --- files that are kept ---
+
+    /// Where the database is; `None` if it is only in memory.
+    #[must_use]
+    pub fn path(&self) -> Option<PathBuf> {
+        self.db().path().filter(|path| !path.is_empty()).map(PathBuf::from)
+    }
+
+    /// The file for a link, and remembers that it was used now.
+    pub fn shelved(&self, link: &str, now: i64) -> Result<Option<Shelved>> {
+        let db = self.db();
+        let sql = "UPDATE media SET used = ?2 WHERE link = ?1 RETURNING file, sealed, size";
+        let row = |row: &Row<'_>| Ok(Shelved { file: row.get(0)?, sealed: row.get(1)?, size: row.get(2)? });
+        Ok(db.query_row(sql, params![link, now], row).optional()?)
+    }
+
+    /// Remembers a file. The file it takes the place of is the answer.
+    pub fn shelve(&self, link: &str, file: &Shelved, now: i64) -> Result<Option<String>> {
+        let db = self.db();
+        let old =
+            db.query_row("SELECT file FROM media WHERE link = ?1", [link], |row| row.get(0)).optional()?;
+        db.execute(
+            "INSERT OR REPLACE INTO media (link, file, sealed, size, used) VALUES (?1, ?2, ?3, ?4, ?5)",
+            params![link, file.file, file.sealed, file.size, now],
+        )?;
+        Ok(old)
+    }
+
+    /// Forgets those that were not used for longest, until the others have
+    /// at most so many bytes. Their files are the answer.
+    pub fn clear_shelf(&self, limit: i64) -> Result<Vec<String>> {
+        let db = self.db();
+        let sql = "DELETE FROM media WHERE link IN (SELECT link FROM
+            (SELECT link, sum(size) OVER (ORDER BY used DESC, link) AS total FROM media)
+            WHERE total > ?1) RETURNING file";
+        let mut statement = db.prepare(sql)?;
+        Ok(statement.query_map([limit], |row| row.get(0))?.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The names of all files that are kept, and how many bytes they have.
+    pub fn shelf(&self) -> Result<(Vec<String>, i64)> {
+        let db = self.db();
+        let mut statement = db.prepare("SELECT file, size FROM media")?;
+        let all: Vec<(String, i64)> = statement
+            .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))?
+            .collect::<rusqlite::Result<_>>()?;
+        let size = all.iter().map(|(_, size)| size).sum();
+        Ok((all.into_iter().map(|(file, _)| file).collect(), size))
+    }
+
+    /// The newest messages of a conversation that `fits` wants, of those with
+    /// a web address.
+    pub fn with_links(
+        &self,
+        network: i64,
+        buffer: &str,
+        fits: impl Fn(&ChatMessage) -> bool,
+        limit: usize,
+    ) -> Result<Vec<ChatMessage>> {
+        let db = self.db();
+        let mut statement = db.prepare(&format!(
+            "SELECT {} FROM messages m WHERE m.network = ?1 AND m.buffer = ?2
+             AND (instr(m.text, 'https://') > 0 OR instr(m.text, 'http://') > 0)
+             ORDER BY m.time DESC, m.id DESC",
+            model::COLUMNS
+        ))?;
+        let rows = statement.query_map(params![network, buffer], model::from_row)?;
+        Ok(rows
+            .filter(|row| row.as_ref().map_or(true, &fits))
+            .take(limit)
+            .collect::<rusqlite::Result<_>>()?)
     }
 
     // --- strict transport security ---

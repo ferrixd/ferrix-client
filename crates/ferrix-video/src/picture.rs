@@ -72,8 +72,14 @@ impl Yuv {
 
     /// Takes a picture with four bytes for each pixel.
     pub(crate) fn from_rgba(width: u32, height: u32, rgba: &[u8]) -> Result<Self, VideoError> {
+        Self::from_lines(width, height, rgba, width as usize * 4)
+    }
+
+    /// The same, with so many bytes from one line to the next.
+    pub(crate) fn from_lines(width: u32, height: u32, rgba: &[u8], line: usize) -> Result<Self, VideoError> {
+        let line = u32::try_from(line).unwrap_or(0);
         Self::made(width, height, |to| {
-            yuv::rgba_to_yuv420(to, rgba, width * 4, RANGE, MATRIX, YuvConversionMode::Balanced)
+            yuv::rgba_to_yuv420(to, rgba, line, RANGE, MATRIX, YuvConversionMode::Balanced)
         })
     }
 
@@ -101,6 +107,50 @@ impl Yuv {
         yuv::yuv_nv12_to_rgba(&image, &mut rgba, width * 4, RANGE, MATRIX, YuvConversionMode::Balanced)
             .map_err(|error| VideoError::Format(error.to_string()))?;
         Self::from_rgba(width, height, &rgba)
+    }
+
+    /// Takes three planes, each with the bytes from one line to the next. The
+    /// values of the colors are `step` bytes apart. `turn` says how far the
+    /// picture has to be turned to the right, in degrees.
+    #[cfg(any(test, target_os = "android"))]
+    pub(crate) fn from_planes(
+        (width, height): (u32, u32),
+        planes: [(&[u8], usize); 3],
+        step: usize,
+        turn: u32,
+    ) -> Result<Self, VideoError> {
+        let (width, height) = (width & !1, height & !1);
+        let side = matches!(turn, 90 | 270);
+        let mut out = if side { Self::new(height, width) } else { Self::new(width, height) };
+        let places = out.planes();
+        for ((number, (from, line)), (to_width, to_height, start)) in
+            planes.into_iter().enumerate().zip(places)
+        {
+            let step = if number == 0 { 1 } else { step };
+            let (from_width, from_height) = if side { (to_height, to_width) } else { (to_width, to_height) };
+            let enough = from_height.checked_sub(1).zip(from_width.checked_sub(1));
+            let last = enough.map(|(rows, columns)| rows * line + columns * step);
+            if last.is_none_or(|last| last >= from.len()) {
+                return Err(VideoError::Format("a picture is cut off".into()));
+            }
+            let to = &mut out.data[start..start + to_width * to_height];
+            for (row, to) in to.chunks_exact_mut(to_width).enumerate() {
+                if turn == 0 && step == 1 {
+                    to.copy_from_slice(&from[row * line..][..to_width]);
+                    continue;
+                }
+                for (column, to) in to.iter_mut().enumerate() {
+                    let (x, y) = match turn {
+                        90 => (row, from_height - 1 - column),
+                        180 => (from_width - 1 - column, from_height - 1 - row),
+                        270 => (from_width - 1 - row, column),
+                        _ => (column, row),
+                    };
+                    *to = from[y * line + x * step];
+                }
+            }
+        }
+        Ok(out)
     }
 
     pub(crate) fn to_picture(&self) -> Result<Picture, VideoError> {
@@ -202,6 +252,21 @@ mod tests {
 
     fn close(a: &[u8], b: &[u8]) -> bool {
         a.iter().zip(b).take(3).all(|(a, b)| a.abs_diff(*b) < 6)
+    }
+
+    #[test]
+    fn a_picture_is_turned() {
+        // Lines of 4 with a gap of 1, and colors that are 2 bytes apart.
+        let y = [1, 2, 3, 4, 0, 5, 6, 7, 8];
+        let (u, v) = ([10, 0, 11], [20, 0, 21]);
+        let turned = |turn| Yuv::from_planes((4, 2), [(&y, 5), (&u, 4), (&v, 4)], 2, turn).unwrap();
+        assert_eq!(turned(0).data, [1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 20, 21]);
+        assert_eq!(turned(90).data, [5, 1, 6, 2, 7, 3, 8, 4, 10, 11, 20, 21]);
+        assert_eq!((turned(90).width, turned(90).height), (2, 4));
+        assert_eq!(turned(180).data, [8, 7, 6, 5, 4, 3, 2, 1, 11, 10, 21, 20]);
+        assert_eq!(turned(270).data, [4, 8, 3, 7, 2, 6, 1, 5, 11, 10, 21, 20]);
+        assert!(Yuv::from_planes((4, 2), [(&y[..8], 5), (&u, 4), (&v, 4)], 2, 0).is_err());
+        assert!(Yuv::from_planes((0, 0), [(&[], 0); 3], 1, 0).is_err());
     }
 
     #[test]

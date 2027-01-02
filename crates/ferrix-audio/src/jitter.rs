@@ -146,8 +146,9 @@ impl Voice {
         }
     }
 
-    /// Adds the next samples to `out`, two channels. Returns their loudness.
-    pub(crate) fn mix(&mut self, out: &mut [f32], now: Instant) -> f32 {
+    /// Adds the next samples to `out`, two channels, as loud as wanted.
+    /// Returns how loud they were.
+    pub(crate) fn mix(&mut self, out: &mut [f32], volume: f32, now: Instant) -> f32 {
         while self.sound.len() < out.len() {
             if !self.fill(now) {
                 break;
@@ -156,7 +157,7 @@ impl Voice {
         let mut sum = 0.0;
         let count = self.sound.len().min(out.len());
         for (out, sample) in out.iter_mut().zip(self.sound.drain(..count)) {
-            *out += sample;
+            *out += sample * volume;
             sum += sample * sample;
         }
         (sum / out.len().max(1) as f32).sqrt()
@@ -193,7 +194,7 @@ mod tests {
                 voice.push(1_000_000 + *index as u64 * 960, packets[*index].clone(), now);
             }
             let mut out = [0.0; 960];
-            levels.push(voice.mix(&mut out, now));
+            levels.push(voice.mix(&mut out, 1.0, now));
         }
         levels
     }
@@ -242,7 +243,7 @@ mod tests {
             for (_, index) in arrivals.iter().filter(|(at, _)| (ms..ms + 10).contains(at)) {
                 voice.push(*index as u64 * 960, packets[*index].clone(), now);
             }
-            voice.mix(&mut [0.0; 960], now);
+            voice.mix(&mut [0.0; 960], 1.0, now);
             held = voice.packets.len();
         }
         assert!(held < 20, "{held}");

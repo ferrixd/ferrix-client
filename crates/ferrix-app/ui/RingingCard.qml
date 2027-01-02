@@ -19,16 +19,12 @@ Rectangle {
     Accessible.name: words
 
     function answer(video) {
-        Ferrix.ask("call", { network: ring.network, call: { call: "accept", id: ring.id, audio: true, video: video } });
-        // Where the call will be shown.
-        if (ring.buffer)
-            Ferrix.open(ring.buffer);
-        else if (!ring.channel)
-            Ferrix.ask("send", { id: ring.network + "/", text: "/msg " + ring.from, reply: null });
+        Phone.answer(ring, video);
     }
     Component.onCompleted: {
         const window = card.Window.window;
-        if (window && !window.active) {
+        // A phone rings by itself.
+        if (window && !window.active && !Ferrix.device.phone) {
             window.alert(0);
             Ferrix.notify(ring.buffer || ring.network + "/", words, ring.networkName || "");
         }

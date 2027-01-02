@@ -3,6 +3,7 @@
 //! Everything happens in one task, so that there are no locks. Only reading
 //! from and writing to the connections is done by others.
 
+pub(crate) mod cache;
 mod enroll;
 mod files;
 mod io;
@@ -21,7 +22,7 @@ use ferrix_auth::{Credentials, Method, Secret};
 use ferrix_files::{Kind, Link};
 use ferrix_irc::{Message, format, time};
 use ferrix_network::{
-    Backoff, ClientCertificate, Endpoint, Fingerprint, Proxy, ProxyLogin, TlsInfo, TlsPolicy,
+    Backoff, Check, ClientCertificate, Endpoint, Fingerprint, Proxy, ProxyLogin, TlsInfo, TlsPolicy,
 };
 use ferrix_settings::{ProxyKind, Settings};
 use ferrix_storage::{Arrangement, Bookmark, ChatMessage, Has, Hit, Query, Searched, StorageError, Store};
@@ -36,7 +37,9 @@ use crate::input::Input;
 use crate::passkey::{self, KeyHolder, KeyProblem, Made, Make, OwnKeys};
 use crate::people::Profile;
 use crate::secrets::{Reply, Request, Secrecy, Standing};
-use crate::session::{Arrange, CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp};
+use crate::session::{
+    Arrange, CallAct, Identity, Notice, Options, Outgoing, Phase, Session, StoreOp, Subscription,
+};
 
 /// Changes are collected for this long, so that a burst of messages is drawn
 /// once.
@@ -83,6 +86,11 @@ pub enum Certify {
 /// What an interface can ask for.
 #[derive(Debug)]
 pub enum Command {
+    /// Finds out where the way to a network ends.
+    Diagnose(i64),
+    /// Looks which version of Ferrix is the newest. This asks GitHub, where
+    /// Ferrix is made, and never happens without the person.
+    Newest,
     AddNetwork {
         config: NetworkConfig,
         password: Secret,
@@ -146,6 +154,13 @@ pub enum Command {
     Search(String),
     /// Looks for what belongs into the inbox.
     Browse(Browse),
+    /// Asks for the messages of a conversation with files.
+    Gallery(BufferId),
+    /// Asks how many bytes of fetched files are on this device, and deletes
+    /// them before if `clear` is set.
+    Shelf {
+        clear: bool,
+    },
     /// Puts a conversation where the person wants it.
     Arrange {
         buffer: BufferId,
@@ -205,6 +220,11 @@ pub enum Command {
         network: i64,
         act: CallAct,
     },
+    /// Where a server pushes messages to while this device is away.
+    Push {
+        network: i64,
+        to: Option<Subscription>,
+    },
     Settings(Box<Settings>),
 }
 
@@ -244,8 +264,14 @@ pub struct NetworkView {
     pub commands: Vec<String>,
     /// Where files can be uploaded to.
     pub files: Option<String>,
+    /// The address of a picture for the network, which the server names.
+    pub icon: Option<String>,
     /// How far the encryption of messages is.
     pub keys: Standing,
+    /// The key with which the server would push, if it can.
+    pub push_key: Option<String>,
+    /// Whether it pushes to this device.
+    pub pushed: bool,
 }
 
 /// A conversation to show in a list.
@@ -270,6 +296,18 @@ pub struct BufferView {
 /// What has changed.
 #[derive(Debug, Clone)]
 pub enum Update {
+    /// The device slept, or is in another network now.
+    Woke {
+        slept: bool,
+    },
+    /// What came of [`Command::Diagnose`].
+    Diagnosis {
+        network: i64,
+        checks: Vec<Check>,
+    },
+    /// What came of [`Command::Newest`]: the version, such as `1.2.3`, or
+    /// nothing if there is none yet; or why nobody knows.
+    Newest(Result<Option<String>, String>),
     Networks(Vec<NetworkView>),
     /// The conversations of all networks, ordered by network, kind and name.
     Buffers(Vec<BufferView>),
@@ -296,6 +334,14 @@ pub enum Update {
     Found {
         query: String,
         hits: Vec<Hit>,
+    },
+    /// The newest messages with files, the newest first.
+    Gallery {
+        buffer: BufferId,
+        messages: Vec<ChatMessage>,
+    },
+    Shelf {
+        bytes: i64,
     },
     Browsed {
         what: Browse,
@@ -461,12 +507,22 @@ struct Network {
     retry_at: Option<Instant>,
 }
 
+/// Ticks so far apart, in milliseconds, mean that the device slept.
+const ASLEEP: i64 = 20_000;
+/// How often Ferrix looks whether it is in another network.
+const LOOK_AROUND: Duration = Duration::from_secs(5);
+
 /// What the transport of calls says next.
 async fn heard(transport: &mut Option<ferrix_calls::Control>) -> Option<ferrix_calls::Event> {
     transport.as_mut()?.next().await
 }
 
 struct State {
+    /// When the last tick was, in the time of the clock on the wall.
+    ticked: i64,
+    /// Where this device is in the network, and when it was looked up.
+    place: ferrix_network::Whereabouts,
+    looked: Instant,
     store: Store,
     settings: Settings,
     proxy_password: Secret,
@@ -555,16 +611,23 @@ fn lacking(network: &Network) -> Option<Problem> {
     }
 }
 
+/// The most messages with files that are shown at once.
+const GALLERY: usize = 300;
+
+/// The files that a text leads to.
+fn kinds(text: &str) -> impl Iterator<Item = Kind> {
+    format::links(text)
+        .into_iter()
+        .filter_map(|link| Link::parse(&link).map(|link| link.kind).or_else(|| Kind::of_address(&link)))
+}
+
 /// Whether a text has the files that are looked for.
 fn has_all(query: &Query, text: &str) -> bool {
     let wanted = |has: &&Has| !matches!(has, Has::Link | Has::Reaction);
     if !query.has.iter().any(|has| wanted(&has)) {
         return true;
     }
-    let kinds: Vec<Kind> = format::links(text)
-        .iter()
-        .filter_map(|link| Link::parse(link).map(|link| link.kind).or_else(|| Kind::of_address(link)))
-        .collect();
+    let kinds: Vec<Kind> = kinds(text).collect();
     query.has.iter().filter(wanted).all(|has| match has {
         Has::Image => kinds.contains(&Kind::Image),
         Has::Video => kinds.contains(&Kind::Video),
@@ -587,7 +650,7 @@ impl State {
         }
         let ids = Arc::new(AtomicI64::new(store.next_id()?));
         let (events, from_io) = mpsc::channel(64);
-        let (files, from_files) = files::Files::new();
+        let (files, from_files) = files::Files::new(cache::Shelf::new(&store));
         let (workers, from_workers) = mpsc::unbounded_channel();
         let (key_events, from_key) = mpsc::unbounded_channel();
         let remind_at = store.next_reminder()?;
@@ -597,6 +660,9 @@ impl State {
             tracing::error!("no random numbers: {error}");
         }
         let mut state = Self {
+            ticked: time::now(),
+            place: ferrix_network::whereabouts(),
+            looked: Instant::now(),
             store,
             settings,
             proxy_password,
@@ -633,6 +699,7 @@ impl State {
                 state.connect(id);
             }
         }
+        state.tidy_shelf()?;
         Ok(state)
     }
 
@@ -796,16 +863,22 @@ impl State {
                 }
                 self.search = Default::default();
                 self.remind_at = self.store.next_reminder()?;
+                // What belongs to which conversation is not written down.
+                self.forget_files()?;
                 return Ok(());
             }
             Command::RemoveNetwork(id) => {
                 self.end_call(id);
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.set_push(None);
+                }
+                self.collect(id);
                 // Its keys go with it: nobody should encrypt for it any more.
                 if let Some(network) = self.networks.get(&id)
                     && let (Some(lines), Some(device)) = (&network.lines, network.session.key_device())
                     && let Ok(line) = Message::new("KEYS", ["REMOVE", device]).to_line()
                 {
-                    let _ = lines.send(Outgoing { line, cost: 1.0, patient: false });
+                    let _ = lines.send(Outgoing { line, cost: 1.0, ..Outgoing::default() });
                 }
                 self.hang_up(id);
                 self.networks.remove(&id);
@@ -936,6 +1009,20 @@ impl State {
                 }
                 return Ok(());
             }
+            Command::Gallery(buffer) => {
+                let fits = |message: &ChatMessage| kinds(&message.text).next().is_some();
+                let messages = self.store.with_links(buffer.network, &buffer.key, fits, GALLERY)?;
+                let _ = self.updates.send(Update::Gallery { buffer, messages });
+                return Ok(());
+            }
+            Command::Shelf { clear } => {
+                if clear {
+                    self.forget_files()?;
+                }
+                let bytes = self.store.shelf()?.1;
+                let _ = self.updates.send(Update::Shelf { bytes });
+                return Ok(());
+            }
             Command::Browse(what) => {
                 let query = match what {
                     Browse::Mentions => Query { mention: true, ..Query::default() },
@@ -1047,6 +1134,20 @@ impl State {
                 }
                 id
             }
+            Command::Push { network: id, to } => {
+                if let Some(network) = self.networks.get_mut(&id) {
+                    network.session.set_push(to);
+                }
+                id
+            }
+            Command::Diagnose(id) => {
+                self.diagnose(id);
+                return Ok(());
+            }
+            Command::Newest => {
+                self.look_for_newest();
+                return Ok(());
+            }
             Command::Settings(settings) => {
                 self.settings = *settings;
                 let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
@@ -1057,6 +1158,7 @@ impl State {
                 let ids: Vec<i64> = self.networks.keys().copied().collect();
                 ids.into_iter().for_each(|id| self.collect(id));
                 self.take_other_ways();
+                self.trim_shelf()?;
                 return Ok(());
             }
         };
@@ -1065,6 +1167,11 @@ impl State {
     }
 
     // --- connections ---
+
+    /// The way for what belongs to no network.
+    fn global_way(&self) -> Result<Option<Proxy>, Problem> {
+        if self.settings.network.proxy.kind == ProxyKind::None { Ok(None) } else { self.proxy(0).map(Some) }
+    }
 
     /// The proxy for a network, or `None` for the direct way.
     fn way(&self, id: i64, config: &NetworkConfig) -> Result<Option<Proxy>, Problem> {
@@ -1080,6 +1187,11 @@ impl State {
         if !wanted || ferrix_network::is_here(&config.host) {
             return Ok(None);
         }
+        self.proxy(id).map(Some)
+    }
+
+    fn proxy(&self, id: i64) -> Result<Proxy, Problem> {
+        let proxy = &self.settings.network.proxy;
         let (host, port) = proxy.place().ok_or(Problem::NeedsProxy)?;
         let login = match proxy.kind {
             ProxyKind::Tor => ProxyLogin::Isolated(format!("{}-{id}", self.isolation)),
@@ -1089,7 +1201,7 @@ impl State {
                 password: self.proxy_password.expose().to_owned().into(),
             },
         };
-        Ok(Some(Proxy { host: host.to_owned(), port, login }))
+        Ok(Proxy { host: host.to_owned(), port, login })
     }
 
     /// How long to wait for a connection that goes this way.
@@ -1206,7 +1318,8 @@ impl State {
     /// without it.
     fn endpoint(&self, id: i64, config: &NetworkConfig, upgrade: Option<u16>) -> Result<Endpoint, Problem> {
         let proxy = self.way(id, config)?;
-        let (mut tls, mut port) = (config.tls, config.port);
+        let web = Some(config.web.trim()).filter(|path| !path.is_empty()).map(str::to_owned);
+        let (mut tls, mut port) = (config.tls || web.is_some(), config.port);
         if !tls {
             let promised = self.store.sts(&config.host, time::now()).unwrap_or_else(|error| {
                 self.storage_failed(&error);
@@ -1225,7 +1338,7 @@ impl State {
             ca_file: config.ca_file.clone(),
             client_certificate: self.networks.get(&id).and_then(|network| network.certificate.clone()),
         });
-        Ok(Endpoint { host: config.host.clone(), port, tls: policy, proxy })
+        Ok(Endpoint { host: config.host.clone(), port, tls: policy, proxy, web })
     }
 
     fn connect(&mut self, id: i64) {
@@ -1263,7 +1376,7 @@ impl State {
     fn hang_up(&mut self, id: i64) {
         let Some(network) = self.networks.get_mut(&id) else { return };
         if let Some(lines) = network.lines.take() {
-            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), cost: 0.0, patient: false });
+            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), ..Outgoing::default() });
         }
         network.generation = 0;
         network.wanted = false;
@@ -1350,7 +1463,61 @@ impl State {
         Ok(())
     }
 
+    /// Goes the way to a network as Ferrix would, and tells how it went.
+    fn diagnose(&self, id: i64) {
+        let Some(network) = self.networks.get(&id) else { return };
+        let updates = self.updates.clone();
+        match self.endpoint(id, &network.config, network.upgrade) {
+            Ok(endpoint) => {
+                let limit = self.limit(endpoint.proxy.as_ref());
+                tokio::spawn(async move {
+                    let checks = ferrix_network::diagnose(&endpoint, limit).await;
+                    let _ = updates.send(Update::Diagnosis { network: id, checks });
+                });
+            }
+            // The problem of the network says why already.
+            Err(_) => {
+                let _ = updates.send(Update::Diagnosis { network: id, checks: Vec::new() });
+            }
+        }
+    }
+
+    /// Doubts all connections when the device slept or changed its network:
+    /// nobody tells that they are dead.
+    fn look_around(&mut self) {
+        let now = time::now();
+        let slept = now - self.ticked > ASLEEP;
+        self.ticked = now;
+        let place = if slept || self.looked.elapsed() > LOOK_AROUND {
+            self.looked = Instant::now();
+            ferrix_network::whereabouts()
+        } else {
+            self.place
+        };
+        // Without any network, there is nothing to try.
+        let moved = place != self.place && place != (None, None);
+        self.place = place;
+        if !slept && !moved {
+            return;
+        }
+        for network in self.networks.values_mut() {
+            network.backoff.reset();
+            if let Some(at) = &mut network.retry_at {
+                // A network needs a moment after the device woke up.
+                *at = (*at).min(Instant::now() + Duration::from_secs(1));
+            }
+            if let Some(lines) = &network.lines
+                && network.session.phase == Phase::Online
+            {
+                let line = "PING ferrix\r\n".to_owned();
+                let _ = lines.send(Outgoing { line, probe: true, ..Outgoing::default() });
+            }
+        }
+        let _ = self.updates.send(Update::Woke { slept });
+    }
+
     fn tick(&mut self) {
+        self.look_around();
         if let Err(error) = self.remind() {
             self.storage_failed(&error);
         }
@@ -1810,7 +1977,10 @@ impl Network {
             passwordless: self.config.method == Method::Auto && passkey::is_token(&self.password),
             commands: self.session.server_commands().map(str::to_owned).collect(),
             files: self.session.file_host().map(str::to_owned),
+            icon: self.session.icon().map(str::to_owned),
             keys: self.session.standing().clone(),
+            push_key: self.session.push_key().map(str::to_owned),
+            pushed: self.session.is_pushed(),
             caps: self.session.caps().enabled().map(str::to_owned).collect(),
         }
     }

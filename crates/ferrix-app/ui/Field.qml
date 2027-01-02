@@ -23,6 +23,7 @@ ColumnLayout {
     Layout.alignment: Qt.AlignTop
 
     Label {
+        visible: text !== ""
         text: field.label
         color: Theme.muted
         font.pixelSize: Theme.small
@@ -42,7 +43,8 @@ ColumnLayout {
             padding: 9
             selectByMouse: true
             echoMode: field.secret && !reveal.checked ? TextInput.Password : TextInput.Normal
-            inputMethodHints: field.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase : Qt.ImhNone
+            // With suggestions, the text would only be there after the word.
+            inputMethodHints: field.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhNoAutoUppercase : Ferrix.touch ? Qt.ImhNoPredictiveText : Qt.ImhNone
             rightPadding: field.secret ? 44 : 9
             Accessible.name: field.label
             Accessible.description: field.problem || field.hint

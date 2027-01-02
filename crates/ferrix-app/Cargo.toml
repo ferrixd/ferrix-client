@@ -22,11 +22,10 @@ ferrix-core.workspace = true
 ferrix-files.workspace = true
 ferrix-irc.workspace = true
 ferrix-network.workspace = true
+ferrix-push.workspace = true
 ferrix-settings.workspace = true
 ferrix-storage.workspace = true
-ferrix-passkey.workspace = true
 ferrix-video.workspace = true
-arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
 base64.workspace = true
 cxx = "1"
 cxx-qt = "0.10"
@@ -43,7 +42,14 @@ tracing-subscriber.workspace = true
 url.workspace = true
 zeroize.workspace = true
 
-[target.'cfg(all(unix, not(target_os = "macos")))'.dependencies]
+[target.'cfg(target_os = "android")'.dependencies]
+ferrix-android.workspace = true
+
+[target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
+arboard = { version = "3", default-features = false, features = ["image-data", "wayland-data-control"] }
+ferrix-passkey.workspace = true
+
+[target.'cfg(any(target_os = "linux", target_os = "freebsd"))'.dependencies]
 futures-lite.workspace = true
 zbus.workspace = true
 
@@ -58,3 +64,6 @@ cxx-qt-build = { version = "0.10", features = ["link_qt_object_files"] }
 
 [target.'cfg(windows)'.build-dependencies]
 winresource = { version = "0.1", default-features = false }
+
+[dev-dependencies]
+proptest.workspace = true

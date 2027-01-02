@@ -23,7 +23,7 @@ QtObject {
         "light": {
             background: "#F7F8FA", sidebar: "#EEF0F4", surface: "#FFFFFF", raised: "#E5E9F0",
             border: "#CBD1DC", primary: "#B43E16", primaryText: "#FFFFFF", secondary: "#315ECD",
-            text: "#191C23", muted: "#596273", ok: "#087A52", warning: "#946000", error: "#BC2940",
+            text: "#191C23", muted: "#596273", ok: "#077049", warning: "#8a5900", error: "#BC2940",
             names: ["#B3261E", "#964B00", "#6F5B00", "#2F6B1F", "#00695C", "#0B5E9E", "#4A4FC4", "#96308A"]
         },
         "high-contrast": {
@@ -40,8 +40,65 @@ QtObject {
         return window.r + window.g + window.b < 1.5;
     }
     readonly property string name: wanted === "system" ? (systemIsDark ? "dark" : "light") : wanted
-    readonly property var colors: palettes[name]
-    readonly property bool dark: name !== "light"
+    /// The own colors of the person, which a theme for high contrast does not take.
+    readonly property var own: {
+        if (name === "high-contrast")
+            return {};
+        const chosen = Ferrix.settings.interface.colors || {};
+        if (!Ferrix.settings.mobile.system_colors || !Ferrix.device.accent)
+            return chosen;
+        return { background: chosen.background, accent: Ferrix.device.accent, links: Ferrix.device.links };
+    }
+    readonly property bool dark: own.background ? luminance(own.background) < 0.18 : name !== "light"
+    readonly property var colors: {
+        const base = palettes[own.background ? (dark ? "dark" : "light") : name];
+        if (!own.background && !own.accent && !own.links)
+            return base;
+        const all = Object.assign({}, base);
+        if (own.background) {
+            const away = dark ? "#FFFFFF" : "#000000";
+            all.surface = own.background;
+            all.background = mix(own.background, "#000000", dark ? 0.25 : 0.03);
+            all.sidebar = mix(own.background, "#000000", dark ? 0.15 : 0.06);
+            all.raised = mix(own.background, away, 0.1);
+            all.border = mix(own.background, away, 0.22);
+        }
+        const grounds = [all.surface, all.background, all.sidebar, all.raised];
+        for (const key of ["text", "muted", "ok", "warning", "error"])
+            all[key] = readable(all[key], grounds);
+        all.names = all.names.map(color => readable(color, grounds));
+        all.primary = readable(own.accent || all.primary, grounds);
+        all.secondary = readable(own.links || all.secondary, grounds);
+        all.primaryText = contrast(all.primary, "#FFFFFF") > contrast(all.primary, "#16100D") ? "#FFFFFF" : "#16100D";
+        return all;
+    }
+
+    // --- colors as `#rrggbb` ---
+    function parts(color) {
+        return [1, 3, 5].map(at => parseInt(color.slice(at, at + 2), 16));
+    }
+    function mix(a, b, share) {
+        const other = parts(b);
+        return "#" + parts(a).map((value, at) => Math.round(value + (other[at] - value) * share).toString(16).padStart(2, "0")).join("");
+    }
+    function luminance(color) {
+        const [r, g, b] = parts(color).map(value => value / 255 <= 0.04045 ? value / 255 / 12.92 : Math.pow((value / 255 + 0.055) / 1.055, 2.4));
+        return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+    }
+    function contrast(a, b) {
+        const one = luminance(a), other = luminance(b);
+        return (Math.max(one, other) + 0.05) / (Math.min(one, other) + 0.05);
+    }
+    /// A color as near to this one as can be read on all these.
+    function readable(color, grounds) {
+        const away = dark ? "#FFFFFF" : "#000000";
+        for (let share = 0; share < 1; share += 0.1) {
+            const found = mix(color, away, share);
+            if (grounds.every(ground => contrast(found, ground) >= 4.5))
+                return found;
+        }
+        return away;
+    }
 
     readonly property color background: colors.background
     readonly property color sidebar: colors.sidebar
@@ -67,7 +124,8 @@ QtObject {
     readonly property int title: Math.round(fontSize * 1.6)
     /// The font of the system with colored emoji.
     readonly property string emoji: ({ "windows": "Segoe UI Emoji", "osx": "Apple Color Emoji" })[Qt.platform.os] || "Noto Color Emoji"
-    readonly property int duration: Ferrix.settings.interface.animations ? 120 : 0
+    /// None if the person wants so, here or in the system.
+    readonly property int duration: Ferrix.settings.interface.animations && !Ferrix.lessMotion ? 120 : 0
 
     property SystemPalette system: SystemPalette {}
 

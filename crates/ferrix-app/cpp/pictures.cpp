@@ -3,7 +3,9 @@
 #include <QtQuick/QQuickWindow>
 #include <QtQuick/QSGImageNode>
 
+#include <algorithm>
 #include <cstring>
+#include <iterator>
 
 namespace ferrix {
 
@@ -32,6 +34,28 @@ void showPicture(rust::Str name, uint32_t width, uint32_t height, rust::Slice<co
             all.images.insert(key, image);
     }
     Q_EMIT all.changed(key);
+}
+
+rust::Vec<uint8_t> copyPicture(rust::Str name, uint32_t &width, uint32_t &height)
+{
+    QImage image;
+    {
+        Pictures &all = pictures();
+        const QMutexLocker lock(&all.mutex);
+        image = all.images.value(QString::fromUtf8(name.data(), qsizetype(name.size())));
+    }
+    rust::Vec<uint8_t> pixels;
+    if (image.isNull())
+        return pixels;
+    width = uint32_t(image.width());
+    height = uint32_t(image.height());
+    const size_t line = size_t(width) * 4;
+    pixels.reserve(line * height);
+    for (uint32_t y = 0; y < height; ++y) {
+        const uchar *from = image.constScanLine(int(y));
+        std::copy(from, from + line, std::back_inserter(pixels));
+    }
+    return pixels;
 }
 
 Video::Video(QQuickItem *parent) : QQuickItem(parent)

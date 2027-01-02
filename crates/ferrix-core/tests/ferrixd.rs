@@ -198,6 +198,8 @@ struct Client {
     fetched: Vec<Result<Fetched, FileProblem>>,
     face: Option<String>,
     calls: ferrix_core::calls::View,
+    checks: Vec<ferrix_network::Check>,
+    shelf: i64,
 }
 
 impl Client {
@@ -227,6 +229,8 @@ impl Client {
             fetched: vec![],
             face: None,
             calls: Default::default(),
+            checks: vec![],
+            shelf: 0,
         }
     }
 
@@ -353,7 +357,9 @@ impl Client {
         match update {
             Update::Networks(networks) => self.networks = networks,
             Update::Buffers(buffers) => self.buffers = buffers,
-            Update::Opened { .. } => {}
+            Update::Opened { .. } | Update::Woke { .. } | Update::Newest(_) | Update::Gallery { .. } => {}
+            Update::Shelf { bytes } => self.shelf = bytes,
+            Update::Diagnosis { checks, .. } => self.checks = checks,
             Update::Messages { messages, .. } => self.messages = messages,
             Update::Members { members, .. } => self.members = members,
             Update::Typing { nicks, .. } => self.typing = nicks,
@@ -378,7 +384,9 @@ impl Client {
 #[test]
 #[ignore = "needs FERRIXD_BIN"]
 fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
-    let server = Server::start(&format!("{E2EE}\n[calls]\nenabled = true"));
+    let server = Server::start(&format!(
+        "{E2EE}\n[calls]\nenabled = true\n[webpush]\nenabled = true\n[account_registration]"
+    ));
     let client = Client::online(&server, "alice", &["#test"]);
     let network = &client.networks[0];
     let tls = network.tls.as_ref().unwrap();
@@ -386,14 +394,48 @@ fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
     assert!(tls.hybrid, "{tls:?}");
     assert_eq!(network.account.as_deref(), Some("alice"));
     assert_eq!(network.name, "FerrixTest");
-    // ferrixd 1.18 offers everything this client uses.
+    // ferrixd 1.18 offers everything this client uses. Of two names for the
+    // same, only one is asked for.
+    let older = ["draft/metadata-2", "soju.im/webpush"];
     let mut used: Vec<_> = ferrix_irc::caps::KNOWN
         .iter()
-        .filter(|cap| cap.support == ferrix_irc::Support::Used && cap.name != "draft/metadata-2")
+        .filter(|cap| cap.support == ferrix_irc::Support::Used && !older.contains(&cap.name))
         .map(|cap| cap.name.to_owned())
         .collect();
     used.sort();
     assert_eq!(network.caps, used);
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn speaks_irc_over_websocket() {
+    let port = free_port();
+    let mut server = Server::start(&format!("[web]\nbind = \"127.0.0.1:{port}\"\ntls = true\nirc = true"));
+    server.tls = port;
+    let mut client = Client::new(Settings::default());
+    let config = NetworkConfig {
+        host: "localhost".into(),
+        port,
+        web: "/irc".into(),
+        // There is TLS anyway.
+        tls: false,
+        nick: "alice".into(),
+        account: "alice".into(),
+        ..NetworkConfig::default()
+    };
+    client.add_config(config, "correct horse", &["#test"]);
+    client.confirm_certificate();
+    client.until("online", |c| c.phase() == Phase::Online);
+    client.until("the channel", |c| c.buffers.iter().any(|b| b.name == "#test" && b.joined));
+    assert!(client.networks[0].tls.is_some());
+    client.open("#test");
+    client.write("#test", "Grüße über das Web");
+    client.until("the message", |c| {
+        c.messages.iter().any(|m| m.text == "Grüße über das Web" && m.delivery == Delivery::Confirmed)
+    });
+    client.engine.send(Command::Diagnose(client.networks[0].id));
+    client.until("the checks", |c| !c.checks.is_empty());
+    assert!(client.checks.iter().any(|c| c.step == ferrix_network::Step::Irc));
 }
 
 #[test]
@@ -1291,4 +1333,29 @@ fn a_second_device_is_approved() {
         c.find("Bist du es?")
             .is_some_and(|m| matches!(m.delivery, Delivery::Unsealed { code: "changed", .. }))
     });
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn the_server_takes_an_address_to_push_to() {
+    let server = Server::start("[webpush]\nenabled = true");
+    let mut alice = Client::online(&server, "alice", &[]);
+    alice.until("the key of the server", |c| c.networks[0].push_key.is_some());
+    let network = alice.networks[0].id;
+    let to = |n: u8| {
+        // Any point of the curve will do: that of the standard.
+        let keys = "p256dh=BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4;auth=BTBZMqHH6r4Tts7J_aSIgg";
+        Some(ferrix_core::Subscription { endpoint: format!("https://push.invalid/{n}"), keys: keys.into() })
+    };
+    alice.engine.send(Command::Push { network, to: to(1) });
+    alice.until("the agreement", |c| c.networks[0].pushed);
+    alice.engine.send(Command::Push { network, to: to(2) });
+    alice.until("nothing", |c| !c.networks[0].pushed);
+    alice.until("another agreement", |c| c.networks[0].pushed);
+    // Every connection renews it.
+    alice.reconnect();
+    alice.until("the renewal", |c| c.phase() == Phase::Online && c.networks[0].pushed);
+    alice.engine.send(Command::Push { network, to: None });
+    alice.until("the end", |c| !c.networks[0].pushed);
+    assert!(!alice.notices.iter().any(|n| matches!(n, Notice::Refused(_))), "{:?}", alice.notices);
 }

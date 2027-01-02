@@ -11,14 +11,39 @@ ApplicationWindow {
     /// In a narrow window, only one pane is visible.
     readonly property bool narrow: width < 760
     readonly property bool roomy: width >= 1040
-    property bool showsList: false
+    /// The few views of a phone, one at a time.
+    readonly property bool phone: narrow && Ferrix.touch
+    /// Which of its main views a phone shows: `chats`, `servers`, `calls`, `me`.
+    property string tab: "chats"
+    /// Whether that is one of the others than the conversations.
+    readonly property bool paged: phone && showsList && tab !== "chats"
+    property bool showsList: Ferrix.touch
     property bool quits: false
     /// A link that came before the networks were there.
     property var place: null
+    /// What another app wants to send with Ferrix: `{text, files}`.
+    property var shared: null
+    readonly property bool watched: active && Ferrix.inFront
+    /// Android shows only a small window, with the call.
+    property bool small: false
+    /// What the system covers of the window, unless the toolkit keeps its
+    /// content away from there already.
+    readonly property real coveredTop: Math.max(0, Ferrix.covered.top - contentItem.y)
+    readonly property real coveredBottom: Math.max(0, Ferrix.covered.bottom - (height - contentItem.y - contentItem.height))
+    readonly property real coveredLeft: Math.max(0, Ferrix.covered.left - contentItem.x)
+    readonly property real coveredRight: Math.max(0, Ferrix.covered.right - (width - contentItem.x - contentItem.width))
     /// The pane on the right: `members`, `search`, `inbox` or nothing.
     property string side: roomy ? "members" : ""
     /// Whether the administration of the server is open.
     property bool staff: false
+
+    /// While somebody drags them, they are not in the settings yet.
+    property int listWidth: 248
+    property int sideWidth: 280
+    readonly property int savedList: Ferrix.settings.interface.list_width || 248
+    readonly property int savedSide: Ferrix.settings.interface.side_width || 280
+    onSavedListChanged: listWidth = savedList
+    onSavedSideChanged: sideWidth = savedSide
 
     width: 1200
     height: 760
@@ -46,15 +71,26 @@ ApplicationWindow {
     }
 
     Component.onCompleted: {
+        // Below the bars of Android as well, on every version of it, as
+        // FerrixActivity wants it. Otherwise Qt changes that back later, and
+        // the window keeps the wrong height.
+        if (Qt.platform.os === "android")
+            flags |= Qt.ExpandedClientAreaHint | Qt.NoTitleBarBackgroundHint;
         // In the background, the icon is the only way to the window.
         if (!Ferrix.startsHidden || !Ferrix.tray)
             show();
         Ferrix.start();
+        Ferrix.askDevice("bars", { light: lightBars });
         for (const link of desktop.waiting())
             follow(link);
     }
     onClosing: close => {
         conversation.saveDraft();
+        // This is the button of Android to go back.
+        if (Ferrix.touch && goBack()) {
+            close.accepted = false;
+            return;
+        }
         if (quits || !Ferrix.tray || !Ferrix.settings.general.background)
             return;
         close.accepted = false;
@@ -67,14 +103,31 @@ ApplicationWindow {
     }
     // Nobody is here any more. During a call, somebody is.
     Timer {
+        id: watch
         readonly property int minutes: Ferrix.settings.security ? Ferrix.settings.security.lock_after_minutes || 0 : 0
         interval: 5000
         repeat: true
         running: minutes > 0 && Ferrix.overview.protected === true && Ferrix.overview.stage === "ready"
-        onTriggered: {
-            if (!Phone.active && !Ferrix.recording && desktop.idle() >= minutes * 60000)
+        onTriggered: look()
+        function look() {
+            if (running && !Phone.active && !Ferrix.recording && desktop.idle() >= minutes * 60000)
                 window.lock();
         }
+    }
+
+    // Who takes the phone again should not see anything before.
+    Connections {
+        target: Ferrix
+        function onInFrontChanged() { watch.look(); }
+    }
+
+    // Whether there is a newer Ferrix, if the person wants to know.
+    Timer {
+        interval: 24 * 3600 * 1000
+        repeat: true
+        triggeredOnStart: true
+        running: window.ready && Ferrix.settings.general.look_for_updates === true
+        onTriggered: Ferrix.ask("newest", {})
     }
 
     function bring() {
@@ -106,9 +159,29 @@ ApplicationWindow {
         linkDialog.begin(found);
     }
 
+    /// Asks where to what another app has shared, once there is a place.
+    function takeShared() {
+        if (!shared || !ready)
+            return;
+        if (Ferrix.networks.size() < Ferrix.overview.networks) {
+            shareTimer.start();
+            return;
+        }
+        const it = shared;
+        shared = null;
+        forwardDialog.share(it);
+    }
+    onReadyChanged: takeShared()
+    readonly property bool lightBars: !Theme.dark
+    onLightBarsChanged: Ferrix.askDevice("bars", { light: lightBars })
+    Timer { id: shareTimer; interval: 50; onTriggered: window.takeShared() }
+
     Timer { id: placeTimer; interval: 50; onTriggered: window.tryPlace() }
     Desktop {
         id: desktop
+        readonly property string talk: Phone.byKey ? Shortcuts.now["talk"][0] || "" : ""
+        onTalkChanged: listen(talk)
+        onHeld: down => Phone.talk(down)
         onAsked: (link, token) => { desktop.allow(token); window.bring(); window.follow(link); }
         onActivated: if (!window.visible) window.bring()
         onQuitting: window.quits = true
@@ -164,8 +237,19 @@ ApplicationWindow {
             switch (event.what) {
             case "opened":
                 window.staff = false;
+                window.tab = "chats";
                 if (window.narrow)
                     window.showsList = false;
+                break;
+            case "talk":
+                Phone.talk(event.on);
+                break;
+            case "newest":
+                if (event.newer && Ferrix.dialogs === 0)
+                    toast.show(qsTr("There is a newer Ferrix: %1").arg(event.version), qsTr("Show"), () => Qt.openUrlExternally("https://github.com/ferrixd/ferrix-client/releases"));
+                break;
+            case "motion":
+                Ferrix.motionless = event.reduced;
                 break;
             case "refused":
                 toast.show(event.detail);
@@ -174,7 +258,7 @@ ApplicationWindow {
                 toast.show(qsTr("%1 invites you to %2").arg(event.by).arg(event.channel), qsTr("Join"), () => Ferrix.ask("send", { id: event.network + "/", text: "/join " + event.channel }));
                 break;
             case "reminder":
-                if (!window.active)
+                if (!window.watched)
                     Ferrix.notify(event.conversation, qsTr("Reminder: %1 in %2").arg(event.nick).arg(event.name), Ferrix.settings.general.notifications === "text" ? event.text : "");
                 window.alert(0);
                 toast.show(qsTr("Reminder: %1: %2").arg(event.nick).arg(event.text), qsTr("Show"), () => window.showMessage(event.conversation, event.id));
@@ -238,14 +322,36 @@ ApplicationWindow {
                 if (event.problem)
                     toast.show(Ferrix.fileProblem(event.problem));
                 else
-                    toast.show(qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Qt.openUrlExternally(event.folder));
+                    toast.show(event.program ? qsTr("Saved: %1. This is a program: open it only if you trust whoever sent it.").arg(event.path) : qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Ferrix.show(event.folder));
                 break;
             case "mentioned":
-                if (window.active)
+                if (window.watched || Ferrix.quiet())
                     break;
                 window.alert(0);
                 if (Ferrix.settings.general.notifications !== "off")
-                    Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"));
+                    Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"), event.direct === true);
+                break;
+            case "link":
+                window.follow(event.link);
+                break;
+            case "shared":
+                window.shared = event;
+                window.takeShared();
+                break;
+            case "small":
+                window.small = event.on;
+                break;
+            case "take-call":
+                if (Phone.calls.ringing.length)
+                    Phone.answer(Phone.calls.ringing[0], false);
+                break;
+            case "refuse-calls":
+                for (const call of Ferrix.calls.ringing)
+                    Ferrix.ask("call", { network: call.network, call: { call: "reject", id: call.id } });
+                break;
+            case "woke":
+                if (event.slept && Ferrix.settings.security.lock_on_suspend && Ferrix.overview.protected === true && Ferrix.overview.stage === "ready")
+                    window.lock();
                 break;
             case "call-ended": {
                 const words = Phone.ended(event.peer, event.reason);
@@ -281,13 +387,60 @@ ApplicationWindow {
         }
     }
 
+    PhoneBar {
+        id: phoneBar
+        // The keyboard needs the room.
+        visible: window.phone && window.ready && !conversation.writing
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        anchors.bottomMargin: window.coveredBottom
+        tab: window.tab
+        onChosen: tab => {
+            conversation.saveDraft();
+            window.tab = tab;
+            window.side = "";
+            window.staff = false;
+            window.showsList = true;
+        }
+    }
+
     RowLayout {
+        id: panes
         anchors.fill: parent
+        anchors.topMargin: window.coveredTop
+        anchors.leftMargin: window.coveredLeft
+        anchors.rightMargin: window.coveredRight
+        anchors.bottomMargin: window.coveredBottom + (phoneBar.visible ? phoneBar.height : 0)
         spacing: 0
         visible: window.ready
 
+        // From one main view to the next.
+        DragHandler {
+            property real last: 0
+            enabled: window.phone && (window.showsList || window.side !== "")
+            target: null
+            yAxis.enabled: false
+            acceptedDevices: PointerDevice.AllDevices
+            onActiveTranslationChanged: if (active) last = activeTranslation.x
+            onActiveChanged: {
+                if (active)
+                    return;
+                const by = last > 70 ? -1 : last < -70 ? 1 : 0;
+                last = 0;
+                if (by === 0)
+                    return;
+                if (!window.showsList) {
+                    if (by < 0)
+                        window.goBack();
+                    return;
+                }
+                const tabs = phoneBar.tabs.map(tab => tab.key);
+                window.tab = tabs[Math.max(0, Math.min(tabs.length - 1, tabs.indexOf(window.tab) + by))];
+            }
+        }
         ServerBar {
-            visible: !window.narrow || window.showsList
+            visible: !window.narrow || (window.showsList && !window.phone)
             Layout.fillHeight: true
             onAddRequested: networkDialog.begin(null)
             onSettingsRequested: settingsDialog.open()
@@ -299,13 +452,14 @@ ApplicationWindow {
             }
         }
         Navigation {
-            visible: !window.narrow || window.showsList
+            visible: window.narrow ? window.showsList && !window.paged : Ferrix.settings.interface.show_list !== false
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
-            Layout.preferredWidth: 248
+            Layout.preferredWidth: window.listWidth
             onEditRequested: networkDialog.begin(Ferrix.network)
             onJoinRequested: joinDialog.begin()
             onSecurityRequested: securityDialog.open()
+            onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
             onChosen: window.showsList = false
             onProfileRequested: profileDialog.begin()
             onAwayRequested: awayDialog.begin()
@@ -314,7 +468,38 @@ ApplicationWindow {
             onChannelsRequested: channelsDialog.begin("")
             onFolderRequested: conversation => folderDialog.begin(conversation)
             staff: window.staff
+            phone: window.phone
             onStaffRequested: window.showStaff()
+        }
+        PhonePages {
+            visible: window.paged
+            Layout.fillHeight: true
+            Layout.fillWidth: true
+            tab: window.tab
+            onNetworkChosen: window.tab = "chats"
+            onConversationChosen: window.showsList = false
+            onAddRequested: networkDialog.begin(null)
+            onEditRequested: networkDialog.begin(Ferrix.network)
+            onInboxRequested: {
+                window.showsList = false;
+                window.side = "inbox";
+            }
+            onProfileRequested: profileDialog.begin()
+            onAwayRequested: awayDialog.begin()
+            onAccountRequested: accountDialog.begin()
+            onIgnoredRequested: ignoredDialog.begin()
+            onSecurityRequested: securityDialog.open()
+            onSettingsRequested: settingsDialog.open()
+            onLockRequested: window.lock()
+        }
+        Divider {
+            visible: !window.narrow && Ferrix.settings.interface.show_list !== false
+            Layout.fillHeight: true
+            Layout.leftMargin: -3
+            Layout.rightMargin: -3
+            value: window.listWidth
+            onMoved: value => window.listWidth = value
+            onReleased: value => Ferrix.change({ interface: { list_width: value } })
         }
         StaffPage {
             id: staffPage
@@ -335,9 +520,15 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             narrow: window.narrow
+            phone: window.phone
             side: window.side
             onBackRequested: window.showsList = true
             onSideRequested: side => window.toggleSide(side)
+            onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
+            onGalleryRequested: galleryDialog.begin()
+            onInviteRequested: inviteDialog.begin()
+            onCameraRequested: cameraDialog.begin(Ferrix.current.id)
+            onForwardRequested: (message, secret) => forwardDialog.begin(message, secret)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
             onSettingsRequested: settingsDialog.open()
@@ -350,11 +541,24 @@ ApplicationWindow {
             onSurfacesRequested: surfaceDialog.begin()
             onCallInviteRequested: callInvite.begin()
         }
+        Divider {
+            visible: !window.narrow && sidePane.visible
+            Layout.fillHeight: true
+            Layout.leftMargin: -3
+            Layout.rightMargin: -3
+            direction: -1
+            most: 600
+            usual: 280
+            value: window.sideWidth
+            onMoved: value => window.sideWidth = value
+            onReleased: value => Ferrix.change({ interface: { side_width: value } })
+        }
         ColumnLayout {
+            id: sidePane
             visible: window.side === "search" || window.side === "inbox" || (window.side === "members" && !window.staff && Ferrix.current.kind === "channel")
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
-            Layout.preferredWidth: window.side === "members" ? 220 : 320
+            Layout.preferredWidth: window.sideWidth
             spacing: 0
             IconButton {
                 visible: window.narrow
@@ -386,8 +590,11 @@ ApplicationWindow {
 
     StartPage {
         anchors.fill: parent
+        anchors.topMargin: window.coveredTop
+        anchors.bottomMargin: window.coveredBottom
         visible: !window.ready
-        onAddRequested: networkDialog.begin(null)
+        // Once, before the first network.
+        onAddRequested: Ferrix.settings.general.set_up ? networkDialog.begin(null) : setupDialog.begin()
         onRestoreRequested: restoreDialog.begin()
         onNetworksRequested: networksDialog.begin()
     }
@@ -398,7 +605,7 @@ ApplicationWindow {
         active: !!Phone.active && !(conversation.visible && conversation.hasCall)
         anchors.right: parent.right
         anchors.top: parent.top
-        anchors.topMargin: 64
+        anchors.topMargin: 64 + window.coveredTop
         anchors.rightMargin: 14
         z: 8
         width: Math.min(320, parent.width - 28)
@@ -420,7 +627,7 @@ ApplicationWindow {
     Column {
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.top: parent.top
-        anchors.topMargin: 20
+        anchors.topMargin: 20 + window.coveredTop
         z: 20
         width: Math.min(440, parent.width - 24)
         spacing: 10
@@ -463,19 +670,66 @@ ApplicationWindow {
         }
     }
 
+    // Only the call, while Android makes the window small.
+    Rectangle {
+        anchors.fill: parent
+        z: 50
+        visible: window.small && !!Phone.active
+        color: "#000000"
+        Loader {
+            anchors.fill: parent
+            active: parent.visible
+            sourceComponent: CallTile { key: Phone.main || "me/camera"; radius: 0; small: true }
+        }
+    }
+
+    // One picture in a small window that stays in front, where the desktop
+    // lets it.
+    Window {
+        id: apart
+        visible: Phone.apart !== ""
+        width: 400
+        height: 225
+        minimumWidth: 200
+        minimumHeight: 112
+        color: "#000000"
+        title: "Ferrix – " + (tile.person.nick || "")
+        flags: Qt.Window | Qt.WindowStaysOnTopHint
+        onClosing: Phone.apart = ""
+        CallTile {
+            id: tile
+            anchors.fill: parent
+            key: Phone.apart || "me/camera"
+            radius: 0
+            apart: true
+            DragHandler { target: null; onActiveChanged: if (active) apart.startSystemMove() }
+        }
+    }
+
     Toast {
         id: toast
         anchors.horizontalCenter: parent.horizontalCenter
         anchors.bottom: parent.bottom
-        anchors.bottomMargin: 96
+        anchors.bottomMargin: 96 + window.coveredBottom + (phoneBar.visible ? phoneBar.height : 0)
         z: 10
     }
 
     NetworkDialog { id: networkDialog }
     LinkDialog { id: linkDialog; onNetworkWanted: place => networkDialog.beginAt(place) }
-    JoinDialog { id: joinDialog }
+    SetupDialog { id: setupDialog; onFinished: if (!Ferrix.overview.networks) networkDialog.begin(null) }
+    JoinDialog { id: joinDialog; onLinkRequested: link => window.follow(link); onCameraRequested: cameraDialog.begin("") }
+    CameraDialog { id: cameraDialog; onScanned: text => window.follow(text) }
+    InviteDialog { id: inviteDialog }
+    GalleryDialog {
+        id: galleryDialog
+        onPictureRequested: (link, name) => pictureDialog.begin(link, name)
+        onVideoRequested: (link, name) => videoDialog.begin(link, name)
+        onJumpRequested: id => conversation.jump(id)
+    }
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
+    DiagnosisDialog { id: diagnosisDialog }
+    ForwardDialog { id: forwardDialog; onTold: text => toast.show(text) }
     SettingsDialog { id: settingsDialog; onPassphraseRequested: goal => passphraseDialog.begin(goal); onDataRequested: dataDialog.begin() }
     PassphraseDialog { id: passphraseDialog }
     DataDialog { id: dataDialog; onNetworksWanted: networksDialog.begin() }
@@ -528,6 +782,9 @@ ApplicationWindow {
         actions: [
             { name: qsTr("Add a network"), keys: Shortcuts.shown("add-network"), run: () => networkDialog.begin(null) },
             { name: qsTr("Join or write to somebody"), keys: Shortcuts.shown("join"), run: () => joinDialog.begin() },
+            { name: qsTr("Pictures and files"), keys: "", run: () => { if (Ferrix.current.kind !== "server") galleryDialog.begin(); } },
+            { name: qsTr("Invitation with a QR code"), keys: "", run: () => { if (Ferrix.current.kind === "channel") inviteDialog.begin(); } },
+            { name: qsTr("Open an invitation"), keys: "", run: () => joinDialog.begin() },
             { name: qsTr("Find channels"), keys: "", run: () => channelsDialog.begin("") },
             { name: qsTr("Channel settings"), keys: "", run: () => { if (Ferrix.current.kind === "channel") channelDialog.begin("settings"); } },
             { name: qsTr("Message encryption"), keys: "", run: () => { if (Ferrix.current.kind !== "server") encryptionDialog.begin(""); } },
@@ -554,6 +811,8 @@ ApplicationWindow {
             { name: qsTr("Security"), keys: "", run: () => securityDialog.open() },
             { name: qsTr("Administration of the server"), keys: "", run: () => window.showStaff() },
             { name: qsTr("Settings"), keys: Shortcuts.shown("settings"), run: () => settingsDialog.open() },
+            { name: qsTr("Show or hide the list of conversations"), keys: Shortcuts.shown("list"), run: () => window.toggleList() },
+            { name: qsTr("The first steps once more"), keys: "", run: () => setupDialog.begin() },
             { name: qsTr("Lock Ferrix"), keys: Shortcuts.shown("lock"), run: () => window.lock() },
             { name: qsTr("My data on this device"), keys: "", run: () => dataDialog.begin() },
             { name: qsTr("Dark theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "dark" } }) },
@@ -569,11 +828,37 @@ ApplicationWindow {
         staff = true;
     }
 
+    /// One step back, as the button or the gesture of a phone means it. False
+    /// if there is nothing to go back to.
+    function goBack() {
+        if (!narrow || !ready)
+            return false;
+        if (side !== "") {
+            side = "";
+        } else if (staff) {
+            staff = false;
+            showsList = true;
+        } else if (!showsList) {
+            conversation.saveDraft();
+            showsList = true;
+            tab = "chats";
+        } else if (tab !== "chats" && phone) {
+            tab = "chats";
+        } else {
+            return false;
+        }
+        return true;
+    }
+
     function closeCurrent() {
         if (Ferrix.current.kind !== "server")
             Ferrix.ask("close", { id: Ferrix.current.id });
     }
 
+    function toggleList() {
+        if (!narrow)
+            Ferrix.change({ interface: { show_list: Ferrix.settings.interface.show_list === false } });
+    }
     function arrangeCurrent(what) {
         const now = Ferrix.everywhere().find(c => c.id === Ferrix.current.id);
         if (now && now.kind !== "server")
@@ -591,6 +876,7 @@ ApplicationWindow {
     Key { action: "actions"; onActivated: switcher.begin(true) }
     Key { action: "find"; onActivated: window.begin("here") }
     Key { action: "find-everywhere"; onActivated: window.begin("everywhere") }
+    Key { action: "list"; onActivated: window.toggleList() }
     Key { action: "inbox"; onActivated: window.toggleSide("inbox") }
     Key { action: "join"; onActivated: joinDialog.begin() }
     Key { action: "close"; onActivated: window.closeCurrent() }

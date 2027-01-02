@@ -56,6 +56,7 @@ Popup {
             id: input
             Layout.fillWidth: true
             padding: 10
+            inputMethodHints: Ferrix.touch ? Qt.ImhNoPredictiveText : Qt.ImhNone
             color: Theme.text
             placeholderTextColor: Theme.muted
             font.pixelSize: Theme.large

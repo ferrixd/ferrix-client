@@ -30,9 +30,23 @@ state = "tested"
 note = "For all networks or for one. Tested against a proxy made for the tests, not with Tor itself. Ferrix does not start Tor. There are no calls through a proxy."
 
 [[feature]]
+name = "IRC over WebSocket"
+state = "interoperable"
+note = "For networks that let only the traffic of browsers through. Always with TLS."
+
+[[feature]]
+name = "Checking a connection step by step"
+state = "tested"
+
+[[feature]]
+name = "Coming back after sleep, or in another network"
+state = "implemented"
+note = "Ferrix doubts its connections then, and makes new ones within seconds."
+
+[[feature]]
 name = "Locking, by hand and after some time"
 state = "tested"
-note = "Only with a passphrase. Connections end while Ferrix is locked."
+note = "Only with a passphrase. On request also after the device slept; the lock comes when it wakes up, not before. Connections end while Ferrix is locked."
 
 [[feature]]
 name = "Backup, export of messages and networks, deleting everything"
@@ -97,7 +111,7 @@ note = "Everything can be reached and done with the keyboard, and everything has
 [[feature]]
 name = "Notifications of the system"
 state = "implemented"
-note = "A click opens the conversation on Linux and FreeBSD only. Tried with a stand-in for the desktop, not with GNOME or KDE."
+note = "With a tone and quiet hours if wanted, and for every message of chosen channels. A click opens the conversation on Linux and FreeBSD only. Tried with a stand-in for the desktop, not with GNOME or KDE."
 
 [[feature]]
 name = "Markdown in messages, and previews of links from the server"
@@ -127,7 +141,7 @@ state = "interoperable"
 [[feature]]
 name = "Files and media"
 state = "interoperable"
-note = "Files are encrypted before the upload, in the format of the web client. Pictures and faces are shown, sound, voice messages and videos are played, everything else is saved. Videos need the multimedia part of Qt (on Debian: qml6-module-qtmultimedia) and its codecs. Files from other sites only on request."
+note = "Files are encrypted before the upload, in the format of the web client. Pictures and faces are shown, sound, voice messages and videos are played, everything else is saved. Videos need the multimedia part of Qt (on Debian: qml6-module-qtmultimedia) and its codecs. Files from other sites only on request. The place, the time and the camera are removed from pictures and videos before they are shared. What was fetched stays on the device, encrypted, up to a limit."
 
 [[feature]]
 name = "End-to-end encryption"
@@ -137,12 +151,32 @@ note = "Messages, reactions and the links to files, also with the web client. Ex
 [[feature]]
 name = "Calls"
 state = "interoperable"
-note = "Between two people and in channels, with sound, camera and shared screens, encrypted end to end, also with the web client. Through the media server of ferrixd they are tested without a window. Only tried on Linux with X11, and with a test camera; the mouse pointer is not in a shared screen there. Not in the command line."
+note = "Between two people and in channels, with sound, camera and shared screens, encrypted end to end, also with the web client. Through the media server of ferrixd they are tested without a window. With a key to hold for talking, also while another program is in front where the desktop has a portal for that (tried with a stand-in for it), or sending only while somebody speaks. Only tried on Linux, with a test camera; under X11 the mouse pointer is not in a shared screen. Not in the command line."
 
 [[feature]]
 name = "Administration of the server"
 state = "interoperable"
 note = "For its IRC operators, over the connection of the chat. People, bans, accounts, channels, links to other servers, announcements, events, restart and shutdown. Cutting and making links is only tested with names that do not exist. Accounts cannot be listed, only looked up: ferrixd has no command for it. The switches, plugins and statistics over time of its dashboard in the browser are not there. Not in the command line."
+
+[[feature]]
+name = "Gallery, forwarding, quoting, emoji, colors for code"
+state = "implemented"
+note = "Tried by hand on Linux."
+
+[[feature]]
+name = "Invitations with a QR code"
+state = "tested"
+note = "Shown, and read from a picture or a camera. Tried without a real camera."
+
+[[feature]]
+name = "Own colors, lists of any width, first steps, less motion"
+state = "implemented"
+note = "Tried by hand on Linux. Whether the system asks for less motion is only tried with a stand-in for the desktop."
+
+[[feature]]
+name = "Looking for newer versions"
+state = "implemented"
+note = "Off until the person turns it on, and never installs anything. There is no release yet, so nobody has seen it find one."
 
 [[feature]]
 name = "Links with irc:// and ircs://"
@@ -160,5 +194,11 @@ state = "implemented"
 note = "Built, tested and started in CI; not tried by hand. On FreeBSD, calls have no camera and no screen of one's own. Clicking a notification opens its conversation only on Linux and FreeBSD."
 
 [[feature]]
-name = "Android and iOS"
+name = "Android"
+state = "implemented"
+note = "The whole app, with an interface for phones, pushes through UnifiedPush, answers in notifications, calls in the background, sharing, and unlocking with a finger or the face. Built and started in an emulator in CI; not tried on a real phone. Security keys and the passkeys of Android cannot be used; those that Ferrix keeps itself can."
+
+[[feature]]
+name = "iOS"
 state = "planned"
+note = "Begun: built and started in a simulator in CI, without a signature, and never tried on a phone. Pushes (APNs), the telephone of the system (CallKit), the camera and the screen are missing."

@@ -1,4 +1,5 @@
-//! For systems where nothing reaches the cameras and screens yet: FreeBSD.
+//! For systems where nothing reaches the cameras and screens yet: FreeBSD and
+//! iOS.
 //! Calls have sound there, and show the pictures of others.
 
 use super::{PATTERN, Sender, Surface, Taken, Wish, pattern};

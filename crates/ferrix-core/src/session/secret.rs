@@ -1003,7 +1003,7 @@ impl Session {
         }
         // Somebody may have deleted it meanwhile.
         let Some(buffer) = self.buffers.get_mut(&key) else { return };
-        let before = buffer.mentions;
+        let before = buffer.calling();
         if let Some(line) = buffer.messages.iter_mut().find(|m| m.id == message.id) {
             message.reactions.clone_from(&line.reactions);
             message.bookmark = line.bookmark;
@@ -1023,7 +1023,7 @@ impl Session {
             let direct = buffer.kind == BufferKind::Direct;
             let counts = message.time > buffer.read && !message.own;
             let hidden = self.is_ignored(&message.nick, message.account.as_deref());
-            if counts && !hidden && (direct || buffer.mentions > before) {
+            if counts && !hidden && (direct || buffer.calling() > before) {
                 let conversation = buffer.name.clone();
                 self.tell(Notice::Mentioned { direct, conversation, message, key });
             }

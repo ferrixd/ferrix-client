@@ -200,3 +200,23 @@ pub fn cut_text(text: &str) -> Vec<&str> {
     }
     pieces
 }
+
+#[cfg(test)]
+mod tests {
+    use proptest::prelude::*;
+
+    use super::*;
+
+    proptest! {
+        /// Somebody with the keys can still send anything.
+        #[test]
+        fn any_content_is_read_or_refused(bytes in prop::collection::vec(any::<u8>(), 0..300), text in "[{}\\[\\]\":,a-z0-9]{0,80}") {
+            let _ = (Content::decode(&bytes), Content::decode(text.as_bytes()));
+        }
+
+        #[test]
+        fn a_text_in_pieces_is_whole(text in "[a-z\u{e4}\u{1f600}\n\" ]{0,3000}") {
+            prop_assert_eq!(cut_text(&text).concat(), text);
+        }
+    }
+}

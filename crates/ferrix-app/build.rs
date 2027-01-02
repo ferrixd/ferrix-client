@@ -26,7 +26,7 @@ fn main() {
         .cpp_file("cpp/pictures.h")
         .cpp_file("cpp/pictures.cpp")
         .file("src/bridge.rs")
-        .qrc("ui/ui.qrc")
+        .qrc(interface(&out))
         .qrc(translations(&out))
         .build();
     println!("cargo::rerun-if-changed=cpp");
@@ -47,6 +47,29 @@ fn describe() {
         .expect("the resource compiler of Windows works");
 }
 
+/// The list of the files in `ui`, with a compression that every Qt can undo: that
+/// for Android does not know zstd, which the tool on this computer prefers.
+fn interface(out: &Path) -> PathBuf {
+    let dir = fs::canonicalize("ui").expect("the directory ui is there");
+    let list = fs::read_to_string("ui/ui.qrc").expect("ui.qrc can be read");
+    let mut all = String::new();
+    for line in list.lines() {
+        let name = line.trim().strip_prefix("<file>").and_then(|rest| rest.strip_suffix("</file>"));
+        match name {
+            Some(name) => {
+                let path = dir.join(name).display().to_string();
+                // The name of a long path on Windows, which the tool does not know.
+                let path = path.trim_start_matches(r"\\?\").replace('\\', "/");
+                all += &format!("<file alias=\"{name}\" compression-algorithm=\"zlib\">{path}</file>\n");
+            }
+            None => all += line,
+        }
+    }
+    let qrc = out.join("ui.qrc");
+    fs::write(&qrc, all).expect("the output directory can be written to");
+    qrc
+}
+
 /// Compiles the translations, and lists them in a resource file.
 fn translations(out: &Path) -> PathBuf {
     let lrelease = qt_tool("lrelease");
@@ -65,7 +88,7 @@ fn translations(out: &Path) -> PathBuf {
             .status()
             .unwrap_or_else(|error| panic!("{}: {error}", lrelease.display()));
         assert!(status.success(), "{} is not a valid translation", source.display());
-        files += &format!("<file>{name}</file>");
+        files += &format!("<file compression-algorithm=\"zlib\">{name}</file>");
     }
     let qrc = out.join("translations.qrc");
     let text = format!("<RCC><qresource prefix=\"/ferrix/i18n\">{files}</qresource></RCC>");

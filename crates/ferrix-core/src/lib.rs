@@ -38,7 +38,7 @@ pub use ferrix_storage::{
 };
 pub use people::{PROFILE_KEYS, Profile, check_field};
 pub use secrets::{KeyQuestion, KeyStatus, Secrecy, Standing};
-pub use session::{Arrange, CallAct, Notice, Phase};
+pub use session::{Arrange, CallAct, Notice, Phase, Subscription};
 pub use staff::{
     AccountChange, AccountFacts, BanKind, Counts, LinkedServer, Online, ServerBan, StaffAnswer, StaffQuestion,
 };

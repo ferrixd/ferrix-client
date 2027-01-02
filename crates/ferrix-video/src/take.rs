@@ -9,10 +9,13 @@ use crate::VideoError;
 use crate::codec::{Encoder, RATE};
 use crate::picture::{Picture, Yuv};
 
-#[cfg(not(target_os = "freebsd"))]
+#[cfg(not(any(target_os = "freebsd", target_os = "android", target_os = "ios")))]
 #[path = "take/system.rs"]
 mod system;
-#[cfg(target_os = "freebsd")]
+#[cfg(target_os = "android")]
+#[path = "take/android.rs"]
+mod system;
+#[cfg(any(target_os = "freebsd", target_os = "ios"))]
 #[path = "take/none.rs"]
 mod system;
 

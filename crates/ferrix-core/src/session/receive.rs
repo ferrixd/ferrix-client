@@ -23,6 +23,8 @@ const MAX_REACTION: usize = 64;
 
 /// The length and the waveform of a voice message.
 pub(super) const VOICE: &str = "+ferrix.chat/voice";
+/// Who wrote is an operator of the server.
+const OPER: &str = "draft/oper";
 pub(super) const MAX_VOICE: usize = 512;
 
 impl Session {
@@ -87,6 +89,9 @@ impl Session {
         if self.call_line(message) {
             return;
         }
+        if message.tag(OPER).is_some() {
+            self.on_oper(message.nick());
+        }
         match message.command.as_str() {
             "PING" => self.send(&Message::new("PONG", message.params.iter().cloned())),
             "ERROR" => self.link.error = Some(format::to_plain(message.last())),
@@ -113,7 +118,9 @@ impl Session {
                 self.network_name = self.link.isupport.network().map(format::clean);
                 self.changes.network = true;
                 self.check_secrets();
+                self.sync_push();
             }
+            "WEBPUSH" => self.on_push(message.param(0), message.param(1)),
             "375" => self.link.motd.clear(),
             "372" => {
                 if self.link.motd.len() < 500 {
@@ -386,7 +393,7 @@ impl Session {
         {
             self.changes.typing.insert(key.clone());
         }
-        let before = self.buffers.get(&key).map_or(0, |b| b.mentions);
+        let before = self.buffers.get(&key).map_or(0, |b| b.calling());
         let msgid = chat.msgid.clone();
         if chat.sealed.is_some() {
             if self.add_message(&key, chat.clone()) {
@@ -395,7 +402,7 @@ impl Session {
             return;
         }
         self.add_message(&key, chat);
-        if let Some(buffer) = self.buffers.get(&key).filter(|b| b.mentions > before)
+        if let Some(buffer) = self.buffers.get(&key).filter(|b| b.calling() > before)
             && let Some(last) = buffer.messages.iter().rev().find(|m| m.msgid == msgid)
         {
             self.changes.notices.push(Notice::Mentioned {
@@ -718,6 +725,7 @@ impl Session {
             nick: format::clean(nick),
             account: Some(message.param(1)).filter(|a| !matches!(*a, "" | "*")).map(str::to_owned),
             bot: message.tag("bot").is_some(),
+            oper: message.tag(OPER).is_some(),
             id: self.next_id(),
             ..Member::default()
         };
@@ -832,6 +840,17 @@ impl Session {
         }
     }
 
+    /// Somebody is an operator of the server.
+    fn on_oper(&mut self, nick: &str) {
+        let folded = self.fold(nick);
+        for (key, buffer) in &mut self.buffers {
+            if let Some(member) = buffer.members.get_mut(&folded).filter(|member| !member.oper) {
+                member.oper = true;
+                self.changes.members.insert(key.clone());
+            }
+        }
+    }
+
     fn on_names(&mut self, message: &Message) {
         let key = self.fold(message.param(2));
         let prefixes: String = self.link.isupport.ranks().iter().map(|&(_, prefix)| prefix).collect();
@@ -862,6 +881,7 @@ impl Session {
                 member.account = old.account;
                 member.away = old.away;
                 member.bot = old.bot;
+                member.oper = old.oper;
                 member.id = old.id;
             } else {
                 member.id = ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

@@ -5,6 +5,7 @@
 
 mod calls;
 mod order;
+mod phone;
 mod render;
 mod safe;
 
@@ -15,7 +16,6 @@ use std::time::Duration;
 
 use ferrix_audio::Audio;
 use ferrix_auth::Secret;
-use ferrix_core::passkey::KeyHolder;
 use ferrix_core::profiles;
 use ferrix_core::vault::{self, VaultError};
 use ferrix_core::{
@@ -23,6 +23,7 @@ use ferrix_core::{
     Fetched, Member, MessageKind, NetworkView, Phase, Profile, Purpose, Safe, Update, UploadView, Want, bots,
     input,
 };
+use ferrix_files::code;
 use ferrix_irc::CaseMapping;
 use ferrix_settings::Settings;
 use ferrix_storage::{Hit, StorageError, Store};
@@ -75,6 +76,10 @@ pub(crate) trait Screen {
     fn event(&mut self, json: String);
     /// Where the pictures of calls go.
     fn pictures(&self) -> studio::Show;
+    /// Asks the phone for something, see `system.rs`.
+    fn system(&self, what: &str, with: &Value) -> Option<String>;
+    /// What the camera of this device shows: width, height and pixels.
+    fn camera(&self) -> Option<(u32, u32, Vec<u8>)>;
 }
 
 /// Where the files are.
@@ -167,9 +172,22 @@ pub(crate) struct Presenter<S> {
     /// Events for the interface from threads that were looking for something.
     found: mpsc::UnboundedSender<Value>,
     take_found: Option<mpsc::UnboundedReceiver<Value>>,
+    phone: phone::Phone,
     drawn: HashMap<i64, Drawn>,
     lists: HashMap<List, Vec<Row>>,
     parts: HashMap<Part, String>,
+}
+
+/// Whether a version such as `1.10.0` comes after another one. One that is
+/// still in the making, such as `1.10.0-beta`, comes before it is done.
+fn is_newer(version: &str, than: &str) -> bool {
+    let read = |text: &str| {
+        let text = text.split('+').next().unwrap_or_default();
+        let (numbers, rest) = text.split_once('-').map_or((text, None), |(a, b)| (a, Some(b)));
+        let numbers: Vec<u64> = numbers.split('.').map(|number| number.parse().unwrap_or(0)).collect();
+        (numbers, rest.is_none())
+    };
+    read(version) > read(than)
 }
 
 impl<S: Screen> Presenter<S> {
@@ -223,6 +241,7 @@ impl<S: Screen> Presenter<S> {
             studio_events: Some(studio_events),
             found,
             take_found: Some(take_found),
+            phone: phone::Phone::default(),
             drawn: HashMap::new(),
             lists: HashMap::new(),
             parts: HashMap::new(),
@@ -235,11 +254,19 @@ impl<S: Screen> Presenter<S> {
         let Some(mut sounds) = self.sounds.take() else { return };
         let Some(mut studio) = self.studio_events.take() else { return };
         let Some(mut found) = self.take_found.take() else { return };
+        let tell = self.found.clone();
+        // The system may take its time to answer.
+        std::thread::spawn(move || {
+            let _ = tell.send(json!({ "what": "motion", "reduced": crate::motion::is_reduced() }));
+        });
         loop {
             tokio::select! {
                 Some(event) = sounds.recv() => self.sound_event(event),
                 Some(event) = studio.recv() => self.studio_event(event),
-                Some(event) = found.recv() => self.screen.event(event.to_string()),
+                Some(event) = found.recv() => {
+                    let event = self.give(event);
+                    self.screen.event(event.to_string());
+                }
                 request = requests.recv() => match request {
                     Some(request) => self.request(request),
                     None => return self.finish(),
@@ -306,7 +333,8 @@ impl<S: Screen> Presenter<S> {
                     let tell = self.tell_studio.clone();
                     self.studio = Some(Studio::start(media, self.screen.pictures(), tell));
                 }
-                engine.send(Command::UseKey(KeyHolder(Arc::new(ferrix_passkey::Keys))));
+                #[cfg(not(any(target_os = "android", target_os = "ios")))]
+                engine.send(Command::UseKey(ferrix_core::passkey::KeyHolder(Arc::new(ferrix_passkey::Keys))));
                 self.engine = Some(engine);
                 self.updates = Some(updates);
             }
@@ -332,6 +360,7 @@ impl<S: Screen> Presenter<S> {
         match request {
             Request::Unlock { passphrase } => self.unlock(passphrase.0),
             Request::Lock => self.lock(),
+            Request::Chime => ferrix_audio::chime(self.settings.calls.speaker.clone()),
             Request::Protect { old, new } => self.protect(old, new),
             Request::BackUp { passphrase } => self.back_up(passphrase),
             Request::Restore { file, passphrase } => self.restore(&file, passphrase),
@@ -345,6 +374,13 @@ impl<S: Screen> Presenter<S> {
             }
             Request::ForgetMessages { id } => self.send(Command::ForgetMessages(id.map(|id| id.0))),
             Request::Wipe => self.wipe(),
+            Request::Pushed { network } => self.endpoint_changed(network),
+            Request::Device { what, details } => {
+                let answer = self.screen.system(&what, &details);
+                let event = json!({ "what": "answered", "ask": what, "answer": answer });
+                self.screen.event(event.to_string());
+            }
+            Request::PushAnew => self.push_anew(),
             Request::AddNetwork { config, password, channels, certificate } => {
                 let certificate = self.certify(certificate);
                 self.adding = Some(self.latest_network());
@@ -376,7 +412,11 @@ impl<S: Screen> Presenter<S> {
                 }
             }
             Request::ShowNetwork { id } => self.show_network(id),
-            Request::Open { id } => self.send(Command::Open(Some(id.0))),
+            Request::Newest => self.send(Command::Newest),
+            Request::Diagnose { id } => self.send(Command::Diagnose(id)),
+            Request::Open { id } => {
+                self.open_soon(id.0);
+            }
             Request::Step { by, unread } => self.step(by, unread),
             Request::Close { id } => self.send(Command::Close(id.0)),
             Request::LoadOlder => self.with_open(Command::LoadOlder),
@@ -398,7 +438,10 @@ impl<S: Screen> Presenter<S> {
             }
             Request::Redact { msgid } => self.with_open(|buffer| Command::Redact { buffer, msgid }),
             Request::Typing { active } => self.with_open(|buffer| Command::Typing { buffer, active }),
-            Request::Read => self.with_open(Command::MarkRead),
+            Request::Read => {
+                self.seen();
+                self.with_open(Command::MarkRead);
+            }
             Request::Draft { id, text } => self.send(Command::Draft { buffer: id.0, text }),
             Request::Search { text } => self.send(Command::Search(text)),
             Request::Browse { what } => self.send(Command::Browse(what.into())),
@@ -437,6 +480,21 @@ impl<S: Screen> Presenter<S> {
                     None => self.screen.event(json!({ "what": "nothing-to-attach" }).to_string()),
                 }
             }
+            Request::Photo { id } => {
+                if let Some(source) = self.screen.camera().and_then(files::photo) {
+                    let purpose = Purpose::Message { buffer: id.0, voice: None };
+                    self.send(Command::Upload { source, purpose });
+                }
+            }
+            Request::Scan { file } => {
+                let text = match file {
+                    Some(file) => files::path(&file).and_then(|path| files::code(&path)),
+                    None => self.screen.camera().and_then(|(w, h, data)| code::read_pixels(w, h, data)),
+                };
+                self.screen.event(json!({ "what": "scanned", "text": text }).to_string());
+            }
+            Request::Gallery { id } => self.send(Command::Gallery(id.0)),
+            Request::Shelf { clear } => self.send(Command::Shelf { clear }),
             Request::Face { network, file } => {
                 if let Some(source) = files::from_address(&file) {
                     self.send(Command::Upload { source, purpose: Purpose::Face { network } });
@@ -458,6 +516,10 @@ impl<S: Screen> Presenter<S> {
             }
             Request::StopWatching => self.film = None,
             Request::Record { id } => {
+                self.microphone_off();
+                if !self.may_listen() {
+                    return self.screen.event(json!({ "what": "recorded" }).to_string());
+                }
                 self.sound = None;
                 self.recording = Some(id.0);
                 self.audio.record();
@@ -495,6 +557,7 @@ impl<S: Screen> Presenter<S> {
                     self.show_messages();
                 }
                 self.set_scene();
+                self.set_phone();
             }
             Err(error) => {
                 let event = json!({ "what": "settings-failed", "detail": error.to_string() });
@@ -568,10 +631,14 @@ impl<S: Screen> Presenter<S> {
                 self.show_current();
                 self.show_overview();
                 self.show_calls();
+                self.set_phone();
             }
             Update::Buffers(buffers) => {
                 self.buffers = buffers;
-                self.choose();
+                // The one that was asked for, and not the last one after it.
+                if !self.open_wanted() {
+                    self.choose();
+                }
                 self.show_networks();
                 self.show_conversations();
                 self.show_everywhere();
@@ -580,6 +647,7 @@ impl<S: Screen> Presenter<S> {
                 self.show_calls();
             }
             Update::Opened { buffer, draft } => {
+                self.opened();
                 self.unread = self.buffers.iter().find(|b| b.id == buffer).map_or(0, |b| b.unread);
                 self.first_unread = None;
                 self.last.insert(buffer.network, buffer.key.clone());
@@ -641,6 +709,35 @@ impl<S: Screen> Presenter<S> {
                 self.screen
                     .event(json!({ "what": "browsed", "pane": what, "count": hits.len() }).to_string());
             }
+            Update::Gallery { buffer, messages } => {
+                let event = json!({
+                    "what": "gallery",
+                    "id": Id::text(&buffer),
+                    "items": messages.iter().flat_map(files::items).collect::<Vec<_>>(),
+                });
+                self.screen.event(event.to_string());
+            }
+            Update::Shelf { bytes } => {
+                self.screen.event(json!({ "what": "shelf", "bytes": bytes }).to_string());
+            }
+            Update::Woke { slept } => {
+                self.screen.event(json!({ "what": "woke", "slept": slept }).to_string());
+            }
+            Update::Diagnosis { network, checks } => {
+                let event = json!({ "what": "diagnosis", "network": network, "checks": checks });
+                self.screen.event(event.to_string());
+            }
+            Update::Newest(newest) => {
+                let mine = env!("CARGO_PKG_VERSION");
+                let (version, why) = match newest {
+                    Ok(version) => (version, None),
+                    Err(why) => (None, Some(why)),
+                };
+                let newer = version.as_deref().is_some_and(|version| is_newer(version, mine));
+                let event =
+                    json!({ "what": "newest", "version": version, "newer": newer, "mine": mine, "why": why });
+                self.screen.event(event.to_string());
+            }
             Update::Reminder(hit) => {
                 let mut value = render::hit(&hit, self.name_of(&hit), "");
                 value["what"] = json!("reminder");
@@ -689,7 +786,8 @@ impl<S: Screen> Presenter<S> {
                 }
             }
             Update::Fetched { link, want, result } => {
-                self.screen.event(files::fetched(&link, &want, &result).to_string());
+                let event = self.give(files::fetched(&link, &want, &result));
+                self.screen.event(event.to_string());
             }
             Update::FaceReady { network, link } => {
                 let event = json!({ "what": "face-ready", "network": network, "link": link });

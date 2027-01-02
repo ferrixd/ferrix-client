@@ -10,6 +10,8 @@ use std::fmt::Write as _;
 use ferrix_irc::format;
 use pulldown_cmark::{Alignment, CodeBlockKind, Event, HeadingLevel, LinkType, Options, Parser, Tag, TagEnd};
 
+use crate::code;
+
 const FIRST: &str = "<p class=\"first\">";
 
 /// Longer messages are shown as they are.
@@ -107,8 +109,8 @@ struct Writer<'a> {
     out: String,
     /// Text that belongs together, until a tag comes.
     text: String,
-    /// Inside a block of code, where nothing is a link.
-    code: bool,
+    /// Inside a block of code, where nothing is a link: its language.
+    code: Option<String>,
     /// Inside a link: its address, and where its name starts in `source`.
     link: Option<(String, usize)>,
     /// Up to here everything was written as it stands in the message.
@@ -185,7 +187,10 @@ impl Writer<'_> {
                 self.started = false;
             }
             Tag::CodeBlock(kind) => {
-                self.code = true;
+                self.code = Some(match &kind {
+                    CodeBlockKind::Fenced(name) => name.to_string(),
+                    CodeBlockKind::Indented => String::new(),
+                });
                 self.out.push_str(if matches!(kind, CodeBlockKind::Fenced(_)) {
                     "<pre>"
                 } else {
@@ -260,7 +265,7 @@ impl Writer<'_> {
                 self.started = true;
             }
             TagEnd::CodeBlock => {
-                self.code = false;
+                self.code = None;
                 // The line feed before the closing fence is not a line.
                 if self.out.ends_with("<br>") {
                     self.out.truncate(self.out.len() - "<br>".len());
@@ -322,7 +327,20 @@ impl Writer<'_> {
             return;
         }
         let text = std::mem::take(&mut self.text);
-        if self.code || self.link.is_some() {
+        if let Some(language) = &self.code {
+            for (part, text) in code::parts(language, &text) {
+                let class = part.class();
+                if let Some(class) = class {
+                    let _ = write!(self.out, "<span class=\"{class}\">");
+                }
+                escape(text, &mut self.out);
+                if class.is_some() {
+                    self.out.push_str("</span>");
+                }
+            }
+            return;
+        }
+        if self.link.is_some() {
             escape(&text, &mut self.out);
             return;
         }
@@ -382,6 +400,15 @@ mod tests {
     use super::*;
 
     #[test]
+    fn code_has_colors_and_stays_text() {
+        assert_eq!(
+            to_rich("```rust\nlet a = \"<b>\";\n```"),
+            "<pre><span class=\"cw\">let</span> a = <span class=\"cs\">&quot;&lt;b&gt;&quot;</span>;</pre>"
+        );
+        assert_eq!(to_rich("```\nlet a\n```"), "<pre>let a</pre>");
+    }
+
+    #[test]
     fn plain_text_stays_as_it_is() {
         for text in ["Hallo!", "a  b", "1999 war gut", "x < y & z", "https://a.b/c?d=e"] {
             assert!(!to_rich(text).contains("<p"), "{text}: {}", to_rich(text));
@@ -399,7 +426,10 @@ mod tests {
             "<b>a</b> <i>b</i> <s>c</s> <code>d&lt;e</code> <span class=\"mark\">f</span> H<sub>2</sub>O x<sup>2</sup>"
         );
         assert_eq!(to_rich("- [x] a\n- b"), "<ul><li>☑ a</li><li>b</li></ul>");
-        assert_eq!(to_rich("```rust\nfn x() {}\n  y\n```"), "<pre>fn x() {}<br> &nbsp;y</pre>");
+        assert_eq!(
+            to_rich("```rust\nfn x() {}\n  y\n```"),
+            "<pre><span class=\"cw\">fn</span> x() {}<br> &nbsp;y</pre>"
+        );
         assert!(to_rich("> a\n> b").contains("a<br>b"));
         assert!(to_rich("|a|b|\n|-|-:|\n|1|2|").contains("<td align=\"right\">2</td>"));
         assert_eq!(to_plain("**a** `b`\n- c"), "a b c");
@@ -434,5 +464,18 @@ mod tests {
         assert!(to_rich("siehe https://a.b/c_d_e *x*").contains("<a href=\"https://a.b/c_d_e\">"));
         // Definitions of links would vanish.
         assert!(to_rich("[a]: https://b.c").contains("[a]"));
+    }
+
+    proptest::proptest! {
+        /// What others write must not become markup of its own, or stop Ferrix.
+        #[test]
+        fn nobody_brings_their_own_markup(text in "[<>&\"'a-z*_`~#\\[\\]()!:/. \n|-]{0,120}") {
+            let rich = to_rich(&text);
+            proptest::prop_assert!(!rich.contains("<img") && !rich.contains("<script"), "{rich}");
+            for link in rich.split("href=\"").skip(1) {
+                proptest::prop_assert!(link.starts_with("http"), "{rich}");
+            }
+            let _ = to_plain(&text);
+        }
     }
 }

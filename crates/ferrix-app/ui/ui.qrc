@@ -10,39 +10,55 @@
     <file>CallPreview.qml</file>
     <file>CallStage.qml</file>
     <file>CallTile.qml</file>
+        <file>CameraDialog.qml</file>
     <file>CertificateDialog.qml</file>
     <file>Certificates.qml</file>
     <file>ChannelDialog.qml</file>
     <file>ChannelsDialog.qml</file>
     <file>Choice.qml</file>
-    <file>Composer.qml</file>
+    <file>ColorField.qml</file>
+        <file>Composer.qml</file>
     <file>Conversation.qml</file>
     <file>DataDialog.qml</file>
+        <file>DiagnosisDialog.qml</file>
     <file>Dialog.qml</file>
-    <file>EmojiMenu.qml</file>
+        <file>Divider.qml</file>
+    <file>EmojiGrid.qml</file>
+        <file>ActionItem.qml</file>
+        <file>ActionMenu.qml</file>
+        <file>EmojiMenu.qml</file>
     <file>EncryptionDialog.qml</file>
     <file>EnrollDialog.qml</file>
     <file>Ferrix.qml</file>
     <file>Field.qml</file>
     <file>FileView.qml</file>
-    <file>HelpDialog.qml</file>
+    <file>GalleryDialog.qml</file>
+        <file>HelpDialog.qml</file>
     <file>KeysDialog.qml</file>
-    <file>Shortcuts.qml</file>
+    <file>MessageSheet.qml</file>
+    <file>PhoneBar.qml</file>
+    <file>PhonePages.qml</file>
+    <file>SetupDialog.qml</file>
+        <file>Shortcuts.qml</file>
     <file>Pressable.qml</file>
     <file>HitRow.qml</file>
     <file>Chip.qml</file>
     <file>InboxPane.qml</file>
     <file>FolderDialog.qml</file>
+        <file>ForwardDialog.qml</file>
+        <file>emoji.js</file>
     <file>RestoreDialog.qml</file>
     <file>PassphraseDialog.qml</file>
     <file>NetworksDialog.qml</file>
     <file>Icon.qml</file>
     <file>IconButton.qml</file>
     <file>IgnoredDialog.qml</file>
-    <file>JoinDialog.qml</file>
+    <file>InviteDialog.qml</file>
+        <file>JoinDialog.qml</file>
     <file>KeyDevices.qml</file>
     <file>Label.qml</file>
-    <file>LinkDialog.qml</file>
+    <file>Level.qml</file>
+        <file>LinkDialog.qml</file>
     <file>Main.qml</file>
     <file>Members.qml</file>
     <file>MessageRow.qml</file>
@@ -51,6 +67,8 @@
     <file>NetworkDialog.qml</file>
     <file>Passkeys.qml</file>
     <file>PersonDialog.qml</file>
+    <file>Sheet.qml</file>
+    <file>SheetItem.qml</file>
     <file>VideoDialog.qml</file>
     <file>VideoPlayer.qml</file>
     <file>Phone.qml</file>

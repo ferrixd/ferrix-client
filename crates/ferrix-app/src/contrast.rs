@@ -56,7 +56,9 @@ fn every_text_can_be_read() {
                 check(text, ground);
             }
         }
-        check("text", "raised");
+        for text in ["text", "secondary", "ok", "warning"] {
+            check(text, "raised");
+        }
         check("muted", "raised");
         check("primaryText", "primary");
     }

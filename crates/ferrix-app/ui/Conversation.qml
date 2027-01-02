@@ -10,6 +10,8 @@ Rectangle {
     readonly property var current: Ferrix.current
     readonly property var problem: current.network && current.network.problem ? current.network.problem : null
     property bool narrow: false
+    /// With the gestures and the few buttons of a phone.
+    property bool phone: false
     property string side: ""
     /// The message to show as soon as the next conversation is there.
     property int next: 0
@@ -17,6 +19,11 @@ Rectangle {
     signal backRequested
     signal sideRequested(string side)
     signal certificateRequested
+    signal diagnosisRequested
+    signal galleryRequested
+    signal inviteRequested
+    signal cameraRequested
+    signal forwardRequested(var message, bool secret)
     signal editRequested
     signal settingsRequested
     signal channelRequested
@@ -30,6 +37,8 @@ Rectangle {
 
     /// Whether the call of this person is shown here.
     readonly property bool hasCall: !!Phone.active && Phone.size !== "mini" && Phone.active.buffer === current.id
+    /// Whether the person writes, with the keyboard on the screen.
+    readonly property bool writing: visible && composer.input.activeFocus && (Qt.inputMethod.visible || !phone)
     readonly property bool onlyCall: hasCall && Phone.size === "full"
 
     color: Theme.surface
@@ -153,7 +162,7 @@ Rectangle {
                 Text {
                     visible: text !== ""
                     Layout.fillWidth: true
-                    text: conversation.current.kind === "direct" && conversation.current.profile && conversation.current.profile.status ? Ferrix.escaped(conversation.current.profile.status) : conversation.current.topic
+                    text: conversation.current.kind === "direct" && conversation.current.profile && conversation.current.profile.status ? Ferrix.escaped(conversation.current.profile.status) : conversation.current.topic || (conversation.phone && conversation.current.network ? Ferrix.escaped(conversation.current.network.name) : "")
                     textFormat: Text.StyledText
                     linkColor: Theme.secondary
                     color: Theme.muted
@@ -170,7 +179,7 @@ Rectangle {
                 onClicked: Phone.begin(Phone.inChannel.video)
             }
             Repeater {
-                model: [{ video: false, symbol: "phone" }, { video: true, symbol: "video" }]
+                model: conversation.phone ? [{ video: false, symbol: "phone" }] : [{ video: false, symbol: "phone" }, { video: true, symbol: "video" }]
                 IconButton {
                     required property var modelData
                     visible: !!Phone.here && !Phone.inChannel && !Phone.active && conversation.current.canWrite === true && (conversation.current.kind === "direct" || (conversation.current.kind === "channel" && Phone.here.group))
@@ -180,6 +189,7 @@ Rectangle {
                 }
             }
             IconButton {
+                visible: !conversation.phone
                 symbol: "search"
                 text: Shortcuts.hint(qsTr("Search"), "find")
                 checked: conversation.side === "search"
@@ -187,25 +197,41 @@ Rectangle {
             }
             IconButton {
                 readonly property var secrecy: conversation.current.secrecy || ({})
-                visible: secrecy.on === true || secrecy.available === true
+                visible: secrecy.on === true || (secrecy.available === true && !conversation.phone)
                 symbol: secrecy.on ? "lock" : "unlock"
                 color: secrecy.on ? Theme.ok : Theme.muted
                 text: secrecy.on ? qsTr("Encrypted. Details") : qsTr("Not encrypted. Details")
                 onClicked: conversation.encryptionRequested("")
             }
             IconButton {
-                visible: conversation.current.kind === "channel"
+                visible: conversation.current.kind === "channel" && !conversation.phone
                 enabled: conversation.current.canWrite === true
                 symbol: "gear"
                 text: qsTr("Channel settings")
                 onClicked: conversation.channelRequested()
             }
             IconButton {
-                visible: conversation.current.kind === "channel"
+                visible: conversation.current.kind === "channel" && !conversation.phone
                 symbol: "people"
                 text: qsTr("Members")
                 checked: conversation.side === "members"
                 onClicked: conversation.sideRequested("members")
+            }
+            IconButton {
+                visible: conversation.current.kind !== "server" || conversation.phone
+                symbol: "more"
+                text: qsTr("More")
+                onClicked: conversation.phone ? moreSheet.open() : others.popup()
+                ActionMenu {
+                    id: others
+                    ActionItem { text: qsTr("Pictures and files…"); onTriggered: conversation.galleryRequested() }
+                    ActionItem {
+                        visible: conversation.current.kind === "channel"
+                        height: visible ? implicitHeight : 0
+                        text: qsTr("Invitation with a QR code…")
+                        onTriggered: conversation.inviteRequested()
+                    }
+                }
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; opacity: 0.6 }
@@ -236,6 +262,11 @@ Rectangle {
                         color: Theme.muted
                         font.pixelSize: Theme.small
                     }
+                }
+                TextButton {
+                    visible: !!conversation.problem && ["host-not-found", "unreachable", "timeout", "tls", "proxy", "lost"].includes(conversation.problem.kind)
+                    text: qsTr("Find out why…")
+                    onClicked: conversation.diagnosisRequested()
                 }
                 TextButton {
                     readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""
@@ -310,7 +341,44 @@ Rectangle {
             }
             highlightFollowsCurrentItem: false
 
+            // To the left answers a message, to the right leads back.
+            DragHandler {
+                id: swipe
+                property var row: null
+                enabled: conversation.phone
+                target: null
+                yAxis.enabled: false
+                acceptedDevices: PointerDevice.AllDevices
+                onActiveChanged: {
+                    if (active) {
+                        const at = centroid.scenePressPosition;
+                        const point = list.contentItem.mapFromItem(null, at.x, at.y);
+                        row = list.itemAt(point.x, point.y);
+                        return;
+                    }
+                    const of = row;
+                    row = null;
+                    if (of)
+                        of.x = 0;
+                    if (last > 70)
+                        conversation.backRequested();
+                    else if (last < -70 && of && of.message.msgid && conversation.current.canWrite === true) {
+                        Ferrix.buzz();
+                        of.replyRequested();
+                    }
+                    last = 0;
+                }
+                property real last: 0
+                onActiveTranslationChanged: {
+                    if (!active)
+                        return;
+                    last = activeTranslation.x;
+                    if (row && row.message.msgid)
+                        row.x = Math.max(-80, Math.min(0, last));
+                }
+            }
             delegate: MessageRow {
+                id: messageRow
                 Keys.onBacktabPressed: list.nextItemInFocusChain(false).forceActiveFocus(Qt.BacktabFocusReason)
                 onStepRequested: by => {
                     if (by === 0 || index + by >= list.count)
@@ -318,10 +386,16 @@ Rectangle {
                     else
                         list.go(index + by);
                 }
+                onHeld: {
+                    Ferrix.buzz();
+                    messageSheet.begin(messageRow);
+                }
                 onReplyRequested: {
                     composer.answers = message;
                     composer.input.forceActiveFocus();
                 }
+                onQuoteRequested: composer.quote(message.text)
+                onForwardRequested: conversation.forwardRequested(message, !!message.seal)
                 onKeyRequested: account => conversation.encryptionRequested(account)
                 onRedactRequested: redact.ask(message)
                 onPictureRequested: (link, name) => conversation.pictureRequested(link, name)
@@ -348,7 +422,7 @@ Rectangle {
                     toEnd();
             }
             function read() {
-                if (stick && Window.active && conversation.visible)
+                if (stick && Window.active && Ferrix.inFront && conversation.visible)
                     Ferrix.ask("read", {});
             }
             /// After the person has scrolled.
@@ -382,6 +456,7 @@ Rectangle {
             }
             Connections {
                 target: Ferrix
+                function onInFrontChanged() { list.read(); }
                 function onHappened(event) {
                     if (event.what === "opened") {
                         search.stop();
@@ -461,12 +536,32 @@ Rectangle {
             }
         }
         Composer {
+            onCameraRequested: conversation.cameraRequested()
             before: list
             id: composer
             visible: !conversation.onlyCall
             Layout.fillWidth: true
             onSent: list.toEnd()
         }
+    }
+
+    MessageSheet { id: messageSheet }
+    Sheet {
+        id: moreSheet
+        title: qsTr("More")
+        readonly property var secrecy: conversation.current.secrecy || ({})
+        readonly property bool channel: conversation.current.kind === "channel"
+        function run(what) {
+            close();
+            what();
+        }
+        SheetItem { symbol: "search"; text: qsTr("Search"); onClicked: moreSheet.run(() => conversation.sideRequested("search")) }
+        SheetItem { visible: moreSheet.channel; symbol: "people"; text: qsTr("Members"); onClicked: moreSheet.run(() => conversation.sideRequested("members")) }
+        SheetItem { visible: !!Phone.here && !Phone.active && !Phone.inChannel && conversation.current.canWrite === true && conversation.current.kind !== "server"; symbol: "video"; text: qsTr("Call with video…"); onClicked: moreSheet.run(() => Phone.begin(true)) }
+        SheetItem { visible: conversation.current.kind !== "server"; symbol: "folder"; text: qsTr("Pictures and files…"); onClicked: moreSheet.run(() => conversation.galleryRequested()) }
+        SheetItem { visible: moreSheet.channel; symbol: "grid"; text: qsTr("Invitation with a QR code…"); onClicked: moreSheet.run(() => conversation.inviteRequested()) }
+        SheetItem { visible: moreSheet.secrecy.on === true || moreSheet.secrecy.available === true; symbol: moreSheet.secrecy.on ? "lock" : "unlock"; text: moreSheet.secrecy.on ? qsTr("Encrypted. Details") : qsTr("Not encrypted. Details"); onClicked: moreSheet.run(() => conversation.encryptionRequested("")) }
+        SheetItem { visible: moreSheet.channel; enabled: conversation.current.canWrite === true; symbol: "gear"; text: qsTr("Channel settings"); onClicked: moreSheet.run(() => conversation.channelRequested()) }
     }
 
     Dialog {

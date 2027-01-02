@@ -26,15 +26,30 @@ Rectangle {
     /// The rows that fit. Rows that are only hidden would all be made at
     /// once, which takes long in a big channel.
     property var found: []
+    /// Who is shown at all: everybody if empty.
+    property string only: ""
+    readonly property bool filtered: wanted !== "" || only !== ""
+    function fits(member) {
+        switch (only) {
+        case "here": return !member.away;
+        case "ranked": return !!member.rank;
+        case "bots": return member.bot === true;
+        case "others": return !member.rank && !member.bot;
+        default: return true;
+        }
+    }
+    onOnlyChanged: find()
     function find() {
         const rows = [];
         // Within a row the text is JSON, so a backslash is there twice.
         const raw = JSON.stringify(wanted).slice(1, -1);
-        for (let at = 0; wanted && at < Ferrix.members.size(); at++) {
+        for (let at = 0; filtered && at < Ferrix.members.size(); at++) {
             const json = Ferrix.members.get(at);
-            if (!json.toLowerCase().includes(raw))
+            if (wanted && !json.toLowerCase().includes(raw))
                 continue;
             const member = JSON.parse(json);
+            if (!fits(member))
+                continue;
             const name = member.profile && member.profile["display-name"] || "";
             if ([member.nick, member.account || "", name].some(text => text.toLowerCase().includes(wanted)))
                 rows.push(json);
@@ -44,7 +59,7 @@ Rectangle {
     onWantedChanged: find()
     Connections {
         target: Ferrix.members
-        enabled: members.wanted !== ""
+        enabled: members.filtered
         function onRowsInserted() { Qt.callLater(members.find); }
         function onRowsRemoved() { Qt.callLater(members.find); }
         function onDataChanged() { Qt.callLater(members.find); }
@@ -54,7 +69,7 @@ Rectangle {
         target: Ferrix
         function onHappened(event) {
             if (event.what === "opened")
-                filter.text = "";
+                filter.text = members.only = "";
         }
     }
 
@@ -64,13 +79,43 @@ Rectangle {
         anchors { left: parent.left; right: parent.right; top: parent.top; margins: 10 }
         label: qsTr("Find a member")
     }
+    Flow {
+        id: kinds
+        visible: filter.visible || members.only !== ""
+        anchors { left: parent.left; right: parent.right; top: filter.visible ? filter.bottom : parent.top; margins: 10 }
+        spacing: 4
+        Repeater {
+            model: [{ only: "", name: qsTr("All") }, { only: "here", name: qsTr("Present") }, { only: "ranked", name: qsTr("With a rank") }, { only: "others", name: qsTr("Without") }, { only: "bots", name: qsTr("Bots") }]
+            Pressable {
+                id: kind
+                required property var modelData
+                readonly property bool taken: members.only === modelData.only
+                text: modelData.name
+                Accessible.role: Accessible.RadioButton
+                Accessible.name: text
+                Accessible.checked: taken
+                leftPadding: 8
+                rightPadding: 8
+                topPadding: 3
+                bottomPadding: 3
+                onClicked: members.only = modelData.only
+                background: Rectangle {
+                    radius: height / 2
+                    color: kind.taken ? Theme.tint(Theme.secondary, 0.25) : kind.hovered ? Theme.tint(Theme.text, 0.08) : Theme.raised
+                    border.width: kind.visualFocus ? 2 : 0
+                    border.color: Theme.secondary
+                }
+                contentItem: Text { text: kind.text; color: Theme.text; font.pixelSize: Theme.small }
+            }
+        }
+    }
     ListView {
         id: list
-        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: filter.visible ? filter.bottom : parent.top }
+        anchors { left: parent.left; right: parent.right; bottom: parent.bottom; top: kinds.visible ? kinds.bottom : parent.top }
         topMargin: 6
         bottomMargin: 10
         clip: true
-        model: members.wanted ? members.found : Ferrix.members
+        model: members.filtered ? members.found : Ferrix.members
         Accessible.role: Accessible.List
         Accessible.name: qsTr("Members")
         ScrollBar.vertical: ScrollBar {}
@@ -85,7 +130,7 @@ Rectangle {
 
             width: ListView.view.width
             Label {
-                visible: entry.member.heads && !members.wanted
+                visible: entry.member.heads && !members.filtered
                 leftPadding: 14
                 topPadding: 10
                 bottomPadding: 4
@@ -100,7 +145,7 @@ Rectangle {
                 width: parent.width - 16
                 height: Math.max(Theme.fontSize + (Theme.modern ? 21 : 10), implicitContentHeight + 6)
                 Accessible.role: Accessible.ListItem
-                Accessible.name: entry.name + (entry.name !== entry.member.nick ? " (" + entry.member.nick + ")" : "") + (entry.member.away ? ", " + qsTr("away") : "")
+                Accessible.name: entry.name + (entry.name !== entry.member.nick ? " (" + entry.member.nick + ")" : "") + (entry.member.oper ? ", " + qsTr("operator of the server") : "") + (entry.member.away ? ", " + qsTr("away") : "")
                 ToolTip.visible: hovered && ToolTip.text !== ""
                 ToolTip.delay: 500
                 ToolTip.text: entry.member.nick + ", " + (entry.member.account ? qsTr("Account %1").arg(entry.member.account) : qsTr("Not logged in"))
@@ -144,6 +189,7 @@ Rectangle {
                             maximumLineCount: 1
                         }
                     }
+                    Label { visible: entry.member.oper === true; text: qsTr("Staff"); color: Theme.primary; font.pixelSize: Theme.small - 1 }
                     Label { visible: entry.member.bot; text: qsTr("Bot"); color: Theme.muted; font.pixelSize: Theme.small - 1 }
                 }
             }

@@ -77,7 +77,7 @@ impl Transport {
         };
         // No proxy reaches what is on this device.
         let proxy = self.proxy.clone().filter(|_| !is_here(url));
-        let stream = connect(&Endpoint { host, port, tls, proxy }, self.limit).await?.stream;
+        let stream = connect(&Endpoint { host, port, tls, proxy, web: None }, self.limit).await?.stream;
         Ok(TokioIo::new(Patient { stream, deaf: false }))
     }
 

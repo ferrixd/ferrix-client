@@ -3,6 +3,7 @@
 mod compat;
 mod doctor;
 mod package;
+mod regression;
 mod smoke;
 
 use std::env::consts::EXE_SUFFIX;
@@ -14,6 +15,9 @@ Usage: cargo xtask <command>
 
   doctor                 Checks that everything needed to build is there
   build [--release]      Builds the app
+  build --platform <name> [--release]
+                         Builds the app for android, or for ios: see
+                         docs/development/phones.md
   run [-- <arguments>]   Builds and starts the app
   check                  Formatting, lints and the compatibility files
   test [--suite <name>]  Runs tests: core (default), app, ferrixd or all.
@@ -22,7 +26,10 @@ Usage: cargo xtask <command>
   smoke [<program>]      Starts the app without a screen, to see whether its
                          interface loads; <program> is one that is built
   package <kind>         Makes a package: deb, rpm, appimage, windows, macos,
-                         freebsd, or tree <directory>
+                         freebsd, android, ios, or tree <directory>
+  package port           Writes the port for FreeBSD, with its list of crates
+  regression <commit>    Measures that commit and this one, and fails if
+                         something has become much slower
   translations           Takes new texts from the interface into the
                          translations
 ";
@@ -36,6 +43,8 @@ fn main() -> ExitCode {
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let result = match args.as_slice() {
         ["doctor"] => doctor::run(),
+        ["build", "--platform", name] => package::phone(name, false),
+        ["build", "--platform", name, "--release"] => package::phone(name, true),
         ["build", rest @ ..] => cargo(&[&["build", "-p", "ferrix-app"], rest].concat()),
         ["run", rest @ ..] => cargo(&[&["run", "-p", "ferrix-app"], rest].concat()),
         ["check"] => check(),
@@ -71,7 +80,10 @@ fn main() -> ExitCode {
             .and_then(|()| smoke::run(&target().join("debug").join(format!("ferrix-app{EXE_SUFFIX}")))),
         ["smoke", program] => smoke::run(Path::new(program)),
         ["package", "tree", dir] => package::tree(Path::new(dir)),
-        ["package", kind] => package::make(kind),
+        ["package", "port"] => package::port(),
+        ["regression", than] => regression::run(than),
+        // Packages are always what goes to others.
+        ["package", kind, "--release"] | ["package", kind] => package::make(kind),
         ["translations"] => translations(),
         _ => {
             eprint!("{USAGE}");

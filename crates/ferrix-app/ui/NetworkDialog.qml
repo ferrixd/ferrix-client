@@ -53,6 +53,7 @@ Dialog {
         host.text = config.host;
         port.text = config.port;
         tls.checked = config.tls;
+        webPath.text = config.web || "";
         nick.text = config.nick;
         kind = !hadLogin(config) ? "none" : what.passwordless ? "passkey" : "password";
         given = "";
@@ -62,7 +63,7 @@ Dialog {
         certificateProblem = "";
         fingerprint = what ? what.certificate || "" : "";
         caFile.text = config.ca_file || "";
-        advanced.checked = config.method !== "auto" || config.route !== "default" || !!config.ca_file;
+        advanced.checked = config.method !== "auto" || config.route !== "default" || !!config.ca_file || !!config.web;
         account.text = config.account;
         password.text = "";
         channels.text = "";
@@ -76,7 +77,7 @@ Dialog {
     /// The network as it stands in the dialog. What is not in it stays.
     function draft() {
         const config = Object.assign({}, network ? network.config : {}, {
-            host: host.text.trim(), port: portNumber, tls: tls.checked, nick: nick.text.trim(),
+            host: host.text.trim(), port: portNumber, tls: tls.checked || webPath.text.trim() !== "", web: webPath.text.trim(), nick: nick.text.trim(),
             account: logsIn ? account.text.trim() : "", name: name.text.trim(), autoconnect: autoconnect.checked,
             method: kind === "password" ? method : "auto", route: route, ca_file: caFile.text.trim() || null
         });
@@ -105,7 +106,7 @@ Dialog {
 
     RowLayout {
         spacing: 10
-        Field { id: host; label: qsTr("Server"); placeholder: "irc.example.org"; input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase; onAccepted: dialog.save() }
+        Field { id: host; label: qsTr("Server"); placeholder: "irc.example.org"; input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText; onAccepted: dialog.save() }
         Field { id: port; label: qsTr("Port"); Layout.maximumWidth: 90; input.inputMethodHints: Qt.ImhDigitsOnly; problem: dialog.portNumber > 0 && dialog.portNumber < 65536 ? "" : qsTr("1 to 65535"); onAccepted: dialog.save() }
     }
     Field { id: nick; label: qsTr("Your name there"); placeholder: qsTr("Nickname"); onAccepted: dialog.save() }
@@ -168,6 +169,7 @@ Dialog {
     Field { id: name; label: qsTr("Name of the network"); placeholder: qsTr("as the server calls it"); onAccepted: dialog.save() }
     Toggle {
         id: tls
+        visible: webPath.text.trim() === ""
         text: qsTr("Encrypt the connection (TLS)")
         hint: checked ? "" : qsTr("Without encryption, everybody on the way can read and change everything. It also has to be allowed in the security settings.")
         onClicked: if (port.text === "6697" || port.text === "6667") port.text = checked ? "6697" : "6667"
@@ -192,6 +194,13 @@ Dialog {
             hint: dialog.method === "scram" ? qsTr("The server gets only a proof that you know it. Some servers cannot do that.") : ""
             onChosen: value => { dialog.method = value; password.text = ""; }
         }
+        Field {
+            id: webPath
+            label: qsTr("Path of IRC over WebSocket")
+            placeholder: "/irc"
+            hint: qsTr("For networks that let only the traffic of browsers through. The port is that of the web server then, often 443. Empty for the normal way.")
+            input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
+        }
         ColumnLayout {
             visible: dialog.byCertificate || dialog.fingerprint !== "" || dialog.certificate !== "keep"
             spacing: 6
@@ -211,7 +220,7 @@ Dialog {
             }
         }
         RowLayout {
-            visible: tls.checked
+            visible: tls.checked || webPath.text.trim() !== ""
             spacing: 10
             Field { id: caFile; label: qsTr("Own authority (PEM file)"); hint: qsTr("Only for servers whose certificate comes from an authority of your own.") }
             TextButton { text: qsTr("Choose…"); Layout.alignment: Qt.AlignVCenter; onClicked: authorityFile.open() }

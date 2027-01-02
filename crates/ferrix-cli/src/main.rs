@@ -187,6 +187,11 @@ impl Terminal {
             | Update::Found { .. }
             | Update::Browsed { .. }
             | Update::Reminder(_)
+            | Update::Woke { .. }
+            | Update::Gallery { .. }
+            | Update::Shelf { .. }
+            | Update::Diagnosis { .. }
+            | Update::Newest(_)
             | Update::Profiles { .. }
             | Update::Bots { .. }
             | Update::Uploads(_)

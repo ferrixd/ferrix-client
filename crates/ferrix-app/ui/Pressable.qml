@@ -10,6 +10,8 @@ AbstractButton {
             toggle();
         clicked();
     }
+    // The keyboard of a phone holds back the last word while it may still change.
+    onPressed: Qt.inputMethod.commit()
     Keys.onReturnPressed: pressable.press()
     Keys.onEnterPressed: pressable.press()
 }

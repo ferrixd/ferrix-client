@@ -11,6 +11,7 @@ Rectangle {
     signal editRequested
     signal joinRequested
     signal securityRequested
+    signal diagnosisRequested
     signal profileRequested
     signal awayRequested
     signal accountRequested
@@ -20,6 +21,8 @@ Rectangle {
     signal staffRequested
     /// Whether the administration is open.
     property bool staff: false
+    /// On a phone, what is below has a view of its own.
+    property bool phone: false
     /// Something was chosen: in a narrow window, the conversation comes up.
     signal chosen
 
@@ -38,7 +41,7 @@ Rectangle {
     }
 
     // What can be done with a conversation.
-    Menu {
+    ActionMenu {
         id: place
         property var conversation: ({})
         property var folders: []
@@ -51,16 +54,16 @@ Rectangle {
         function put(what) {
             Ferrix.arrange(conversation.id, what);
         }
-        MenuItem {
+        ActionItem {
             text: place.conversation.favorite ? qsTr("Not a favorite any more") : qsTr("Favorite")
             onTriggered: place.put({ favorite: !place.conversation.favorite, archived: false })
         }
-        Menu {
+        ActionMenu {
             id: folderMenu
             title: qsTr("Folder")
             Instantiator {
                 model: place.folders
-                delegate: MenuItem {
+                delegate: ActionItem {
                     required property string modelData
                     text: modelData
                     checkable: true
@@ -70,31 +73,40 @@ Rectangle {
                 onObjectAdded: (index, item) => folderMenu.insertItem(index, item)
                 onObjectRemoved: (index, item) => folderMenu.removeItem(item)
             }
-            MenuItem { text: qsTr("New folder…"); onTriggered: navigation.folderRequested(place.conversation) }
-            MenuItem { text: qsTr("No folder"); enabled: !!place.conversation.folder; onTriggered: place.put({ folder: "" }) }
+            ActionItem { text: qsTr("New folder…"); onTriggered: navigation.folderRequested(place.conversation) }
+            ActionItem { text: qsTr("No folder"); enabled: !!place.conversation.folder; onTriggered: place.put({ folder: "" }) }
         }
-        Menu {
+        ActionMenu {
             id: silence
             title: place.conversation.muted ? (place.conversation.mutedUntil ? qsTr("Silent until %1").arg(Ferrix.dayTime(place.conversation.mutedUntil)) : qsTr("Silent")) : qsTr("Silence")
-            MenuItem { text: qsTr("Not silent any more"); enabled: place.conversation.muted === true; onTriggered: place.put({ mute: 0 }) }
-            MenuItem { text: qsTr("For an hour"); onTriggered: place.put({ mute: 60 }) }
-            MenuItem { text: qsTr("For 8 hours"); onTriggered: place.put({ mute: 480 }) }
-            MenuItem { text: qsTr("For a day"); onTriggered: place.put({ mute: 1440 }) }
-            MenuItem { text: qsTr("For a week"); onTriggered: place.put({ mute: 10080 }) }
-            MenuItem { text: qsTr("For good"); onTriggered: place.put({ mute: -1 }) }
+            ActionItem { text: qsTr("Not silent any more"); enabled: place.conversation.muted === true; onTriggered: place.put({ mute: 0 }) }
+            ActionItem { text: qsTr("For an hour"); onTriggered: place.put({ mute: 60 }) }
+            ActionItem { text: qsTr("For 8 hours"); onTriggered: place.put({ mute: 480 }) }
+            ActionItem { text: qsTr("For a day"); onTriggered: place.put({ mute: 1440 }) }
+            ActionItem { text: qsTr("For a week"); onTriggered: place.put({ mute: 10080 }) }
+            ActionItem { text: qsTr("For good"); onTriggered: place.put({ mute: -1 }) }
         }
-        MenuItem {
+        ActionItem {
+            // The others tell about every message anyway.
+            visible: place.conversation.kind === "channel"
+            height: visible ? implicitHeight : 0
+            text: qsTr("Notify of every message")
+            checkable: true
+            checked: place.conversation.every === true
+            onTriggered: place.put({ every: !place.conversation.every })
+        }
+        ActionItem {
             text: place.conversation.archived ? qsTr("Out of the archive") : qsTr("Into the archive")
             onTriggered: place.put({ archived: !place.conversation.archived })
         }
         MenuSeparator {}
-        MenuItem {
+        ActionItem {
             visible: place.conversation.kind === "direct"
             height: visible ? implicitHeight : 0
             text: qsTr("Who is this?")
             onTriggered: Ferrix.personWanted(place.conversation.name, null)
         }
-        MenuItem {
+        ActionItem {
             text: place.conversation.kind === "channel" ? qsTr("Leave channel") : qsTr("Close conversation")
             onTriggered: Ferrix.ask("close", { id: place.conversation.id })
         }
@@ -136,27 +148,31 @@ Rectangle {
                 symbol: "more"
                 text: qsTr("Network")
                 onClicked: menu.popup()
-                Menu {
+                ActionMenu {
                     id: menu
-                    MenuItem {
+                    ActionItem {
                         readonly property bool on: !!navigation.network && navigation.network.phase !== "offline"
                         text: on ? qsTr("Disconnect") : qsTr("Connect")
                         onTriggered: Ferrix.ask(on ? "disconnect" : "connect", { id: navigation.network.id })
                     }
-                    MenuItem {
+                    ActionItem {
                         text: qsTr("Find channels…")
                         enabled: !!navigation.network && navigation.network.phase === "online"
                         onTriggered: navigation.channelsRequested()
                     }
-                    MenuItem {
+                    ActionItem {
                         text: qsTr("Edit network…")
                         onTriggered: navigation.editRequested()
                     }
-                    MenuItem {
+                    ActionItem {
                         text: qsTr("Security…")
                         onTriggered: navigation.securityRequested()
                     }
-                    MenuItem {
+                    ActionItem {
+                        text: qsTr("Check the connection…")
+                        onTriggered: navigation.diagnosisRequested()
+                    }
+                    ActionItem {
                         text: navigation.network && navigation.network.staff ? qsTr("Administration") : qsTr("Log in as a server operator…")
                         enabled: !!navigation.network && navigation.network.phase === "online"
                         onTriggered: navigation.staffRequested()
@@ -255,7 +271,7 @@ Rectangle {
 
                     x: 8
                     width: parent.width - 16
-                    height: Theme.fontSize + (Theme.modern ? 19 : 11)
+                    height: Theme.fontSize + (Ferrix.touch ? 31 : Theme.modern ? 19 : 11)
                     text: server ? qsTr("Server messages") : entry.conversation.name || ""
                     Accessible.role: Accessible.ListItem
                     Accessible.name: entry.conversation.unread > 0 ? qsTr("%1, unread: %2").arg(text).arg(entry.conversation.unread) : text
@@ -328,6 +344,10 @@ Rectangle {
                             loud: !entry.conversation.muted && (entry.conversation.mentions > 0 || entry.conversation.kind === "direct")
                         }
                     }
+                    onPressAndHold: {
+                        if (Ferrix.touch && !server)
+                            place.begin(entry.conversation);
+                    }
                     Keys.onPressed: event => {
                         if (!server && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier))) {
                             event.accepted = true;
@@ -353,20 +373,20 @@ Rectangle {
             readonly property var mineToo: navigation.network && navigation.network.profile || ({})
             readonly property bool away: !!navigation.network && typeof navigation.network.away === "string"
 
-            visible: !!navigation.network
+            visible: !!navigation.network && !navigation.phone
             Layout.fillWidth: true
             Layout.margins: 8
             implicitHeight: 48
             Accessible.role: Accessible.Button
             Accessible.name: navigation.network ? navigation.network.nick + ". " + security.name : ""
             onClicked: mine.popup(0, -mine.height)
-            Menu {
+            ActionMenu {
                 id: mine
-                MenuItem { text: qsTr("My profile…"); onTriggered: navigation.profileRequested() }
-                MenuItem { text: profile.away ? qsTr("Away: %1").arg(navigation.network.away) : qsTr("Away…"); onTriggered: navigation.awayRequested() }
-                MenuItem { text: qsTr("Account and devices…"); onTriggered: navigation.accountRequested() }
-                MenuItem { text: qsTr("Ignored people…"); onTriggered: navigation.ignoredRequested() }
-                MenuItem { text: qsTr("Security…"); onTriggered: navigation.securityRequested() }
+                ActionItem { text: qsTr("My profile…"); onTriggered: navigation.profileRequested() }
+                ActionItem { text: profile.away ? qsTr("Away: %1").arg(navigation.network.away) : qsTr("Away…"); onTriggered: navigation.awayRequested() }
+                ActionItem { text: qsTr("Account and devices…"); onTriggered: navigation.accountRequested() }
+                ActionItem { text: qsTr("Ignored people…"); onTriggered: navigation.ignoredRequested() }
+                ActionItem { text: qsTr("Security…"); onTriggered: navigation.securityRequested() }
             }
 
             background: Rectangle {

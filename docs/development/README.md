@@ -10,6 +10,8 @@
 | `cargo xtask test --suite ferrixd` | Runs against a real ferrixd 1.18.0, which it builds once. `FERRIXD_BIN` names one you have |
 | `cargo xtask smoke` | Starts the app without a screen, to see whether its interface loads |
 | `cargo xtask package <kind>` | Makes a [package](../packaging/README.md) |
+| `cargo xtask regression <commit>` | Measures that commit and this one (with criterion), and fails if something has become much slower |
+| `cargo deny check` | Licenses, sources and known problems of all crates; needs [cargo-deny](https://github.com/EmbarkStudios/cargo-deny) |
 | `cargo xtask translations` | Takes new texts into the translations |
 
 Plain `cargo build` and `cargo test` leave the app out, so that they work
@@ -47,6 +49,8 @@ The colors are in `ui/Theme.qml`; a test checks their contrast. Every text in
 the interface goes through `qsTr`. After a change, run `cargo xtask
 translations` and complete `i18n/de.ts`; a test fails as long as something is
 missing.
+
+How to build it for phones: [phones.md](phones.md).
 
 How fast it is, and how to measure it: [performance.md](performance.md).
 

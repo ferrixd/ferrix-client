@@ -1,0 +1,3 @@
+Ferrix is a native client for IRC, made for ferrixd and useful with any other
+server. It has threads, reactions, files, calls with sound and video, and
+messages that are encrypted from one end to the other.

@@ -66,6 +66,10 @@ pub(crate) mod qobject {
         /// empty one takes it away.
         #[cxx_name = "showPicture"]
         fn show_picture(name: &str, width: u32, height: u32, rgbx: &[u8]);
+
+        /// The pixels of such a picture, and its size; empty if there is none.
+        #[cxx_name = "copyPicture"]
+        fn copy_picture(name: &str, width: &mut u32, height: &mut u32) -> Vec<u8>;
     }
 
     extern "RustQt" {
@@ -110,7 +114,12 @@ pub(crate) mod qobject {
         /// Shows a notification of the system. A click on it opens the
         /// conversation.
         #[qinvokable]
-        fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString);
+        fn notify(self: &Core, conversation: &QString, title: &QString, body: &QString, direct: bool);
+
+        /// Asks the phone for something; see `system.rs`. Nothing if this is
+        /// none.
+        #[qinvokable]
+        fn device(self: &Core, what: &QString, json: &QString) -> QString;
 
         /// Where a link from outside leads, as JSON.
         #[qinvokable]
@@ -123,10 +132,23 @@ pub(crate) mod qobject {
         #[cxx_name = "recoveryCode"]
         fn recovery_code(self: &Core) -> QString;
 
+        /// A QR code with this text, as the address of a picture.
+        #[qinvokable]
+        #[cxx_name = "drawCode"]
+        fn draw_code(self: &Core, text: &QString) -> QString;
+
         /// Whether Ferrix should begin without a window.
         #[qinvokable]
         #[cxx_name = "startsHidden"]
         fn starts_hidden(self: &Core) -> bool;
+
+        /// Whether fingers use it and no mouse.
+        #[qinvokable]
+        fn touch(self: &Core) -> bool;
+
+        /// Lets the device shake shortly, if it can.
+        #[qinvokable]
+        fn buzz(self: &Core);
 
         /// Whether Ferrix starts with the system: `on`, `off`, or `no` if that
         /// is not possible.
@@ -272,6 +294,7 @@ pub struct CoreRust {
 impl Drop for CoreRust {
     fn drop(&mut self) {
         // Without a sender the presenter ends, and with it the connections.
+        crate::system::hang_up();
         self.requests = None;
         if let Some(thread) = self.thread.take() {
             let _ = thread.join();
@@ -285,6 +308,12 @@ impl qobject::Core {
         let models = std::mem::take(&mut *MODELS.lock().unwrap_or_else(PoisonError::into_inner));
         let screen = QtScreen { core: self.qt_thread(), models };
         let (requests, receiver) = mpsc::unbounded_channel();
+        // The system speaks as the interface does, or as the presenter.
+        let (to, core) = (requests.clone(), self.qt_thread());
+        crate::system::listen(move |json| match serde_json::from_str::<Request>(&json) {
+            Ok(request) => drop(to.send(request)),
+            Err(_) => drop(core.queue(move |core| core.happened(QString::from(&json)))),
+        });
         let presenter = Presenter::new(screen, paths.clone());
         let thread = std::thread::Builder::new().name("ferrix-presenter".into()).spawn(move || {
             match tokio::runtime::Builder::new_current_thread().build() {
@@ -340,8 +369,35 @@ impl qobject::Core {
     }
 
     #[allow(clippy::unused_self)]
+    fn draw_code(&self, text: &QString) -> QString {
+        use base64::Engine as _;
+        let code = ferrix_files::code::draw(&text.to_string());
+        let address = code.map(|png| {
+            format!("data:image/png;base64,{}", base64::engine::general_purpose::STANDARD.encode(png))
+        });
+        QString::from(address.as_deref().unwrap_or_default())
+    }
+
+    #[allow(clippy::unused_self)]
     fn starts_hidden(&self) -> bool {
         HIDDEN.get().copied().unwrap_or(false)
+    }
+
+    #[allow(clippy::unused_self)]
+    fn touch(&self) -> bool {
+        // The variable is for trying it on a computer.
+        cfg!(any(target_os = "android", target_os = "ios")) || std::env::var_os("FERRIX_TOUCH").is_some()
+    }
+
+    #[allow(clippy::unused_self)]
+    fn buzz(&self) {
+        crate::system::ask("buzz", &serde_json::json!({}));
+    }
+
+    #[allow(clippy::unused_self)]
+    fn device(&self, what: &QString, json: &QString) -> QString {
+        let with = serde_json::from_str(&json.to_string()).unwrap_or_default();
+        QString::from(crate::system::ask(&what.to_string(), &with).as_deref().unwrap_or_default())
     }
 
     #[allow(clippy::unused_self)]
@@ -385,8 +441,16 @@ impl qobject::Core {
         QString::from(&crate::clock::here().unwrap_or_default())
     }
 
-    fn notify(&self, conversation: &QString, title: &QString, body: &QString) {
+    fn notify(&self, conversation: &QString, title: &QString, body: &QString, direct: bool) {
         let id = conversation.to_string();
+        if cfg!(target_os = "android") {
+            let it = serde_json::json!({
+                "id": id, "title": title.to_string(), "body": body.to_string(), "direct": direct,
+                "answer": true,
+            });
+            crate::system::ask("notify", &it);
+            return;
+        }
         let requests = self.requests.clone();
         let core = self.qt_thread();
         let chosen = {
@@ -577,5 +641,15 @@ impl Screen for QtScreen {
             Some(it) => qobject::show_picture(&name, it.width, it.height, &it.rgbx),
             None => qobject::show_picture(&name, 0, 0, &[]),
         })
+    }
+
+    fn system(&self, what: &str, with: &serde_json::Value) -> Option<String> {
+        crate::system::ask(what, with)
+    }
+
+    fn camera(&self) -> Option<(u32, u32, Vec<u8>)> {
+        let (mut width, mut height) = (0, 0);
+        let pixels = qobject::copy_picture("me/camera", &mut width, &mut height);
+        (!pixels.is_empty()).then_some((width, height, pixels))
     }
 }

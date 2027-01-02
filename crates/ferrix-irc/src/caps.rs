@@ -14,6 +14,8 @@ pub enum Support {
     /// Known, but not asked for: the client could not handle yet what the
     /// server would then send.
     NotYet,
+    /// Not asked for, and that is better so; the file in `docs` says why.
+    Unwanted,
     /// Only information, never asked for.
     Advisory,
 }
@@ -29,10 +31,6 @@ pub struct Known {
 
 const fn used(name: &'static str, needs: &'static [&'static str]) -> Known {
     Known { name, support: Support::Used, needs }
-}
-
-const fn not_yet(name: &'static str) -> Known {
-    Known { name, support: Support::NotYet, needs: &[] }
 }
 
 /// Every capability Ferrix knows.
@@ -61,16 +59,16 @@ pub const KNOWN: &[Known] = &[
     used("draft/channel-rename", &[]),
     used("draft/extended-isupport", &["batch"]),
     used("extended-monitor", &[]),
-    not_yet("no-implicit-names"),
+    Known { name: "no-implicit-names", support: Support::Unwanted, needs: &[] },
     used("draft/metadata-3", &["batch"]),
     used("draft/metadata-2", &["batch"]),
-    not_yet("draft/account-registration"),
+    used("draft/account-registration", &[]),
     used("draft/event-playback", &["draft/chathistory"]),
     used("draft/pre-away", &[]),
-    not_yet("draft/oper-tag"),
+    used("draft/oper-tag", &["message-tags"]),
     used("draft/named-modes", &[]),
-    not_yet("draft/webpush"),
-    not_yet("soju.im/webpush"),
+    used("draft/webpush", &[]),
+    used("soju.im/webpush", &[]),
     used("soju.im/search", &["batch", "labeled-response"]),
     used("draft/bot-cmds", &["batch", "message-tags", "echo-message"]),
     used("draft/bot-tools", &["message-tags"]),
@@ -152,8 +150,15 @@ impl CapSet {
             .iter()
             .filter(|cap| cap.support == Support::Used)
             .filter(|cap| self.offered.contains_key(cap.name) && !self.has(cap.name))
-            // The older draft only where there is no newer one.
-            .filter(|cap| cap.name != "draft/metadata-2" || !self.offered.contains_key("draft/metadata-3"))
+            // The older name only where there is no newer one.
+            .filter(|cap| {
+                let newer = match cap.name {
+                    "draft/metadata-2" => "draft/metadata-3",
+                    "soju.im/webpush" => "draft/webpush",
+                    _ => return true,
+                };
+                !self.offered.contains_key(newer)
+            })
             .filter(|cap| cap.needs.iter().all(|need| self.offered.contains_key(*need)))
             .map(|cap| cap.name)
             .collect()

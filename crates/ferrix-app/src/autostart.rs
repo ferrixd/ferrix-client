@@ -20,7 +20,9 @@ fn program() -> io::Result<String> {
 /// Whether Ferrix can do this here. In a Flatpak, the system would have to be
 /// asked another way.
 pub(crate) fn possible() -> bool {
-    std::env::var_os("FLATPAK_ID").is_none() && program().is_ok()
+    !cfg!(any(target_os = "android", target_os = "ios"))
+        && std::env::var_os("FLATPAK_ID").is_none()
+        && program().is_ok()
 }
 
 #[cfg(windows)]

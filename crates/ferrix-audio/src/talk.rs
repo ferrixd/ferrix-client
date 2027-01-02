@@ -1,6 +1,6 @@
 //! The sound of a call: speaks and hears at the same time.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::thread;
 use std::time::{Duration, Instant};
@@ -25,6 +25,13 @@ const AGAIN: Duration = Duration::from_secs(2);
 /// Louder than this is speech, for a while longer than it lasts.
 const SPEECH: f32 = 0.012;
 const HOLD: Duration = Duration::from_millis(400);
+/// The end of a word is still sent when the key is up or the voice is low, and
+/// so are this many packets from before the voice was loud enough.
+const TAIL: Duration = Duration::from_millis(500);
+const AFTER_KEY: Duration = Duration::from_millis(150);
+const BEFORE: usize = 5;
+/// From loudness to what people see.
+const SCALE: f32 = 5.0;
 
 /// What this device sends.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,11 +59,65 @@ pub enum Heard {
     Trouble(AudioError),
 }
 
+/// When what the microphone hears is sent, while it is on.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub enum Gate {
+    #[default]
+    Open,
+    /// Only what is as loud as this, on the scale of [`Heard::Level`].
+    Voice(f32),
+    /// Nothing, until somebody holds the key to talk.
+    Closed,
+}
+
+/// Lets through what is to be sent.
+#[derive(Debug, Default)]
+struct Door {
+    gate: Gate,
+    until: Option<Instant>,
+    /// What was heard just before it opens.
+    before: VecDeque<(Vec<u8>, u64)>,
+}
+
+impl Door {
+    fn set(&mut self, gate: Gate, now: Instant) {
+        if gate == self.gate {
+            return;
+        }
+        self.until = (self.gate == Gate::Open).then(|| now + AFTER_KEY);
+        self.gate = gate;
+        self.before.clear();
+    }
+
+    /// Whether what is this loud may go out now.
+    fn is_open(&mut self, level: f32, now: Instant) -> bool {
+        if matches!(self.gate, Gate::Voice(least) if level >= least) {
+            self.until = Some(now + TAIL);
+        }
+        self.gate == Gate::Open || self.until.is_some_and(|until| now <= until)
+    }
+
+    /// What goes out with this packet.
+    fn pass(&mut self, packet: Vec<u8>, time: u64, level: f32, now: Instant) -> Vec<(Vec<u8>, u64)> {
+        self.before.push_back((packet, time));
+        if self.is_open(level, now) {
+            return self.before.drain(..).collect();
+        }
+        let keep = if matches!(self.gate, Gate::Voice(_)) { BEFORE } else { 0 };
+        while self.before.len() > keep {
+            self.before.pop_front();
+        }
+        Vec::new()
+    }
+}
+
 #[derive(Debug)]
 enum Command {
     Hear { who: String, packet: Vec<u8>, time: u64 },
     Gone(String),
     Microphone(bool),
+    Gate(Gate),
+    Volume { who: Option<String>, volume: f32 },
     Computer(bool),
     Devices { microphone: String, speaker: String },
 }
@@ -95,6 +156,16 @@ impl Talk {
 
     pub fn microphone(&self, on: bool) {
         self.send(Command::Microphone(on));
+    }
+
+    /// When to send what the microphone hears.
+    pub fn gate(&self, gate: Gate) {
+        self.send(Command::Gate(gate));
+    }
+
+    /// How loud somebody is, or everybody: 1 is as they are.
+    pub fn volume(&self, who: Option<String>, volume: f32) {
+        self.send(Command::Volume { who, volume });
     }
 
     /// Whether to send what the computer plays.
@@ -214,6 +285,9 @@ struct Runner<F> {
     /// that headphones do not switch back and forth.
     wanted: bool,
     muted: bool,
+    door: Door,
+    volume: f32,
+    volumes: BTreeMap<String, f32>,
     computer: bool,
     microphone: Option<Recorder>,
     speaker: Option<(Output, Resampler)>,
@@ -238,6 +312,9 @@ impl<F: Fn(Heard)> Runner<F> {
             names: (microphone, speaker),
             wanted: false,
             muted: true,
+            door: Door::default(),
+            volume: 1.0,
+            volumes: BTreeMap::new(),
             computer: false,
             microphone: None,
             speaker: None,
@@ -297,6 +374,11 @@ impl<F: Fn(Heard)> Runner<F> {
                 self.wanted |= on;
                 self.muted = !on;
             }
+            Command::Gate(gate) => self.door.set(gate, Instant::now()),
+            Command::Volume { who: Some(who), volume } => {
+                self.volumes.insert(who, volume);
+            }
+            Command::Volume { who: None, volume } => self.volume = volume,
             Command::Computer(on) => {
                 self.computer = on;
                 if !on {
@@ -382,7 +464,8 @@ impl<F: Fn(Heard)> Runner<F> {
             }
             let mut mix = [0.0; STEP * 2];
             for (who, voice) in &mut self.voices {
-                if voice.mix(&mut mix, now) > SPEECH {
+                let volume = self.volume * self.volumes.get(who).copied().unwrap_or(1.0);
+                if voice.mix(&mut mix, volume, now) > SPEECH {
                     self.spoke.insert(who.clone(), now);
                 }
             }
@@ -414,19 +497,23 @@ impl<F: Fn(Heard)> Runner<F> {
                 if self.muted {
                     continue;
                 }
-                if level > SPEECH {
-                    self.spoke.insert(self.me.clone(), Instant::now());
-                }
                 self.frames += 1;
                 if self.frames.is_multiple_of(4) {
-                    (self.tell)(Heard::Level((level * 5.0).min(1.0)));
+                    (self.tell)(Heard::Level((level * SCALE).min(1.0)));
                 }
-                // One or two bytes only say that there is silence.
+                let now = Instant::now();
+                if level > SPEECH && self.door.is_open(level * SCALE, now) {
+                    self.spoke.insert(self.me.clone(), now);
+                }
                 match packet {
-                    Ok(packet) if packet.len() > 2 => {
-                        (self.tell)(Heard::Spoken(Spoken::Microphone { packet, time }));
+                    Ok(packet) => {
+                        for (packet, time) in self.door.pass(packet, time, level * SCALE, now) {
+                            // One or two bytes only say that there is silence.
+                            if packet.len() > 2 {
+                                (self.tell)(Heard::Spoken(Spoken::Microphone { packet, time }));
+                            }
+                        }
                     }
-                    Ok(_) => {}
                     Err(error) => tracing::warn!("a packet of sound: {error}"),
                 }
             }
@@ -448,5 +535,39 @@ impl<F: Fn(Heard)> Runner<F> {
             self.speaking = self.spoke.keys().cloned().collect();
             (self.tell)(Heard::Speaking(self.speaking.clone()));
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// The times of what goes out of packets that are this loud, 20
+    /// milliseconds apart.
+    fn sent(door: &mut Door, start: Instant, levels: impl IntoIterator<Item = f32>) -> Vec<u64> {
+        let step = |(time, level): (u64, f32)| {
+            door.pass(vec![1, 2, 3], time, level, start + Duration::from_millis(time * 20))
+        };
+        (0..).zip(levels).flat_map(step).map(|(_, time)| time).collect()
+    }
+
+    #[test]
+    fn a_voice_opens_the_door_and_keeps_its_first_sound() {
+        let (mut door, start) = (Door::default(), Instant::now());
+        door.set(Gate::Voice(0.1), start - Duration::from_secs(1));
+        let levels = (0..100).map(|time| if time == 20 { 0.5 } else { 0.01 });
+        // From a little before to half a second after it.
+        assert_eq!(sent(&mut door, start, levels), (15..=45).collect::<Vec<_>>());
+    }
+
+    #[test]
+    fn nothing_goes_out_while_no_key_is_held() {
+        let (mut door, start) = (Door::default(), Instant::now());
+        assert_eq!(sent(&mut door, start, [0.5; 3]), [0, 1, 2]);
+        // The end of the last word, and no more.
+        door.set(Gate::Closed, start);
+        assert_eq!(sent(&mut door, start, [0.5; 50]), (0..=7).collect::<Vec<_>>());
+        door.set(Gate::Open, start);
+        assert_eq!(sent(&mut door, start, [0.5; 2]), [0, 1]);
     }
 }

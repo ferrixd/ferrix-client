@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="messages">Nachrichten an dich</string>
+    <string name="mentions">Erwähnungen in Channels</string>
+    <string name="calls">Anrufe</string>
+    <string name="running">Ferrix läuft</string>
+    <string name="answer">Antworten</string>
+    <string name="new_message">Eine neue Nachricht</string>
+    <string name="connected">Ferrix bleibt verbunden</string>
+    <string name="in_call">Anruf mit %1$s</string>
+    <string name="calls_you">ruft dich an</string>
+    <string name="calls_in">ruft in %1$s an</string>
+    <string name="refuse">Ablehnen</string>
+    <string name="take">Annehmen</string>
+    <string name="front">Frontkamera</string>
+    <string name="back">Rückkamera</string>
+    <string name="person_title">Ferrix entsperren</string>
+    <string name="person_passphrase">Passphrase benutzen</string>
+</resources>

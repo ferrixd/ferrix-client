@@ -17,7 +17,16 @@ Rectangle {
 
     color: Theme.background
 
+    readonly property bool byPerson: stage === "locked" && Ferrix.device.person === "on"
+    function unlockByPerson() {
+        if (byPerson)
+            Ferrix.askPerson("person-unlock");
+    }
+    onByPersonChanged: unlockByPerson()
+
     function unlock() {
+        if (!isNew && stage !== "locked")
+            return;
         passphrase.problem = "";
         repeated.problem = "";
         if (isNew && Array.from(passphrase.text).length < overview.minPassphrase) {
@@ -39,6 +48,8 @@ Rectangle {
         repeated.text = "";
         if (stage === "new" || stage === "locked")
             passphrase.input.forceActiveFocus();
+        else if (stage === "ready")
+            go.forceActiveFocus();
     }
 
     Connections {
@@ -116,6 +127,7 @@ Rectangle {
             onAccepted: page.unlock()
         }
         TextButton {
+            id: go
             Layout.alignment: Qt.AlignHCenter
             visible: page.stage !== "starting" && page.stage !== "failed"
             enabled: !page.waiting
@@ -123,7 +135,14 @@ Rectangle {
             text: page.stage === "ready" ? qsTr("Add a network") : page.isNew ? qsTr("Continue") : page.waiting ? qsTr("Opening…") : qsTr("Unlock")
             onClicked: page.stage === "ready" ? page.addRequested() : page.unlock()
         }
-        Flow {
+        TextButton {
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.byPerson
+            enabled: !page.waiting
+            text: qsTr("Unlock with finger or face")
+            onClicked: page.unlockByPerson()
+        }
+        Row {
             Layout.alignment: Qt.AlignHCenter
             visible: page.stage === "ready" || page.isNew
             spacing: 8
@@ -153,8 +172,10 @@ Rectangle {
             kind: "danger"
             text: asked ? qsTr("Really delete everything here") : qsTr("Delete everything…")
             onClicked: {
-                if (asked)
+                if (asked) {
+                    Ferrix.askPerson("person-off");
                     Ferrix.ask("wipe", {});
+                }
                 asked = !asked;
             }
         }

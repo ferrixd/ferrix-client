@@ -35,6 +35,7 @@ Pressable {
         font.weight: Font.DemiBold
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
+        elide: Text.ElideRight
     }
     HoverHandler { cursorShape: Qt.PointingHandCursor }
 }
