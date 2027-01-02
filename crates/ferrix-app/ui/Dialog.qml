@@ -12,9 +12,13 @@ Controls.Popup {
     default property alias content: body.data
     property int preferredWidth: 520
 
+    /// On a phone, it comes from below, and is as wide as the screen.
+    readonly property bool low: Ferrix.touch && !!parent && parent.width < 760
+
     parent: Controls.Overlay.overlay
-    anchors.centerIn: parent
-    width: Math.min(preferredWidth, parent ? parent.width - 24 : preferredWidth)
+    x: parent ? Math.round((parent.width - width) / 2) : 0
+    y: parent ? (low ? parent.height - height : Math.round((parent.height - height) / 2)) : 0
+    width: low ? parent.width : Math.min(preferredWidth, parent ? parent.width - 24 : preferredWidth)
     height: Math.min(implicitHeight, parent ? parent.height - 24 : implicitHeight)
     modal: true
     focus: true
@@ -32,9 +36,11 @@ Controls.Popup {
 
     Controls.Overlay.modal: Rectangle { color: Theme.tint(Qt.rgba(0, 0, 0, 1), 0.55) }
     background: Rectangle {
-        radius: 14
+        radius: dialog.low ? 18 : 14
         color: Theme.surface
         border.color: Theme.border
+        border.width: dialog.low ? 0 : 1
+        Rectangle { visible: dialog.low; anchors.bottom: parent.bottom; width: parent.width; height: 20; color: parent.color }
     }
     enter: Transition { NumberAnimation { property: "opacity"; from: 0; to: 1; duration: Theme.duration } }
     exit: Transition { NumberAnimation { property: "opacity"; from: 1; to: 0; duration: Theme.duration } }

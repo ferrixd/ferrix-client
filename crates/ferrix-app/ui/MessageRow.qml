@@ -37,6 +37,8 @@ FocusScope {
         + ".bar { color: " + Theme.secondary + "; } .quote { color: " + Theme.muted + "; padding-left: 8px; } .note { color: " + Theme.muted + "; } th { font-weight: bold; } "
         + ".cc { color: " + Theme.muted + "; } .cs { color: " + Theme.ok + "; } .cn { color: " + Theme.warning + "; } .cw { color: " + Theme.secondary + "; }</style>"
 
+    /// A finger has rested on it.
+    signal held
     signal replyRequested
     signal quoteRequested
     signal forwardRequested
@@ -90,6 +92,12 @@ FocusScope {
     }
 
     HoverHandler { id: hover }
+    TapHandler {
+        enabled: Ferrix.touch && !row.event
+        // Otherwise the text in the row would keep it.
+        grabPermissions: PointerHandler.CanTakeOverFromAnything | PointerHandler.ApprovesTakeOverByAnything
+        onLongPressed: row.held()
+    }
     Rectangle {
         visible: row.activeFocus
         anchors.fill: parent
@@ -283,7 +291,8 @@ FocusScope {
                     visible: row.message.event !== "work" && !(row.message.files.length === 1 && row.message.files[0].encrypted && row.message.text.trim() === row.message.files[0].link)
                     Layout.fillWidth: true
                     readOnly: true
-                    selectByMouse: true
+                    // A finger scrolls, and holds to see what can be done.
+                    selectByMouse: !Ferrix.touch
                     // With the focus here, the shortcuts of the window would
                     // not work, and typing would go nowhere.
                     activeFocusOnPress: false
@@ -385,7 +394,8 @@ FocusScope {
                     active: row.failed || row.message.state === "queued"
                     visible: active
                     Layout.leftMargin: 22
-                    sourceComponent: RowLayout {
+                    Layout.fillWidth: true
+                    sourceComponent: Flow {
                         spacing: 14
                         Repeater {
                             model: [...(row.message.code === "changed" ? [{ name: qsTr("Compare keys"), ask: "key" }] : []), ...(row.failed ? [{ name: qsTr("Send again"), ask: "retry" }] : []), { name: qsTr("Edit"), ask: "edit" }, { name: qsTr("Discard"), ask: "discard" }]
@@ -479,7 +489,7 @@ FocusScope {
             // --- what can be done with it ---
             // Only made when it is needed: the menus in it take longer than everything else here.
             Loader {
-                active: (hover.hovered || row.activeFocus || row.busy) && !row.event
+                active: !Ferrix.touch && (hover.hovered || row.activeFocus || row.busy) && !row.event
                 visible: active
                 anchors.right: parent.right
                 anchors.rightMargin: 14

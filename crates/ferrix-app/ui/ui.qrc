@@ -33,6 +33,9 @@
     <file>GalleryDialog.qml</file>
         <file>HelpDialog.qml</file>
     <file>KeysDialog.qml</file>
+    <file>MessageSheet.qml</file>
+    <file>PhoneBar.qml</file>
+    <file>PhonePages.qml</file>
     <file>SetupDialog.qml</file>
         <file>Shortcuts.qml</file>
     <file>Pressable.qml</file>
@@ -62,6 +65,8 @@
     <file>NetworkDialog.qml</file>
     <file>Passkeys.qml</file>
     <file>PersonDialog.qml</file>
+    <file>Sheet.qml</file>
+    <file>SheetItem.qml</file>
     <file>VideoDialog.qml</file>
     <file>VideoPlayer.qml</file>
     <file>Phone.qml</file>

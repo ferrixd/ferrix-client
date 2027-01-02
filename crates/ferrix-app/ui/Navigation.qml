@@ -21,6 +21,8 @@ Rectangle {
     signal staffRequested
     /// Whether the administration is open.
     property bool staff: false
+    /// On a phone, what is below has a view of its own.
+    property bool phone: false
     /// Something was chosen: in a narrow window, the conversation comes up.
     signal chosen
 
@@ -269,7 +271,7 @@ Rectangle {
 
                     x: 8
                     width: parent.width - 16
-                    height: Theme.fontSize + (Theme.modern ? 19 : 11)
+                    height: Theme.fontSize + (Ferrix.touch ? 31 : Theme.modern ? 19 : 11)
                     text: server ? qsTr("Server messages") : entry.conversation.name || ""
                     Accessible.role: Accessible.ListItem
                     Accessible.name: entry.conversation.unread > 0 ? qsTr("%1, unread: %2").arg(text).arg(entry.conversation.unread) : text
@@ -342,6 +344,10 @@ Rectangle {
                             loud: !entry.conversation.muted && (entry.conversation.mentions > 0 || entry.conversation.kind === "direct")
                         }
                     }
+                    onPressAndHold: {
+                        if (Ferrix.touch && !server)
+                            place.begin(entry.conversation);
+                    }
                     Keys.onPressed: event => {
                         if (!server && (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier))) {
                             event.accepted = true;
@@ -367,7 +373,7 @@ Rectangle {
             readonly property var mineToo: navigation.network && navigation.network.profile || ({})
             readonly property bool away: !!navigation.network && typeof navigation.network.away === "string"
 
-            visible: !!navigation.network
+            visible: !!navigation.network && !navigation.phone
             Layout.fillWidth: true
             Layout.margins: 8
             implicitHeight: 48

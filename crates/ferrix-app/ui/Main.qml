@@ -11,7 +11,13 @@ ApplicationWindow {
     /// In a narrow window, only one pane is visible.
     readonly property bool narrow: width < 760
     readonly property bool roomy: width >= 1040
-    property bool showsList: false
+    /// The few views of a phone, one at a time.
+    readonly property bool phone: narrow && Ferrix.touch
+    /// Which of its main views a phone shows: `chats`, `servers`, `calls`, `me`.
+    property string tab: "chats"
+    /// Whether that is one of the others than the conversations.
+    readonly property bool paged: phone && showsList && tab !== "chats"
+    property bool showsList: Ferrix.touch
     property bool quits: false
     /// A link that came before the networks were there.
     property var place: null
@@ -63,6 +69,11 @@ ApplicationWindow {
     }
     onClosing: close => {
         conversation.saveDraft();
+        // This is the button of Android to go back.
+        if (Ferrix.touch && goBack()) {
+            close.accepted = false;
+            return;
+        }
         if (quits || !Ferrix.tray || !Ferrix.settings.general.background)
             return;
         close.accepted = false;
@@ -315,13 +326,56 @@ ApplicationWindow {
         }
     }
 
+    PhoneBar {
+        id: phoneBar
+        // The keyboard needs the room.
+        visible: window.phone && window.ready && !conversation.writing
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.bottom: parent.bottom
+        tab: window.tab
+        onChosen: tab => {
+            conversation.saveDraft();
+            window.tab = tab;
+            window.side = "";
+            window.staff = false;
+            window.showsList = true;
+        }
+    }
+
     RowLayout {
+        id: panes
         anchors.fill: parent
+        anchors.bottomMargin: phoneBar.visible ? phoneBar.height : 0
         spacing: 0
         visible: window.ready
 
+        // From one main view to the next.
+        DragHandler {
+            property real last: 0
+            enabled: window.phone && (window.showsList || window.side !== "")
+            target: null
+            yAxis.enabled: false
+            acceptedDevices: PointerDevice.AllDevices
+            onActiveTranslationChanged: if (active) last = activeTranslation.x
+            onActiveChanged: {
+                if (active)
+                    return;
+                const by = last > 70 ? -1 : last < -70 ? 1 : 0;
+                last = 0;
+                if (by === 0)
+                    return;
+                if (!window.showsList) {
+                    if (by < 0)
+                        window.goBack();
+                    return;
+                }
+                const tabs = phoneBar.tabs.map(tab => tab.key);
+                window.tab = tabs[Math.max(0, Math.min(tabs.length - 1, tabs.indexOf(window.tab) + by))];
+            }
+        }
         ServerBar {
-            visible: !window.narrow || window.showsList
+            visible: !window.narrow || (window.showsList && !window.phone)
             Layout.fillHeight: true
             onAddRequested: networkDialog.begin(null)
             onSettingsRequested: settingsDialog.open()
@@ -333,7 +387,7 @@ ApplicationWindow {
             }
         }
         Navigation {
-            visible: window.narrow ? window.showsList : Ferrix.settings.interface.show_list !== false
+            visible: window.narrow ? window.showsList && !window.paged : Ferrix.settings.interface.show_list !== false
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
             Layout.preferredWidth: window.listWidth
@@ -349,7 +403,29 @@ ApplicationWindow {
             onChannelsRequested: channelsDialog.begin("")
             onFolderRequested: conversation => folderDialog.begin(conversation)
             staff: window.staff
+            phone: window.phone
             onStaffRequested: window.showStaff()
+        }
+        PhonePages {
+            visible: window.paged
+            Layout.fillHeight: true
+            Layout.fillWidth: true
+            tab: window.tab
+            onNetworkChosen: window.tab = "chats"
+            onConversationChosen: window.showsList = false
+            onAddRequested: networkDialog.begin(null)
+            onEditRequested: networkDialog.begin(Ferrix.network)
+            onInboxRequested: {
+                window.showsList = false;
+                window.side = "inbox";
+            }
+            onProfileRequested: profileDialog.begin()
+            onAwayRequested: awayDialog.begin()
+            onAccountRequested: accountDialog.begin()
+            onIgnoredRequested: ignoredDialog.begin()
+            onSecurityRequested: securityDialog.open()
+            onSettingsRequested: settingsDialog.open()
+            onLockRequested: window.lock()
         }
         Divider {
             visible: !window.narrow && Ferrix.settings.interface.show_list !== false
@@ -379,6 +455,7 @@ ApplicationWindow {
             Layout.fillWidth: true
             Layout.fillHeight: true
             narrow: window.narrow
+            phone: window.phone
             side: window.side
             onBackRequested: window.showsList = true
             onSideRequested: side => window.toggleSide(side)
@@ -669,6 +746,28 @@ ApplicationWindow {
         if (narrow)
             side = "";
         staff = true;
+    }
+
+    /// One step back, as the button or the gesture of a phone means it. False
+    /// if there is nothing to go back to.
+    function goBack() {
+        if (!narrow || !ready)
+            return false;
+        if (side !== "") {
+            side = "";
+        } else if (staff) {
+            staff = false;
+            showsList = true;
+        } else if (!showsList) {
+            conversation.saveDraft();
+            showsList = true;
+            tab = "chats";
+        } else if (tab !== "chats" && phone) {
+            tab = "chats";
+        } else {
+            return false;
+        }
+        return true;
     }
 
     function closeCurrent() {

@@ -29,6 +29,8 @@ Item {
     /// Whether there is an icon next to the clock.
     property bool tray: false
     readonly property bool startsHidden: core.startsHidden()
+    /// Whether fingers use it and no mouse.
+    readonly property bool touch: core.touch()
 
     /// The commands of the bots here.
     readonly property var bots: core.bots ? JSON.parse(core.bots) : []
@@ -99,6 +101,11 @@ Item {
         marks.attach("marks");
         core.useLanguage(language);
         core.start();
+    }
+
+    /// A short shake, where the device can do that.
+    function buzz() {
+        core.buzz();
     }
 
     function ask(what, details) {

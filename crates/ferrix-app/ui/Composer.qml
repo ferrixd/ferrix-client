@@ -50,7 +50,9 @@ ColumnLayout {
             input.text = event.draft;
             draftTimer.stop();
             input.cursorPosition = input.length;
-            input.forceActiveFocus();
+            // On a phone, the keyboard would cover half of it.
+            if (!Ferrix.touch)
+                input.forceActiveFocus();
         }
     }
 

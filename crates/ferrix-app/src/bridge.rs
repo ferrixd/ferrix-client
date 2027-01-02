@@ -137,6 +137,14 @@ pub(crate) mod qobject {
         #[cxx_name = "startsHidden"]
         fn starts_hidden(self: &Core) -> bool;
 
+        /// Whether fingers use it and no mouse.
+        #[qinvokable]
+        fn touch(self: &Core) -> bool;
+
+        /// Lets the device shake shortly, if it can.
+        #[qinvokable]
+        fn buzz(self: &Core);
+
         /// Whether Ferrix starts with the system: `on`, `off`, or `no` if that
         /// is not possible.
         #[qinvokable]
@@ -361,6 +369,18 @@ impl qobject::Core {
     #[allow(clippy::unused_self)]
     fn starts_hidden(&self) -> bool {
         HIDDEN.get().copied().unwrap_or(false)
+    }
+
+    #[allow(clippy::unused_self)]
+    fn touch(&self) -> bool {
+        // The variable is for trying it on a computer.
+        cfg!(any(target_os = "android", target_os = "ios")) || std::env::var_os("FERRIX_TOUCH").is_some()
+    }
+
+    #[allow(clippy::unused_self)]
+    fn buzz(&self) {
+        #[cfg(target_os = "android")]
+        crate::android::buzz();
     }
 
     #[allow(clippy::unused_self)]

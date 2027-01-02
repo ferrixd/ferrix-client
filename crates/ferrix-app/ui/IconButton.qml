@@ -10,12 +10,12 @@ Pressable {
     property color color: Theme.muted
     property int size: 20
 
-    implicitWidth: size + 16
-    implicitHeight: size + 16
+    implicitWidth: size + (Ferrix.touch ? 24 : 16)
+    implicitHeight: implicitWidth
     focusPolicy: Qt.TabFocus
     Accessible.role: Accessible.Button
     Accessible.name: text
-    ToolTip.visible: (hovered || visualFocus) && text !== ""
+    ToolTip.visible: !Ferrix.touch && (hovered || visualFocus) && text !== ""
     ToolTip.delay: 600
     ToolTip.text: text
 
