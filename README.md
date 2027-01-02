@@ -108,5 +108,7 @@ cargo run -p ferrix-cli -- --help
 
 ## License
 
-Not decided yet. Until there is a license file, the usual copyright applies.
-[What the decision depends on](docs/development/README.md#license).
+Ferrix is under the [MIT license](LICENSE-MIT) or the
+[Apache License 2.0](LICENSE-APACHE), whichever you prefer. What you contribute
+is under both as well. [Parts made by others](docs/development/README.md#license),
+such as Qt, have licenses of their own.

@@ -6,8 +6,7 @@ Name:           ferrix
 Version:        %{ferrix_version}
 Release:        1%{?dist}
 Summary:        Chat on IRC
-# There is no decision yet; see the README.
-License:        LicenseRef-Undecided
+License:        MIT OR Apache-2.0
 URL:            https://github.com/ferrixd/ferrix-client
 Requires:       qt6-qtdeclarative%{?_isa}
 Requires:       qt6-qtwayland%{?_isa}

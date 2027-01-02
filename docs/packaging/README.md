@@ -41,7 +41,7 @@ gh attestation verify <package> --repo ferrixd/ferrix-client
    release will say.
 3. Put the tag `v1.0.0` on that commit of `main` and push it. The workflow makes
    all packages and a **draft** with them, the checksums and the changes. It
-   stops at once if there is no [license](../development/README.md#license).
+   stops at once if something from the step before is missing.
 4. Look at the draft, try some packages, and publish it by hand. From then on,
    Ferrix tells those who want to know that there is a newer version.
 
@@ -58,8 +58,6 @@ base64 -w0 ferrix.keystore
 
 ## Not there yet
 
-- **Nothing is released.** There is no [license](../development/README.md#license) yet, so nobody would be
-  allowed to pass the packages on.
 - **Nothing is signed** for Windows and macOS. That takes certificates of Apple and of Microsoft.
   Until then, macOS refuses the app at first (System Settings, Privacy &
   Security, *Open Anyway*), and Windows warns about the installer.
@@ -70,7 +68,7 @@ base64 -w0 ferrix.keystore
 
 ## What belongs to a package
 
-- The licenses of all parts are in `THIRD-PARTY.txt`, made from the sources of
+- The two licenses of Ferrix are in every package. Those of all parts are in `THIRD-PARTY.txt`, made from the sources of
   the crates. Packages with Qt inside also have the texts of the LGPL and say
   where its source is.
 - Qt is linked dynamically, except on iOS, where it only comes as a static

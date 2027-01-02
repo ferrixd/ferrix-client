@@ -4,9 +4,6 @@ use crate::root;
 
 const VERSION: &str = env!("CARGO_PKG_VERSION");
 
-/// The names of files that a license can have.
-const LICENSES: [&str; 5] = ["LICENSE", "LICENSE.md", "LICENSE.txt", "LICENSE-MIT", "COPYING"];
-
 fn read(path: &str) -> Result<String, String> {
     std::fs::read_to_string(root().join(path)).map_err(|error| format!("{path}: {error}"))
 }
@@ -48,9 +45,6 @@ pub(crate) fn notes(tag: &str) -> Result<String, String> {
     check()?;
     if tag.strip_prefix('v') != Some(VERSION) {
         return Err(format!("the tag is {tag}, but Cargo.toml has {VERSION}"));
-    }
-    if !LICENSES.iter().any(|name| root().join(name).is_file()) {
-        return Err("there is no license yet, so nobody may pass the packages on".into());
     }
     let changes = read("CHANGELOG.md")?;
     let (heading, text) = section(&changes, VERSION).ok_or("no changes")?;

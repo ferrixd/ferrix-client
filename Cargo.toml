@@ -25,6 +25,7 @@ edition = "2024"
 rust-version = "1.95"
 repository = "https://github.com/ferrixd/ferrix-client"
 authors = ["ferrixd contributors"]
+license = "MIT OR Apache-2.0"
 publish = false
 
 [workspace.lints.rust]

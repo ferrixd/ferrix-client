@@ -2,7 +2,7 @@
 <component type="desktop-application">
   <id>chat.ferrix.Ferrix</id>
   <metadata_license>CC0-1.0</metadata_license>
-  <project_license>LicenseRef-proprietary=https://github.com/ferrixd/ferrix-client#license</project_license>
+  <project_license>MIT OR Apache-2.0</project_license>
   <name>Ferrix</name>
   <developer id="chat.ferrix">
     <name>ferrixd contributors</name>

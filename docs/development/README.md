@@ -56,9 +56,9 @@ How fast it is, and how to measure it: [performance.md](performance.md).
 
 ## License
 
-The project has no license yet. These points matter for the decision:
+Ferrix is under MIT OR Apache-2.0, like ferrixd and the parser it takes from
+there. The parts made by others keep their own licenses:
 
-- ferrixd is under MIT OR Apache-2.0, and so is the parser that Ferrix uses.
 - The Rust dependencies are under permissive licenses, apart from one under
   MPL-2.0 (`cargo tree -p ferrix-app -f "{p} {l}"` lists all). SQLCipher has a
   BSD license and OpenSSL 3 has Apache-2.0; both ask for a notice.

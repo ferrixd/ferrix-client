@@ -11,8 +11,10 @@ MAINTAINER=	ports@FreeBSD.org
 COMMENT=	Native IRC client for ferrixd and any other server
 WWW=		https://github.com/ferrixd/ferrix-client
 
-# There is none yet; a port needs one.
-LICENSE=	NONE
+LICENSE=	APACHE20 MIT
+LICENSE_COMB=	dual
+LICENSE_FILE_APACHE20=	${WRKSRC}/LICENSE-APACHE
+LICENSE_FILE_MIT=	${WRKSRC}/LICENSE-MIT
 
 BUILD_DEPENDS=	cmake:devel/cmake-core \
 		gmake:devel/gmake

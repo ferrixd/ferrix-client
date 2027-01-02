@@ -21,6 +21,16 @@ fn ui() -> PathBuf {
 pub(super) fn deb(work: &Path, out: &Path) -> Result<String, String> {
     let root = work.join("root");
     usual(&root, "usr", false)?;
+    let mit = read(&crate::root().join("LICENSE-MIT"))?;
+    write(
+        &root.join("usr/share/doc/ferrix/copyright"),
+        format!(
+            "Ferrix: https://github.com/ferrixd/ferrix-client\n\n\
+             Under the MIT license, or the Apache License 2.0, whichever you prefer.\n\
+             The latter is in /usr/share/common-licenses/Apache-2.0.\n\
+             What is inside from others is in THIRD-PARTY.txt next to this file.\n\n{mit}"
+        ),
+    )?;
     let arch = output(Command::new("dpkg").arg("--print-architecture"))?.trim().to_owned();
     // It wants to see a source package.
     write(&work.join("debian/control"), "Source: ferrix\n\nPackage: ferrix\nArchitecture: any\n")?;

@@ -32,7 +32,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
-      - name: Everything is there for this version
+      - name: The version and its description fit
         if: startsWith(github.ref, 'refs/tags/v')
         run: cargo xtask release "$GITHUB_REF_NAME"
 
