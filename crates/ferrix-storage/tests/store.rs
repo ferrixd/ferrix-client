@@ -182,7 +182,8 @@ fn a_database_of_version_1_is_brought_up_to_date() {
     let db = rusqlite::Connection::open(&path).unwrap();
     db.pragma_update(None, "key", format!("x'{}'", "07".repeat(32))).unwrap();
     db.execute_batch(
-        "DROP TABLE outbox; DROP TABLE bookmarks; ALTER TABLE buffers DROP COLUMN favorite;
+        "DROP TABLE secrets; ALTER TABLE networks DROP COLUMN certificate;
+         DROP TABLE outbox; DROP TABLE bookmarks; ALTER TABLE buffers DROP COLUMN favorite;
          ALTER TABLE buffers DROP COLUMN folder; ALTER TABLE buffers DROP COLUMN archived;
          ALTER TABLE buffers DROP COLUMN muted; DROP TRIGGER messages_changed; DROP TABLE keys; ALTER TABLE messages DROP COLUMN sealed;
          ALTER TABLE messages DROP COLUMN seal; ALTER TABLE buffers DROP COLUMN channel_key; ALTER TABLE messages DROP COLUMN voice; DROP TABLE ignored; PRAGMA user_version = 1;",

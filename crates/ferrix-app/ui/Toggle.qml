@@ -10,6 +10,7 @@ AbstractButton {
     property string hint
 
     checkable: true
+    opacity: enabled ? 1 : 0.5
     Layout.fillWidth: true
     implicitHeight: content.implicitHeight + 12
     Accessible.role: Accessible.CheckBox

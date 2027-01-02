@@ -99,11 +99,16 @@ fn address(paths: &Paths) -> String {
 }
 
 fn paths(data: Option<PathBuf>) -> Option<Paths> {
+    let downloads = files::downloads();
     if let Some(dir) = data {
-        return Some(Paths { settings: dir.join("settings.toml"), data: dir });
+        return Some(Paths { settings: dir.join("settings.toml"), data: dir, downloads });
     }
     let dirs = directories::ProjectDirs::from("chat", "Ferrix", "Ferrix")?;
-    Some(Paths { settings: dirs.config_dir().join("settings.toml"), data: dirs.data_local_dir().to_owned() })
+    Some(Paths {
+        settings: dirs.config_dir().join("settings.toml"),
+        data: dirs.data_local_dir().to_owned(),
+        downloads,
+    })
 }
 
 fn run(address: &str, link: &str) -> ExitCode {

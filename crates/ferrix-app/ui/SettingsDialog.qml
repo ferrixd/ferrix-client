@@ -11,7 +11,42 @@ Dialog {
     title: qsTr("Settings")
     preferredWidth: 620
 
-    onAboutToShow: autostart.start = Ferrix.autostart()
+    readonly property bool isProtected: Ferrix.overview.protected === true
+    signal passphraseRequested(string goal)
+    signal dataRequested
+
+    readonly property var proxyNow: settings.network ? settings.network.proxy : { kind: "none", address: "", user: "", all: true }
+    /// What is chosen here. It is used only once the address is there.
+    property string proxyKind: "none"
+    readonly property bool proxyFits: /^(\[[0-9a-fA-F:.]+\]|[^\s:\/@\[\]]+):\d{1,5}$/.test(proxyAddress.text.trim()) && Number(proxyAddress.text.trim().replace(/^.*:/, "")) > 0 && Number(proxyAddress.text.trim().replace(/^.*:/, "")) < 65536
+    readonly property bool proxyChanged: proxyKind !== proxyNow.kind || proxyAddress.text.trim() !== proxyNow.address || proxyAll.checked !== proxyNow.all || proxyPassword.text !== "" || (proxyKind === "socks5" && proxyUser.text.trim() !== proxyNow.user)
+
+    function useProxy(kind) {
+        proxyKind = kind;
+        if (kind === "none")
+            Ferrix.change({ network: { proxy: Object.assign({}, proxyNow, { kind: "none" }) } });
+        else if (!proxyAddress.text && kind === "tor")
+            proxyAddress.text = "127.0.0.1:9050";
+    }
+    function saveProxy() {
+        if (!proxyFits || !proxyChanged)
+            return;
+        // First the password, so that the first try has it already.
+        if (proxyPassword.text || !proxyUser.text.trim())
+            Ferrix.ask("proxy-password", { password: proxyPassword.text });
+        proxyPassword.text = "";
+        Ferrix.change({ network: { proxy: { kind: proxyKind, address: proxyAddress.text.trim(), user: proxyKind === "socks5" ? proxyUser.text.trim() : "", all: proxyAll.checked } } });
+    }
+
+    onAboutToShow: {
+        autostart.start = Ferrix.autostart();
+        proxyKind = proxyNow.kind;
+        proxyAddress.text = proxyNow.address;
+        proxyUser.text = proxyNow.user;
+        proxyPassword.text = "";
+        proxyAll.checked = proxyNow.all;
+    }
+    onClosed: proxyPassword.text = ""
 
     component Heading: Label {
         Layout.topMargin: 8
@@ -83,6 +118,7 @@ Dialog {
         text: qsTr("Show previews of links")
         hint: qsTr("They come from the server. Ferrix itself does not ask other sites.")
         checked: dialog.settings.interface.link_previews === true
+        enabled: !Ferrix.strict
         onClicked: Ferrix.change({ interface: { link_previews: checked } })
     }
     Choice {
@@ -95,26 +131,43 @@ Dialog {
 
     Heading { text: qsTr("Privacy") }
     Toggle {
+        text: qsTr("Tell others as little as possible")
+        hint: qsTr("Nobody sees that you write or what you have read, no picture in a message loads by itself, the search stays here, and notifications do not show the text. This does not make you anonymous: the server still knows your address, unless you use Tor.")
+        checked: Ferrix.strict
+        onClicked: Ferrix.change({ privacy: { strict: checked } })
+    }
+    Toggle {
+        text: qsTr("Load pictures in messages by itself")
+        hint: qsTr("From your own server. Otherwise each one waits for a click.")
+        checked: !!dialog.settings.privacy && dialog.settings.privacy.load_pictures === true
+        enabled: !Ferrix.strict
+        onClicked: Ferrix.change({ privacy: { load_pictures: checked } })
+    }
+    Toggle {
         text: qsTr("Show others that I am writing")
         checked: !!dialog.settings.privacy && dialog.settings.privacy.typing_indicators
+        enabled: !Ferrix.strict
         onClicked: Ferrix.change({ privacy: { typing_indicators: checked } })
     }
     Toggle {
         text: qsTr("Share what I have read with my other devices")
         hint: qsTr("The server then knows it as well.")
         checked: !!dialog.settings.privacy && dialog.settings.privacy.sync_read_markers
+        enabled: !Ferrix.strict
         onClicked: Ferrix.change({ privacy: { sync_read_markers: checked } })
     }
     Toggle {
         text: qsTr("Load pictures from other sites")
         hint: qsTr("Those sites then learn your IP address. Without this, Ferrix asks before each one.")
         checked: !!dialog.settings.privacy && dialog.settings.privacy.external_media === true
+        enabled: !Ferrix.strict
         onClicked: Ferrix.change({ privacy: { external_media: checked } })
     }
     Toggle {
         text: qsTr("Search only on this device")
         hint: qsTr("Otherwise the servers that can do it search as well, and learn what you look for.")
         checked: !!dialog.settings.privacy && dialog.settings.privacy.local_search === true
+        enabled: !Ferrix.strict
         onClicked: Ferrix.change({ privacy: { local_search: checked } })
     }
     Choice {
@@ -123,6 +176,45 @@ Dialog {
         value: dialog.settings.storage ? dialog.settings.storage.history_retention_days : 90
         options: [{ value: 7, name: qsTr("7 days") }, { value: 30, name: qsTr("30 days") }, { value: 90, name: qsTr("90 days") }, { value: 365, name: qsTr("1 year") }, { value: 0, name: qsTr("Always") }]
         onChosen: value => Ferrix.change({ storage: { history_retention_days: value } })
+    }
+
+    TextButton { text: qsTr("My data on this device…"); onClicked: { dialog.close(); dialog.dataRequested(); } }
+
+    Heading { text: qsTr("Way to the servers") }
+    Choice {
+        label: qsTr("Proxy")
+        hint: qsTr("Behind it, servers see its address and not yours. The names of the servers are looked up there as well. Calls are off on such a network, because they would show your address.")
+        value: dialog.proxyKind
+        options: [{ value: "none", name: qsTr("No proxy") }, { value: "tor", name: "Tor" }, { value: "socks5", name: "SOCKS5" }]
+        onChosen: value => dialog.useProxy(value)
+    }
+    ColumnLayout {
+        visible: dialog.proxyKind !== "none"
+        spacing: 10
+        Field {
+            id: proxyAddress
+            label: qsTr("Address of the proxy")
+            placeholder: "127.0.0.1:9050"
+            hint: dialog.proxyKind === "tor" ? qsTr("Tor has to run on this computer. The Tor Browser listens at 127.0.0.1:9150, the service at 127.0.0.1:9050. Each network gets its own way through Tor.") : ""
+            problem: dialog.proxyFits || !text ? "" : qsTr("A host and a port, such as 127.0.0.1:9050")
+            onAccepted: dialog.saveProxy()
+        }
+        RowLayout {
+            visible: dialog.proxyKind === "socks5"
+            spacing: 10
+            Field { id: proxyUser; label: qsTr("User"); hint: qsTr("Empty if it wants none."); onAccepted: dialog.saveProxy() }
+            Field { id: proxyPassword; label: qsTr("Password"); secret: true; placeholder: dialog.proxyNow.user ? qsTr("unchanged") : ""; onAccepted: dialog.saveProxy() }
+        }
+        Toggle {
+            id: proxyAll
+            text: qsTr("For all networks")
+            hint: qsTr("Otherwise only for those that say so in their own settings.")
+        }
+        RowLayout {
+            spacing: 10
+            TextButton { text: qsTr("Use this proxy"); kind: "primary"; enabled: dialog.proxyFits && dialog.proxyChanged; onClicked: dialog.saveProxy() }
+            Label { Layout.fillWidth: true; color: dialog.proxyChanged ? Theme.warning : Theme.ok; text: dialog.proxyChanged ? qsTr("Not in use yet.") : qsTr("In use.") }
+        }
     }
 
     Heading { text: qsTr("Calls") }
@@ -146,6 +238,21 @@ Dialog {
     CallDevices {}
 
     Heading { text: qsTr("Security") }
+    Flow {
+        Layout.fillWidth: true
+        spacing: 8
+        TextButton { text: dialog.isProtected ? qsTr("Change the passphrase…") : qsTr("Set a passphrase…"); onClicked: dialog.passphraseRequested("set") }
+        TextButton { visible: dialog.isProtected; text: qsTr("Remove the passphrase…"); onClicked: dialog.passphraseRequested("remove") }
+    }
+    Choice {
+        label: qsTr("Lock Ferrix when nobody uses it")
+        hint: dialog.isProtected ? qsTr("While it is locked, Ferrix is not connected, and its database is closed. This never happens during a call.") : qsTr("This needs a passphrase.")
+        enabled: dialog.isProtected
+        opacity: enabled ? 1 : 0.5
+        value: dialog.settings.security ? dialog.settings.security.lock_after_minutes : 0
+        options: [{ value: 0, name: qsTr("Never") }, { value: 5, name: qsTr("5 minutes") }, { value: 15, name: qsTr("15 minutes") }, { value: 60, name: qsTr("1 hour") }]
+        onChosen: value => Ferrix.change({ security: { lock_after_minutes: value } })
+    }
     Label {
         Layout.fillWidth: true
         text: qsTr("These apply from the next connection on.")

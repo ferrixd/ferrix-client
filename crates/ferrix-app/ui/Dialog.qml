@@ -25,6 +25,11 @@ Controls.Popup {
     onAboutToShow: contentItem.forceActiveFocus()
     onVisibleChanged: Ferrix.dialogs += visible ? 1 : -1
 
+    Connections {
+        target: Ferrix
+        function onLocked() { dialog.close(); }
+    }
+
     Controls.Overlay.modal: Rectangle { color: Theme.tint(Qt.rgba(0, 0, 0, 1), 0.55) }
     background: Rectangle {
         radius: 14

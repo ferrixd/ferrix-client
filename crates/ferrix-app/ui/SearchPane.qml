@@ -34,6 +34,7 @@ Rectangle {
 
     Connections {
         target: Ferrix
+        function onLocked() { input.text = ""; pane.found = -1; }
         function onHappened(event) {
             if (event.what === "found" && event.query === input.text)
                 pane.found = event.count;

@@ -4,6 +4,19 @@ use ferrix_auth::Method;
 use ferrix_network::{ConnectError, Distrust, Fingerprint};
 use serde::{Deserialize, Serialize};
 
+/// Which way to take to a network.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Route {
+    /// As the settings say for all networks.
+    #[default]
+    Default,
+    /// Never through the proxy.
+    Direct,
+    /// Through the proxy, or not at all.
+    Proxy,
+}
+
 /// A network as the person set it up. The password is kept apart.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -16,12 +29,12 @@ pub struct NetworkConfig {
     /// The only certificate to accept, for servers with a self-signed one.
     pub pin: Option<Fingerprint>,
     pub ca_file: Option<PathBuf>,
-    pub client_certificate: Option<PathBuf>,
     pub nick: String,
     pub realname: String,
     /// Empty for a guest.
     pub account: String,
     pub method: Method,
+    pub route: Route,
     /// Connect when Ferrix starts.
     pub autoconnect: bool,
 }
@@ -35,11 +48,11 @@ impl Default for NetworkConfig {
             tls: true,
             pin: None,
             ca_file: None,
-            client_certificate: None,
             nick: String::new(),
             realname: String::new(),
             account: String::new(),
             method: Method::Auto,
+            route: Route::Default,
             autoconnect: true,
         }
     }
@@ -59,6 +72,14 @@ pub enum Problem {
     },
     /// No TLS connection that is good enough.
     Tls(String),
+    /// The proxy is the problem, and not the server behind it.
+    Proxy(String),
+    /// This network can only be reached through a proxy, and none is set up.
+    NeedsProxy,
+    /// There is a login, but no password for it.
+    PasswordMissing,
+    /// The login needs a client certificate, and there is none.
+    CertificateMissing,
     /// A connection without TLS, which the settings forbid.
     PlaintextForbidden,
     /// A file or a value in the settings of the network is no good.
@@ -82,7 +103,12 @@ impl Problem {
     pub const fn is_permanent(&self) -> bool {
         !matches!(
             self,
-            Self::HostNotFound | Self::Unreachable(_) | Self::Timeout | Self::Tls(_) | Self::Lost(_)
+            Self::HostNotFound
+                | Self::Unreachable(_)
+                | Self::Timeout
+                | Self::Tls(_)
+                | Self::Proxy(_)
+                | Self::Lost(_)
         )
     }
 }
@@ -95,6 +121,8 @@ impl From<ConnectError> for Problem {
             ConnectError::Timeout => Self::Timeout,
             ConnectError::Certificate { reason, fingerprint } => Self::Certificate { reason, fingerprint },
             ConnectError::Tls(text) => Self::Tls(text),
+            ConnectError::Proxy(text) => Self::Proxy(text),
+            ConnectError::Onion => Self::NeedsProxy,
             ConnectError::Policy(text) => Self::Settings(text),
         }
     }

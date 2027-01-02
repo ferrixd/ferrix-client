@@ -392,6 +392,10 @@ fn problem(problem: &Problem) -> Value {
             });
         }
         Problem::Tls(text) => ("tls", text.as_str()),
+        Problem::Proxy(text) => ("proxy", text.as_str()),
+        Problem::NeedsProxy => ("needs-proxy", ""),
+        Problem::PasswordMissing => ("password-missing", ""),
+        Problem::CertificateMissing => ("certificate-missing", ""),
         Problem::PlaintextForbidden => ("plaintext-forbidden", ""),
         Problem::Settings(text) => ("settings", text.as_str()),
         Problem::LoginRefused(text) => ("login-refused", text.as_str()),
@@ -441,5 +445,7 @@ pub(super) fn network(network: &NetworkView) -> Value {
         "commands": network.commands,
         "files": network.files,
         "keys": network.keys,
+        "certificate": network.certificate.map(|f| f.to_string()),
+        "proxied": network.proxied,
     })
 }

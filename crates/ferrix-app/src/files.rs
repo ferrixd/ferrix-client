@@ -19,8 +19,12 @@ use crate::request;
 const MOST: usize = 3;
 
 /// The file behind `file:///…`, as the toolkit names it.
+pub(crate) fn path(address: &str) -> Option<PathBuf> {
+    url::Url::parse(address).ok()?.to_file_path().ok()
+}
+
 pub(crate) fn from_address(address: &str) -> Option<Source> {
-    Some(Source::Path(url::Url::parse(address).ok()?.to_file_path().ok()?))
+    path(address).map(Source::Path)
 }
 
 /// The picture in the clipboard.
@@ -37,7 +41,7 @@ pub(crate) fn from_clipboard() -> Option<Source> {
     Some(Source::Data { name: "picture.png".into(), mime: "image/png".into(), data: Arc::new(data) })
 }
 
-fn downloads() -> PathBuf {
+pub(crate) fn downloads() -> PathBuf {
     let dirs = directories::UserDirs::new();
     dirs.as_ref()
         .and_then(|dirs| dirs.download_dir().map(PathBuf::from))

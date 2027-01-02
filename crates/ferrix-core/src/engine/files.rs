@@ -3,7 +3,6 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::time::Duration;
 
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD;
@@ -200,6 +199,8 @@ impl Files {
 
 impl State {
     fn transport(&self, network: i64) -> Option<Transport> {
+        // Without a way, nothing is fetched: never in the clear instead.
+        let proxy = self.way(network, &self.networks.get(&network)?.config).ok()?;
         let network = self.networks.get(&network)?;
         let policy = TlsPolicy {
             minimum: self.settings.security.minimum_tls_version,
@@ -208,8 +209,8 @@ impl State {
             ca_file: network.config.ca_file.clone(),
             client_certificate: None,
         };
-        let limit = Duration::from_secs(self.settings.network.connection_timeout_seconds);
-        Some(Transport { policy, host: network.config.host.clone(), limit })
+        let limit = self.limit(proxy.as_ref());
+        Some(Transport { policy, host: network.config.host.clone(), proxy, limit })
     }
 
     pub(super) fn upload(&mut self, source: Source, purpose: Purpose) {

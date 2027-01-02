@@ -63,6 +63,26 @@ impl std::fmt::Debug for Password {
     }
 }
 
+/// What to do with the client certificate of a network.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Certificate {
+    #[default]
+    Keep,
+    Make,
+    /// The one that was read last.
+    Chosen,
+    Remove,
+}
+
+/// How to write messages to a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub(crate) enum Written {
+    Text,
+    Json,
+}
+
 /// A look at camera and microphone before a call.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 pub(crate) struct Look {
@@ -140,16 +160,61 @@ pub(crate) enum Request {
     Unlock {
         passphrase: Password,
     },
+    /// Closes the database until the passphrase comes again.
+    Lock,
+    /// Sets a passphrase, or takes it away.
+    Protect {
+        old: Option<Password>,
+        new: Option<Password>,
+    },
+    /// Writes everything to an encrypted file.
+    BackUp {
+        passphrase: Password,
+    },
+    Restore {
+        file: String,
+        passphrase: Password,
+    },
+    /// Writes messages to a file that is not encrypted.
+    WriteMessages {
+        form: Written,
+        /// Only those of this conversation.
+        id: Option<Id>,
+    },
+    WriteNetworks,
+    ReadNetworks {
+        file: String,
+    },
+    /// Adds some of the networks that were read.
+    TakeNetworks {
+        which: Vec<usize>,
+    },
+    ReadCertificate {
+        file: String,
+    },
+    ProxyPassword {
+        password: Password,
+    },
+    /// Deletes messages on this device.
+    ForgetMessages {
+        id: Option<Id>,
+    },
+    /// Deletes everything on this device.
+    Wipe,
     AddNetwork {
         config: NetworkConfig,
         password: Password,
         channels: Vec<String>,
+        #[serde(default)]
+        certificate: Certificate,
     },
     EditNetwork {
         id: i64,
         config: NetworkConfig,
         /// Missing when it stays as it is.
         password: Option<Password>,
+        #[serde(default)]
+        certificate: Certificate,
     },
     RemoveNetwork {
         id: i64,
@@ -333,6 +398,12 @@ mod tests {
             r#"{"do":"call","network":1,"call":{"call":"screen","surface":null}}"#,
             r#"{"do":"look","look":{"audio":true,"video":false}}"#,
             r#"{"do":"look","look":null}"#,
+            r#"{"do":"lock"}"#,
+            r#"{"do":"protect","old":null,"new":"x"}"#,
+            r##"{"do":"write-messages","form":"json","id":"1/#a"}"##,
+            r#"{"do":"forget-messages","id":null}"#,
+            r#"{"do":"ask","network":1,"question":{"ask":"add-certificate"}}"#,
+            r#"{"do":"add-network","config":{"host":"h","method":"external","route":"proxy"},"password":"","channels":[],"certificate":"make"}"#,
             r#"{"do":"arrange","id":"1/bob","arrange":{"mute":-1}}"#,
             r#"{"do":"bookmark","id":"1/bob","message":5,"on":true,"remind":null}"#,
             r#"{"do":"browse","what":"mentions"}"#,

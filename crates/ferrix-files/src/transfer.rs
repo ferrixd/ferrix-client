@@ -6,7 +6,7 @@ use std::task::{Context, Poll};
 use std::time::Duration;
 
 use bytes::Bytes;
-use ferrix_network::{ConnectError, Endpoint, TlsPolicy, connect};
+use ferrix_network::{ConnectError, Endpoint, Proxy, TlsPolicy, connect};
 use http_body_util::BodyExt as _;
 use hyper::body::{Body, Frame, Incoming, SizeHint};
 use hyper::header::{AUTHORIZATION, CONTENT_TYPE, HOST, LOCATION, USER_AGENT};
@@ -56,6 +56,8 @@ pub struct Transport {
     /// The host the pin and the certificates in `policy` are for. Others are
     /// checked as usual, and do not get to see a client certificate.
     pub host: String,
+    /// The way to all of them.
+    pub proxy: Option<Proxy>,
     pub limit: Duration,
 }
 
@@ -73,7 +75,9 @@ impl Transport {
             "http" => return Err(TransferError::Plaintext),
             _ => return Err(TransferError::Address),
         };
-        let stream = connect(&Endpoint { host, port, tls }, self.limit).await?.stream;
+        // No proxy reaches what is on this device.
+        let proxy = self.proxy.clone().filter(|_| !is_here(url));
+        let stream = connect(&Endpoint { host, port, tls, proxy }, self.limit).await?.stream;
         Ok(TokioIo::new(Patient { stream, deaf: false }))
     }
 
@@ -333,8 +337,12 @@ mod tests {
 
     #[tokio::test]
     async fn no_passwords_without_encryption() {
-        let transport =
-            Transport { policy: TlsPolicy::default(), host: String::new(), limit: Duration::from_secs(1) };
+        let transport = Transport {
+            policy: TlsPolicy::default(),
+            host: String::new(),
+            proxy: None,
+            limit: Duration::from_secs(1),
+        };
         let result = transport.post("http://192.0.2.1/upload", "Basic x", "a/b", vec![1], |_| {}).await;
         assert!(matches!(result, Err(TransferError::Plaintext)), "{result:?}");
         assert!(matches!(transport.get("file:///etc/passwd", 9, true).await, Err(TransferError::Address)));

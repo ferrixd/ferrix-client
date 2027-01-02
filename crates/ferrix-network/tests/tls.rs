@@ -5,7 +5,9 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use ferrix_network::{ConnectError, Distrust, Endpoint, MinimumTls, PostQuantum, TlsPolicy, connect};
+use ferrix_network::{
+    ClientCertificate, ConnectError, Distrust, Endpoint, MinimumTls, PostQuantum, TlsPolicy, connect,
+};
 use rustls::crypto::aws_lc_rs::{default_provider, kx_group};
 use rustls::crypto::{CryptoProvider, SupportedKxGroup};
 use rustls::pki_types::PrivatePkcs8KeyDer;
@@ -37,7 +39,7 @@ async fn serve(groups: &[&'static dyn SupportedKxGroup], tls12_only: bool) -> (u
 }
 
 async fn attempt(port: u16, tls: TlsPolicy) -> Result<ferrix_network::TlsInfo, ConnectError> {
-    let endpoint = Endpoint { host: "localhost".into(), port, tls: Some(tls) };
+    let endpoint = Endpoint { host: "localhost".into(), port, tls: Some(tls), proxy: None };
     connect(&endpoint, Duration::from_secs(5)).await.map(|c| c.tls.unwrap())
 }
 
@@ -66,7 +68,7 @@ async fn an_own_authority_still_checks_the_name() {
     std::fs::write(&path, pem).unwrap();
     let tls = TlsPolicy { ca_file: Some(path), ..TlsPolicy::default() };
     attempt(port, tls.clone()).await.unwrap();
-    let endpoint = Endpoint { host: "127.0.0.1".into(), port, tls: Some(tls) };
+    let endpoint = Endpoint { host: "127.0.0.1".into(), port, tls: Some(tls), proxy: None };
     let error = connect(&endpoint, Duration::from_secs(5)).await.err().unwrap();
     assert!(matches!(error, ConnectError::Certificate { .. }), "{error:?}");
 }
@@ -94,4 +96,27 @@ async fn tls_1_2_needs_to_be_allowed() {
     let tls = TlsPolicy { minimum: MinimumTls::Tls12, ..TlsPolicy::default() };
     let error = attempt(port, tls).await.unwrap_err();
     assert!(matches!(error, ConnectError::Certificate { .. }), "{error:?}");
+}
+
+#[test]
+fn makes_and_reads_client_certificates() {
+    let made = ClientCertificate::make().unwrap();
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("me.pem");
+    std::fs::write(&path, made.expose()).unwrap();
+    let read = ClientCertificate::read(&path).unwrap();
+    assert_eq!((&read, read.fingerprint()), (&made, made.fingerprint()));
+    assert_ne!(made.fingerprint(), ClientCertificate::make().unwrap().fingerprint());
+    assert!(!format!("{made:?}").contains("PRIVATE"));
+    let only = |from: &str| {
+        let at = made.expose().find(from).unwrap();
+        let text = if at == 0 {
+            &made.expose()[..made.expose().find("-----BEGIN PRIVATE").unwrap()]
+        } else {
+            &made.expose()[at..]
+        };
+        ClientCertificate::from_pem(zeroize::Zeroizing::new(text.to_owned())).unwrap_err()
+    };
+    assert_eq!(only("-----BEGIN CERT"), ferrix_network::CertificateError::NoKey);
+    assert_eq!(only("-----BEGIN PRIVATE"), ferrix_network::CertificateError::NoCertificate);
 }

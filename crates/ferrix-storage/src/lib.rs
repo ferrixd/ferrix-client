@@ -5,10 +5,12 @@
 mod keys;
 mod model;
 mod outbox;
+mod safe;
 mod search;
 
 pub use keys::Keys;
 pub use model::{Bookmark, ChatMessage, Delivery, EventKind, MessageKind, Preview, Reaction, Seal, Sealed};
+pub use safe::{Form, Safe};
 pub use search::{Has, Hit, Query, Searched};
 
 use std::path::Path;
@@ -29,6 +31,10 @@ pub enum StorageError {
     TooNew,
     #[error("the database failed: {0}")]
     Database(#[from] rusqlite::Error),
+    #[error(transparent)]
+    File(#[from] std::io::Error),
+    #[error("the name of the file is no text")]
+    Path,
     #[error("a saved network cannot be read: {0}")]
     Config(#[from] serde_json::Error),
 }
@@ -189,6 +195,10 @@ CREATE TABLE outbox (
 );
 CREATE INDEX outbox_buffer ON outbox(network, buffer);
 ",
+    "
+ALTER TABLE networks ADD COLUMN certificate TEXT;
+CREATE TABLE secrets (name TEXT PRIMARY KEY, value TEXT NOT NULL) WITHOUT ROWID;
+",
 ];
 
 /// The database.
@@ -235,14 +245,12 @@ impl Store {
     }
 
     fn prepare(mut db: Connection, key: &Key) -> Result<Self> {
-        let key = Zeroizing::new(match key {
-            Key::Raw(bytes) => {
-                let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-                format!("x'{hex}'")
-            }
-            Key::Passphrase(text) => text.to_string(),
-        });
-        db.pragma_update(None, "key", key.as_str())?;
+        let text = key.text();
+        // The library has an error of its own for this, which helps nobody.
+        if text.is_empty() {
+            return Err(StorageError::WrongKey);
+        }
+        db.pragma_update(None, "key", text.as_str())?;
         // The first read tells whether the key fits.
         let version: i64 =
             db.query_row("PRAGMA user_version", [], |row| row.get(0)).map_err(|_| StorageError::WrongKey)?;
@@ -269,6 +277,12 @@ impl Store {
 
     fn db(&self) -> MutexGuard<'_, Connection> {
         locked(&self.db)
+    }
+
+    /// A handle for what is done with the whole database.
+    #[must_use]
+    pub fn safe(&self) -> Safe {
+        Safe { db: Arc::clone(&self.db) }
     }
 
     /// What the encryption keeps for an account on a network.
@@ -337,6 +351,41 @@ impl Store {
             Ok((id, serde_json::from_str(&config)?, password))
         })
         .collect()
+    }
+
+    /// The client certificate of a network with its key, as PEM.
+    pub fn certificate(&self, id: i64) -> Result<Option<Zeroizing<String>>> {
+        let db = self.db();
+        let found = db
+            .query_row("SELECT certificate FROM networks WHERE id = ?1", [id], |row| {
+                row.get::<_, Option<String>>(0)
+            })
+            .optional()?;
+        Ok(found.flatten().map(Zeroizing::new))
+    }
+
+    /// Changes or removes the client certificate of a network.
+    pub fn set_certificate(&self, id: i64, pem: Option<&str>) -> Result<()> {
+        self.db().execute("UPDATE networks SET certificate = ?2 WHERE id = ?1", params![id, pem])?;
+        Ok(())
+    }
+
+    /// A password that belongs to no network.
+    pub fn secret(&self, name: &str) -> Result<Option<Zeroizing<String>>> {
+        let db = self.db();
+        let found = db.query_row("SELECT value FROM secrets WHERE name = ?1", [name], |row| row.get(0));
+        Ok(found.optional()?.map(Zeroizing::new))
+    }
+
+    /// Changes it; an empty one is deleted.
+    pub fn set_secret(&self, name: &str, value: &str) -> Result<()> {
+        let db = self.db();
+        if value.is_empty() {
+            db.execute("DELETE FROM secrets WHERE name = ?1", [name])?;
+        } else {
+            db.execute("INSERT OR REPLACE INTO secrets VALUES (?1, ?2)", [name, value])?;
+        }
+        Ok(())
     }
 
     /// Deletes a network with all its messages.
@@ -671,6 +720,23 @@ impl Store {
             "DELETE FROM messages WHERE time < ?1 AND id NOT IN (SELECT message FROM bookmarks)",
             [before],
         )?)
+    }
+
+    /// Deletes all messages in one conversation, or in all of them, bookmarks
+    /// included.
+    pub fn forget_messages(&mut self, only: Option<(i64, &str)>) -> Result<()> {
+        let mut db = self.db();
+        let tx = db.transaction()?;
+        if let Some((network, buffer)) = only {
+            tx.execute("DELETE FROM messages WHERE network = ?1 AND buffer = ?2", params![network, buffer])?;
+        } else {
+            tx.execute("DELETE FROM messages", [])?;
+        }
+        // An index keeps words of deleted messages until it is made anew.
+        tx.execute("INSERT INTO messages_index(messages_index) VALUES ('rebuild')", [])?;
+        tx.commit()?;
+        db.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |_| Ok(()))?;
+        Ok(())
     }
 
     /// Searches the saved messages in these networks, newest first. `fits`

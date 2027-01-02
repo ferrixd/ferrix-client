@@ -18,6 +18,7 @@ Rectangle {
     signal sideRequested(string side)
     signal certificateRequested
     signal editRequested
+    signal settingsRequested
     signal channelRequested
     signal encryptionRequested(string account)
     signal devicesRequested
@@ -238,13 +239,16 @@ Rectangle {
                 }
                 TextButton {
                     readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""
-                    readonly property bool settings: ["login-refused", "login-impossible", "account-required", "settings", "plaintext-forbidden"].includes(kindOf)
-                    text: kindOf === "certificate" ? qsTr("Check…") : settings ? qsTr("Edit…") : qsTr("Connect now")
+                    readonly property bool settings: ["login-refused", "login-impossible", "account-required", "settings", "plaintext-forbidden", "password-missing", "certificate-missing"].includes(kindOf)
+                    readonly property bool proxy: kindOf === "proxy" || kindOf === "needs-proxy"
+                    text: proxy ? qsTr("Settings") : kindOf === "certificate" ? qsTr("Check…") : settings ? qsTr("Edit…") : qsTr("Connect now")
                     onClicked: {
                         if (kindOf === "certificate")
                             conversation.certificateRequested();
                         else if (settings)
                             conversation.editRequested();
+                        else if (proxy)
+                            conversation.settingsRequested();
                         else
                             Ferrix.ask("connect", { id: conversation.current.network.id });
                     }

@@ -11,11 +11,13 @@
     <file>CallStage.qml</file>
     <file>CallTile.qml</file>
     <file>CertificateDialog.qml</file>
+    <file>Certificates.qml</file>
     <file>ChannelDialog.qml</file>
     <file>ChannelsDialog.qml</file>
     <file>Choice.qml</file>
     <file>Composer.qml</file>
     <file>Conversation.qml</file>
+    <file>DataDialog.qml</file>
     <file>Dialog.qml</file>
     <file>EmojiMenu.qml</file>
     <file>EncryptionDialog.qml</file>
@@ -28,6 +30,9 @@
     <file>Chip.qml</file>
     <file>InboxPane.qml</file>
     <file>FolderDialog.qml</file>
+    <file>RestoreDialog.qml</file>
+    <file>PassphraseDialog.qml</file>
+    <file>NetworksDialog.qml</file>
     <file>Icon.qml</file>
     <file>IconButton.qml</file>
     <file>IgnoredDialog.qml</file>

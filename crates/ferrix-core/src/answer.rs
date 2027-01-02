@@ -138,6 +138,17 @@ pub enum Question {
     RemovePasskey {
         id: String,
     },
+    /// The client certificates that log in to the account.
+    Certificates,
+    /// Lets this device log in with a certificate from now on.
+    AddCertificate {
+        /// The engine knows it.
+        #[serde(skip)]
+        fingerprint: String,
+    },
+    RemoveCertificate {
+        fingerprint: String,
+    },
     DeleteAccount {
         password: Secret,
     },
@@ -190,6 +201,10 @@ pub enum Answer {
     /// None if the server has no passkeys, or the account cannot have any.
     Passkeys {
         passkeys: Option<Vec<Passkey>>,
+    },
+    /// Their fingerprints; none if the server has no such login.
+    Certificates {
+        certificates: Option<Vec<String>>,
     },
     /// Who can read a conversation, and the members who cannot, because they
     /// have no account.

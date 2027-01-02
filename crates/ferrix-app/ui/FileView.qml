@@ -12,7 +12,7 @@ Item {
     readonly property bool isPicture: file.kind === "image"
     /// Whether the person wants to see this one, though its host learns of it.
     property bool asked: false
-    readonly property bool allowed: isPicture && (asked || Ferrix.mayLoad(file.address))
+    readonly property bool allowed: isPicture && (asked || Ferrix.mayShow(file.address))
     readonly property var loaded: isPicture ? Ferrix.picture("picture", file.link) : null
     readonly property bool shown: !!loaded && !loaded.problem
 
@@ -101,7 +101,7 @@ Item {
             }
             TextButton {
                 visible: view.isPicture && !view.allowed
-                text: qsTr("Load from %1").arg(Ferrix.hostOf(view.file.address))
+                text: Ferrix.mayLoad(view.file.address) ? qsTr("Show") : qsTr("Load from %1").arg(Ferrix.hostOf(view.file.address))
                 onClicked: view.asked = true
             }
             TextButton {

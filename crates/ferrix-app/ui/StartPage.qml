@@ -12,6 +12,8 @@ Rectangle {
     readonly property bool isNew: stage === "new"
     property bool waiting: false
     signal addRequested
+    signal restoreRequested
+    signal networksRequested
 
     color: Theme.background
 
@@ -32,6 +34,7 @@ Rectangle {
 
     onStageChanged: {
         waiting = false;
+        wipe.asked = forgotten.checked = false;
         passphrase.text = "";
         repeated.text = "";
         if (stage === "new" || stage === "locked")
@@ -119,6 +122,41 @@ Rectangle {
             kind: "primary"
             text: page.stage === "ready" ? qsTr("Add a network") : page.isNew ? qsTr("Continue") : page.waiting ? qsTr("Opening…") : qsTr("Unlock")
             onClicked: page.stage === "ready" ? page.addRequested() : page.unlock()
+        }
+        Flow {
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.stage === "ready" || page.isNew
+            spacing: 8
+            TextButton { text: qsTr("Restore a backup…"); enabled: !page.waiting; onClicked: page.restoreRequested() }
+            TextButton { text: qsTr("Networks from a file…"); visible: page.stage === "ready"; onClicked: page.networksRequested() }
+        }
+        TextButton {
+            id: forgotten
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.stage === "locked"
+            checkable: true
+            text: qsTr("Passphrase forgotten?")
+            onClicked: wipe.asked = false
+        }
+        Label {
+            visible: wipe.visible
+            Layout.fillWidth: true
+            horizontalAlignment: Text.AlignHCenter
+            color: Theme.warning
+            text: qsTr("Nobody can open your messages without it. You can only delete everything on this device and begin anew, or restore a backup then.")
+        }
+        TextButton {
+            id: wipe
+            property bool asked: false
+            Layout.alignment: Qt.AlignHCenter
+            visible: page.stage === "locked" && forgotten.checked
+            kind: "danger"
+            text: asked ? qsTr("Really delete everything here") : qsTr("Delete everything…")
+            onClicked: {
+                if (asked)
+                    Ferrix.ask("wipe", {});
+                asked = !asked;
+            }
         }
     }
 }

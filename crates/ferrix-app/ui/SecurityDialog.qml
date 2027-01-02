@@ -41,6 +41,8 @@ Dialog {
         spacing: 8
         Detail { label: qsTr("Server"); value: dialog.network ? dialog.network.config.host + ":" + dialog.network.config.port : "" }
         Detail { label: qsTr("Account"); value: dialog.network ? Ferrix.account(dialog.network) || qsTr("Guest") : "" }
+        Detail { label: qsTr("Way to the server"); value: !dialog.network || !dialog.network.proxied ? qsTr("direct") : Ferrix.settings.network.proxy.kind === "tor" ? qsTr("through Tor") : qsTr("through the proxy") }
+        Detail { label: qsTr("Own certificate (SHA-256)"); value: dialog.network ? dialog.network.certificate || "" : "" }
         Detail { label: qsTr("Encryption"); value: dialog.tls ? "TLS " + dialog.tls.version + ", " + dialog.tls.cipher : "" }
         Detail { label: qsTr("Key exchange"); value: dialog.tls ? dialog.tls.group : "" }
         Detail {

@@ -72,6 +72,8 @@ pub struct Options {
     /// Whether to take part in encrypted messages. Without a place to keep
     /// keys, every start would be another device for the account.
     pub keys: bool,
+    /// Whether there may be calls at all.
+    pub calls: bool,
     /// Who may call this person.
     pub callers: ferrix_settings::Callers,
     /// Whether the calls of channels are started encrypted.
@@ -827,6 +829,17 @@ impl Session {
                 self.changes.messages.insert(key.to_owned());
             }
         }
+        self.recount(key);
+    }
+
+    /// Drops the messages of a conversation. What was not sent yet stays.
+    pub fn forget_messages(&mut self, key: &str) {
+        let Some(buffer) = self.buffers.get_mut(key) else { return };
+        buffer.messages.retain(|m| !m.delivery.is_done());
+        buffer.complete = false;
+        buffer.store_exhausted = true;
+        self.changes.messages.insert(key.to_owned());
+        self.changes.buffers = true;
         self.recount(key);
     }
 

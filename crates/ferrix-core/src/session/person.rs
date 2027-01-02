@@ -81,6 +81,19 @@ impl Session {
             Question::RemovePasskey { id } => {
                 self.ask_account("passkey-removed", account(&["PASSKEY", "DEL", &id]), None);
             }
+            Question::Certificates => {
+                let sasl = self.link.caps.value("sasl").unwrap_or_default();
+                let offered = sasl.split(',').any(|name| name.eq_ignore_ascii_case("EXTERNAL"));
+                if !offered || !self.ask(Asked::Certificates, account(&["CERT", "LIST"])) {
+                    self.answer(Answer::Certificates { certificates: None });
+                }
+            }
+            Question::AddCertificate { fingerprint } => {
+                self.ask_account("certificate-added", account(&["CERT", "ADD", &fingerprint]), None);
+            }
+            Question::RemoveCertificate { fingerprint } => {
+                self.ask_account("certificate-removed", account(&["CERT", "DEL", &fingerprint]), None);
+            }
             Question::DeleteAccount { password } => {
                 self.ask_account("delete", account(&["DROP", password.expose()]), None);
             }

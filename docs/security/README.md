@@ -10,6 +10,20 @@
   certificate confirms that one only: if it changes, Ferrix asks again.
 - **Logins**: with SCRAM the server never sees the password, and has to prove
   that it knows the account. Whoever set up a login is never connected without.
+- **Certificates of one's own** are made here, and their key is only in the
+  encrypted database and its backups. With them, no password is sent.
+- **Proxies**: with one, everything of a network goes through it, names of
+  servers, files and pictures included. If the proxy is gone, Ferrix waits; it
+  never goes around it. Each network has a way of its own through Tor. Calls
+  are off, because they would show the address of this device.
+- **The lock** ends all connections, closes the database and forgets its key.
+  It needs a passphrase, and can come by itself after some time.
+- **The strict mode** turns off typing notices, the shared reading position,
+  previews, pictures that load by themselves, search on the server, and the text
+  in notifications.
+- **Backups** are encrypted like the database, with a passphrase of their own.
+  They hold passwords and private keys of certificates, but not the keys for
+  encrypted messages: two devices with the same would break them.
 - **Messages and passwords on the device** are in a database encrypted with
   SQLCipher. Its key is in the key store of the system, or comes from a
   passphrase.
@@ -59,7 +73,10 @@
 - Nothing protects against somebody who controls the device while Ferrix is
   open.
 - SCRAM works only with passwords in ASCII.
-- There is no support for proxies or Tor yet.
+- **Neither a proxy nor the strict mode makes anonymous.** Names, accounts and
+  habits still tell who somebody is. Links open in the browser, which has its
+  own way out.
+- Exported messages are plain files that everybody can read who gets them.
 - No outside party has reviewed the code.
 
 Report problems as [SECURITY.md](../../SECURITY.md) says.

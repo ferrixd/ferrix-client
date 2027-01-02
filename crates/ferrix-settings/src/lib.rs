@@ -108,11 +108,56 @@ impl Default for Interface {
 pub struct Network {
     pub connection_timeout_seconds: u64,
     pub reconnect_max_delay_seconds: u64,
+    pub proxy: Proxy,
+}
+
+/// What kind of proxy there is.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ProxyKind {
+    #[default]
+    None,
+    Socks5,
+    /// A SOCKS5 proxy that takes each network another way.
+    Tor,
+}
+
+/// The way to the servers. Its password is with the other passwords, in the
+/// database.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Proxy {
+    pub kind: ProxyKind,
+    /// Such as `127.0.0.1:9050`.
+    pub address: String,
+    /// Empty if it wants none; not for Tor.
+    pub user: String,
+    /// Use it for every network that does not say otherwise.
+    pub all: bool,
+}
+
+impl Default for Proxy {
+    fn default() -> Self {
+        Self { kind: ProxyKind::None, address: String::new(), user: String::new(), all: true }
+    }
+}
+
+impl Proxy {
+    /// Host and port, if the address makes sense.
+    #[must_use]
+    pub fn place(&self) -> Option<(&str, u16)> {
+        let (host, port) = self.address.rsplit_once(':')?;
+        let port = port.parse().ok().filter(|port| *port > 0)?;
+        let strange = |c: char| c.is_whitespace() || c.is_control() || "/@".contains(c);
+        let fits =
+            !host.is_empty() && !host.contains(strange) && (host.starts_with('[') || !host.contains(':'));
+        fits.then_some((host, port))
+    }
 }
 
 impl Default for Network {
     fn default() -> Self {
-        Self { connection_timeout_seconds: 15, reconnect_max_delay_seconds: 120 }
+        Self { connection_timeout_seconds: 15, reconnect_max_delay_seconds: 120, proxy: Proxy::default() }
     }
 }
 
@@ -123,11 +168,17 @@ pub struct Security {
     pub post_quantum: PostQuantum,
     /// Whether a network may be set up without TLS at all.
     pub allow_plaintext: bool,
+    /// Lock Ferrix when nobody has used it for so long; 0 never does. This
+    /// needs a passphrase.
+    pub lock_after_minutes: u32,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Privacy {
+    /// Do nothing that tells others more than it has to. See
+    /// [`Settings::effective`].
+    pub strict: bool,
     /// Tell others that you are writing.
     pub typing_indicators: bool,
     /// Tell the server what you have read, for your other devices.
@@ -137,11 +188,20 @@ pub struct Privacy {
     pub external_media: bool,
     /// Never let a server search: it would learn what is looked for.
     pub local_search: bool,
+    /// Load the pictures in messages by itself, from wherever that is allowed.
+    pub load_pictures: bool,
 }
 
 impl Default for Privacy {
     fn default() -> Self {
-        Self { typing_indicators: true, sync_read_markers: true, external_media: false, local_search: false }
+        Self {
+            strict: false,
+            typing_indicators: true,
+            sync_read_markers: true,
+            external_media: false,
+            local_search: false,
+            load_pictures: true,
+        }
     }
 }
 
@@ -231,7 +291,7 @@ impl Settings {
     /// The text is not valid TOML, or a setting has no such value.
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text).map_err(|e| SettingsError::Invalid(e.to_string()))?;
-        let Self { interface, network, .. } = &settings;
+        let Self { interface, network, security, .. } = &settings;
         let in_range = [
             ("interface.font_size", (10..=32).contains(&interface.font_size), "10 to 32"),
             (
@@ -244,11 +304,39 @@ impl Settings {
                 (5..=3600).contains(&network.reconnect_max_delay_seconds),
                 "5 to 3600",
             ),
+            ("security.lock_after_minutes", security.lock_after_minutes <= 1440, "0 to 1440"),
+            (
+                "network.proxy.address",
+                network.proxy.kind == ProxyKind::None || network.proxy.place().is_some(),
+                "a host and a port, such as 127.0.0.1:9050",
+            ),
         ];
         match in_range.iter().find(|(_, ok, _)| !ok) {
             Some((name, _, range)) => Err(SettingsError::Invalid(format!("{name} must be {range}"))),
             None => Ok(settings),
         }
+    }
+
+    /// The settings as they work. Those that the strict mode rules out are off,
+    /// and are as before once it ends.
+    #[must_use]
+    pub fn effective(&self) -> Self {
+        let mut all = self.clone();
+        if all.privacy.strict {
+            all.privacy = Privacy {
+                strict: true,
+                typing_indicators: false,
+                sync_read_markers: false,
+                external_media: false,
+                local_search: true,
+                load_pictures: false,
+            };
+            all.interface.link_previews = false;
+            if all.general.notifications == Notifications::Text {
+                all.general.notifications = Notifications::Sender;
+            }
+        }
+        all
     }
 
     /// The settings as TOML.
@@ -304,12 +392,40 @@ mod tests {
     }
 
     #[test]
+    fn the_strict_mode_changes_nothing_for_good() {
+        let mut settings = Settings::default();
+        assert_eq!(settings.effective(), settings);
+        settings.privacy.strict = true;
+        settings.privacy.external_media = true;
+        let now = settings.effective();
+        assert!(!now.privacy.typing_indicators && !now.privacy.external_media && now.privacy.local_search);
+        assert_eq!(now.general.notifications, Notifications::Sender);
+        assert!(settings.privacy.external_media && settings.privacy.typing_indicators);
+    }
+
+    #[test]
+    fn reads_the_address_of_a_proxy() {
+        let place = |address: &str| {
+            let proxy = Proxy { address: address.to_owned(), ..Proxy::default() };
+            proxy.place().map(|(host, port)| (host.to_owned(), port))
+        };
+        assert_eq!(place("127.0.0.1:9050"), Some(("127.0.0.1".into(), 9050)));
+        assert_eq!(place("[::1]:9050"), Some(("[::1]".into(), 9050)));
+        for wrong in ["", "localhost", ":9050", "::1:9050", "a:0", "a:99999", "u@a:1"] {
+            assert_eq!(place(wrong), None, "{wrong}");
+        }
+    }
+
+    #[test]
     fn mistakes_are_reported() {
         for text in [
             "[security]\nminimum_tls_version = \"1.1\"",
             "[security]\nminimum_tls = \"1.3\"",
             "[interface]\nfont_size = 200",
             "[network]\nreconnect_max_delay_seconds = 0",
+            "[network.proxy]\nkind = \"tor\"",
+            "[network.proxy]\nkind = \"socks5\"\naddress = \"socks5://127.0.0.1:1080\"",
+            "[security]\nlock_after_minutes = 100000",
         ] {
             assert!(Settings::parse(text).is_err(), "{text}");
         }
