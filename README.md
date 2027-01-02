@@ -1,5 +1,12 @@
 # Ferrix
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+  <img src="docs/brand/logo-light.svg" alt="The logo of Ferrix" height="96">
+</picture>
+
+**IRC, at home on your device.**
+
 A native IRC client, made for [ferrixd](https://github.com/ferrixd/ferrixd) and
 useful with any other server. The core is written in Rust, the interface in
 Qt Quick. There is no browser inside, no telemetry, and no service in between:

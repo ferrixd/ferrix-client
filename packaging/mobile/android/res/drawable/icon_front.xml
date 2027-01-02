@@ -1,10 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="512" android:viewportHeight="512">
     <!-- Only the middle is sure to be seen, whatever shape the device gives its icons. -->
-    <group android:pivotX="256" android:pivotY="256" android:scaleX="0.8" android:scaleY="0.8" android:translateY="10">
+    <group android:pivotX="256" android:pivotY="259" android:scaleX="0.78" android:scaleY="0.78" android:translateY="-3">
         <path android:fillColor="#ffffff"
-            android:pathData="M136,168a48,48 0,0 1,48 -48h144a48,48 0,0 1,48 48v104a48,48 0,0 1,-48 48h-88l-72,64v-64a32,32 0,0 1,-32 -32z"/>
-        <path android:strokeColor="#b23c0c" android:strokeWidth="28" android:strokeLineCap="round"
-            android:pathData="M208,184h96M208,236h64M208,172v108"/>
+            android:pathData="M116,172a64,64 0,0 1,64 -64h172a44,44 0,0 1,0 88h-130a18,18 0,0 0,0 36h82a44,44 0,0 1,0 88h-66l-94,86a16,16 0,0 1,-28 -12z"/>
     </group>
 </vector>

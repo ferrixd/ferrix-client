@@ -27,6 +27,10 @@
       <li xml:lang="de">Anmelden mit Passkeys, eine verschlüsselte Datenbank, Tor und SOCKS5</li>
     </ul>
   </description>
+  <branding>
+    <color type="primary" scheme_preference="light">#f6c9ae</color>
+    <color type="primary" scheme_preference="dark">#5c260d</color>
+  </branding>
   <launchable type="desktop-id">chat.ferrix.Ferrix.desktop</launchable>
   <screenshots>
     <screenshot type="default">

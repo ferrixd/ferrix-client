@@ -13,6 +13,7 @@ Dialog {
     // The same on each page, so that nothing jumps.
     bodyHeight: 540
 
+    readonly property string home: "https://github.com/ferrixd/ferrix-client"
     property string page: "look"
     readonly property var pages: [
         { page: "look", name: qsTr("Appearance") },
@@ -21,7 +22,8 @@ Dialog {
         { page: "privacy", name: qsTr("Privacy") },
         { page: "calls", name: qsTr("Calls") },
         { page: "net", name: qsTr("Connections") },
-        { page: "security", name: qsTr("Security") }
+        { page: "security", name: qsTr("Security") },
+        { page: "about", name: qsTr("About Ferrix") }
     ]
     onPageChanged: toTop()
 
@@ -112,7 +114,7 @@ Dialog {
         ColorField {
             label: qsTr("Color of buttons and headings")
             value: dialog.settings.interface.colors.accent
-            suggestions: ["#FF7748", "#E0527A", "#9B7BFF", "#3E8EF7", "#1FA38A", "#C98A1B"]
+            suggestions: ["#FF8044", "#E0527A", "#9B7BFF", "#3E8EF7", "#1FA38A", "#C98A1B"]
             enabled: dialog.settings.interface.theme !== "high-contrast"
             onChosen: value => dialog.paint("accent", value)
         }
@@ -226,29 +228,6 @@ Dialog {
         }
         TextButton { visible: shelves.shelf > 0; text: qsTr("Delete fetched files"); onClicked: Ferrix.ask("shelf", { clear: true }) }
         TextButton { text: qsTr("My data on this device…"); onClicked: { dialog.close(); dialog.dataRequested(); } }
-        Toggle {
-            text: qsTr("Look for newer versions")
-            hint: qsTr("Asks GitHub once a day, where Ferrix is made. It learns your address, unless you use a proxy, and nothing else. Ferrix never installs anything by itself.")
-            checked: dialog.settings.general.look_for_updates === true
-            onClicked: Ferrix.change({ general: { look_for_updates: checked } })
-        }
-        Flow {
-            Layout.fillWidth: true
-            spacing: 10
-            TextButton {
-                text: qsTr("Look now")
-                onClicked: { news.text = qsTr("Looking …"); Ferrix.ask("newest", {}); }
-            }
-            Label { id: news; height: 36; verticalAlignment: Text.AlignVCenter }
-        }
-        Connections {
-            target: Ferrix
-            enabled: dialog.visible
-            function onHappened(event) {
-                if (event.what === "newest")
-                    news.text = event.why ? qsTr("That did not work: %1").arg(event.why) : event.newer ? qsTr("There is a newer Ferrix: %1").arg(event.version) : event.version ? qsTr("You have the newest version, %1.").arg(event.mine) : qsTr("Nothing has been released yet. You have %1.").arg(event.mine);
-            }
-        }
     }
     Page {
         page: "notify"
@@ -496,6 +475,51 @@ Dialog {
             enabled: dialog.isProtected
             checked: dialog.settings.security.lock_on_suspend === true
             onClicked: Ferrix.change({ security: { lock_on_suspend: checked } })
+        }
+    }
+    Page {
+        page: "about"
+        RowLayout {
+            Layout.fillWidth: true
+            spacing: 18
+            Logo { Layout.preferredWidth: size; Layout.preferredHeight: size }
+            ColumnLayout {
+                Layout.fillWidth: true
+                spacing: 2
+                Label { Layout.fillWidth: true; text: "Ferrix " + Qt.application.version; font.pixelSize: Theme.title; font.weight: Font.Bold; Accessible.role: Accessible.Heading }
+                Label { Layout.fillWidth: true; text: qsTr("IRC, at home on your device") }
+                Label { Layout.fillWidth: true; text: qsTr("Free software under the MIT license or the Apache License 2.0"); color: Theme.muted; font.pixelSize: Theme.small }
+            }
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 8
+            TextButton { text: qsTr("What is new"); onClicked: Qt.openUrlExternally(dialog.home + "/releases") }
+            TextButton { text: qsTr("Source code"); onClicked: Qt.openUrlExternally(dialog.home) }
+            TextButton { text: qsTr("Report a problem"); onClicked: Qt.openUrlExternally(dialog.home + "/issues") }
+        }
+        Toggle {
+            text: qsTr("Look for newer versions")
+            hint: qsTr("Asks GitHub once a day, where Ferrix is made. It learns your address, unless you use a proxy, and nothing else. Ferrix never installs anything by itself.")
+            checked: dialog.settings.general.look_for_updates === true
+            onClicked: Ferrix.change({ general: { look_for_updates: checked } })
+        }
+        Flow {
+            Layout.fillWidth: true
+            spacing: 10
+            TextButton {
+                text: qsTr("Look now")
+                onClicked: { news.text = qsTr("Looking …"); Ferrix.ask("newest", {}); }
+            }
+            Label { id: news; height: 36; verticalAlignment: Text.AlignVCenter }
+        }
+        Connections {
+            target: Ferrix
+            enabled: dialog.visible
+            function onHappened(event) {
+                if (event.what === "newest")
+                    news.text = event.why ? qsTr("That did not work: %1").arg(event.why) : event.newer ? qsTr("There is a newer Ferrix: %1").arg(event.version) : event.version ? qsTr("You have the newest version, %1.").arg(event.mine) : qsTr("Nothing has been released yet. You have %1.").arg(event.mine);
+            }
         }
     }
 }

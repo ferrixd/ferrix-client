@@ -5825,6 +5825,30 @@
         <source>Connections</source>
         <translation>Verbindungen</translation>
     </message>
+    <message>
+        <source>About Ferrix</source>
+        <translation>Über Ferrix</translation>
+    </message>
+    <message>
+        <source>IRC, at home on your device</source>
+        <translation>IRC, zu Hause auf deinem Gerät</translation>
+    </message>
+    <message>
+        <source>Free software under the MIT license or the Apache License 2.0</source>
+        <translation>Freie Software unter der MIT-Lizenz oder der Apache-Lizenz 2.0</translation>
+    </message>
+    <message>
+        <source>What is new</source>
+        <translation>Was ist neu</translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation>Quelltext</translation>
+    </message>
+    <message>
+        <source>Report a problem</source>
+        <translation>Ein Problem melden</translation>
+    </message>
 </context>
 <context>
     <name>SetupDialog</name>

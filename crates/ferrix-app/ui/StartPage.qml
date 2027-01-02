@@ -68,20 +68,7 @@ Rectangle {
         width: Math.min(460, parent.width - 40)
         spacing: 16
 
-        Rectangle {
-            Layout.alignment: Qt.AlignHCenter
-            implicitWidth: 76
-            implicitHeight: 76
-            radius: 24
-            color: Theme.primary
-            Text {
-                anchors.centerIn: parent
-                text: "Fx"
-                color: Theme.primaryText
-                font.pixelSize: 34
-                font.weight: Font.Black
-            }
-        }
+        Logo { Layout.alignment: Qt.AlignHCenter; Layout.preferredWidth: size; Layout.preferredHeight: size; size: 84 }
         Label {
             Layout.fillWidth: true
             horizontalAlignment: Text.AlignHCenter

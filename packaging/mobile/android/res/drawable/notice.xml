@@ -1,6 +1,8 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="24dp" android:height="24dp" android:viewportWidth="512" android:viewportHeight="512">
-    <!-- The bubble with the letter cut out: Android only takes the shape. -->
-    <path android:fillColor="#ffffff" android:fillType="evenOdd"
-        android:pathData="M88,104a64,64 0,0 1,64 -64h208a64,64 0,0 1,64 64v160a64,64 0,0 1,-64 64h-120l-104,96v-96a48,48 0,0 1,-48 -48zM192,112a20,20 0,0 0,-20 20v130a20,20 0,0 0,40 0v-46h66a20,20 0,0 0,0 -40h-66v-24h110a20,20 0,0 0,0 -40z"/>
+    <!-- Android only takes the shape, and shows it small. -->
+    <group android:pivotX="256" android:pivotY="259" android:scaleX="1.45" android:scaleY="1.45" android:translateY="-3">
+        <path android:fillColor="#ffffff"
+            android:pathData="M116,172a64,64 0,0 1,64 -64h172a44,44 0,0 1,0 88h-130a18,18 0,0 0,0 36h82a44,44 0,0 1,0 88h-66l-94,86a16,16 0,0 1,-28 -12z"/>
+    </group>
 </vector>

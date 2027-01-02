@@ -49,12 +49,25 @@ For Android, a release needs a key that stays the same for good: Android takes a
 new version only with the key of the old one. Make it once, keep a copy in a safe
 place, and give it to the workflow as the secrets `ANDROID_KEYSTORE` (the file
 in Base64), `ANDROID_KEYSTORE_ALIAS` and `ANDROID_KEYSTORE_PASSWORD`. Without
-them, the draft has no APK, as an app with a key for tests could never be updated.
+them, a tag stops at once, as an app with a key for tests could never be updated.
 
 ```sh
 keytool -genkeypair -keystore ferrix.keystore -alias ferrix -keyalg RSA -keysize 4096 -validity 10000
 base64 -w0 ferrix.keystore
 ```
+
+### Komi Store
+
+[Komi Store](https://github.com/komi-store/komi-store) installs what projects
+release on GitHub: for Android, Windows, macOS and Linux. Nothing has to be sent
+there. It finds Ferrix by itself once a release is published that
+
+- is neither a draft nor a pre-release,
+- has files to install: our APK, EXE, MSI, DMG, DEB, RPM and AppImage,
+- has an APK with the same key as the one before, or updates fail.
+
+Topics of the repository, such as `android`, `linux`, `windows`, `macos`, `irc`
+and `chat`, help people to find it.
 
 ## Not there yet
 
