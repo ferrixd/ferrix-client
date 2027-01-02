@@ -170,8 +170,10 @@ fn a_certificate_takes_the_place_of_the_password() {
     // The password does not matter any more.
     let (id, config) = (client.networks[0].id, client.networks[0].config.clone());
     let password = Some(Secret::new("wrong"));
+    // First away: a new connection can be there before anybody sees the gap.
+    client.engine.send(Command::Disconnect(id));
+    client.until("gone", |c| c.phase() == Phase::Offline);
     client.engine.send(Command::UpdateNetwork { id, config, password, certificate: Certify::Keep });
-    client.until("gone", |c| c.phase() != Phase::Online);
     client.until("online again", |c| c.phase() == Phase::Online);
     assert_eq!(client.networks[0].account.as_deref(), Some("dora"));
 
