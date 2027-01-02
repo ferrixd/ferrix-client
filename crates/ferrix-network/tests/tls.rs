@@ -39,7 +39,7 @@ async fn serve(groups: &[&'static dyn SupportedKxGroup], tls12_only: bool) -> (u
 }
 
 async fn attempt(port: u16, tls: TlsPolicy) -> Result<ferrix_network::TlsInfo, ConnectError> {
-    let endpoint = Endpoint { host: "localhost".into(), port, tls: Some(tls), proxy: None };
+    let endpoint = Endpoint { host: "localhost".into(), port, tls: Some(tls), proxy: None, web: None };
     connect(&endpoint, Duration::from_secs(5)).await.map(|c| c.tls.unwrap())
 }
 
@@ -68,7 +68,7 @@ async fn an_own_authority_still_checks_the_name() {
     std::fs::write(&path, pem).unwrap();
     let tls = TlsPolicy { ca_file: Some(path), ..TlsPolicy::default() };
     attempt(port, tls.clone()).await.unwrap();
-    let endpoint = Endpoint { host: "127.0.0.1".into(), port, tls: Some(tls), proxy: None };
+    let endpoint = Endpoint { host: "127.0.0.1".into(), port, tls: Some(tls), proxy: None, web: None };
     let error = connect(&endpoint, Duration::from_secs(5)).await.err().unwrap();
     assert!(matches!(error, ConnectError::Certificate { .. }), "{error:?}");
 }

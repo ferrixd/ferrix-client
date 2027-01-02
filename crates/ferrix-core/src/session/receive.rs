@@ -23,6 +23,8 @@ const MAX_REACTION: usize = 64;
 
 /// The length and the waveform of a voice message.
 pub(super) const VOICE: &str = "+ferrix.chat/voice";
+/// Who wrote is an operator of the server.
+const OPER: &str = "draft/oper";
 pub(super) const MAX_VOICE: usize = 512;
 
 impl Session {
@@ -86,6 +88,9 @@ impl Session {
         self.link.msgid = message.tag("msgid").filter(|id| !id.is_empty()).map(str::to_owned);
         if self.call_line(message) {
             return;
+        }
+        if message.tag(OPER).is_some() {
+            self.on_oper(message.nick());
         }
         match message.command.as_str() {
             "PING" => self.send(&Message::new("PONG", message.params.iter().cloned())),
@@ -718,6 +723,7 @@ impl Session {
             nick: format::clean(nick),
             account: Some(message.param(1)).filter(|a| !matches!(*a, "" | "*")).map(str::to_owned),
             bot: message.tag("bot").is_some(),
+            oper: message.tag(OPER).is_some(),
             id: self.next_id(),
             ..Member::default()
         };
@@ -832,6 +838,17 @@ impl Session {
         }
     }
 
+    /// Somebody is an operator of the server.
+    fn on_oper(&mut self, nick: &str) {
+        let folded = self.fold(nick);
+        for (key, buffer) in &mut self.buffers {
+            if let Some(member) = buffer.members.get_mut(&folded).filter(|member| !member.oper) {
+                member.oper = true;
+                self.changes.members.insert(key.clone());
+            }
+        }
+    }
+
     fn on_names(&mut self, message: &Message) {
         let key = self.fold(message.param(2));
         let prefixes: String = self.link.isupport.ranks().iter().map(|&(_, prefix)| prefix).collect();
@@ -862,6 +879,7 @@ impl Session {
                 member.account = old.account;
                 member.away = old.away;
                 member.bot = old.bot;
+                member.oper = old.oper;
                 member.id = old.id;
             } else {
                 member.id = ids.fetch_add(1, std::sync::atomic::Ordering::Relaxed);

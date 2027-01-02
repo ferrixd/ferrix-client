@@ -29,6 +29,8 @@ pub struct Member {
     pub account: Option<String>,
     pub away: bool,
     pub bot: bool,
+    /// Whether they are an operator of the server, as far as it tells.
+    pub oper: bool,
     /// Tells one person from the next one with the same nickname.
     pub id: i64,
 }

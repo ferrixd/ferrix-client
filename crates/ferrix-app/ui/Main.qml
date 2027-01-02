@@ -247,6 +247,10 @@ ApplicationWindow {
                 if (Ferrix.settings.general.notifications !== "off")
                     Ferrix.notify(event.id, event.direct ? event.nick : qsTr("%1 in %2").arg(event.nick).arg(event.conversation), Ferrix.settings.general.notifications === "text" ? event.text : qsTr("A new message"));
                 break;
+            case "woke":
+                if (event.slept && Ferrix.settings.security.lock_on_suspend && Ferrix.overview.protected === true && Ferrix.overview.stage === "ready")
+                    window.lock();
+                break;
             case "call-ended": {
                 const words = Phone.ended(event.peer, event.reason);
                 if (words)
@@ -306,6 +310,7 @@ ApplicationWindow {
             onEditRequested: networkDialog.begin(Ferrix.network)
             onJoinRequested: joinDialog.begin()
             onSecurityRequested: securityDialog.open()
+            onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
             onChosen: window.showsList = false
             onProfileRequested: profileDialog.begin()
             onAwayRequested: awayDialog.begin()
@@ -338,6 +343,7 @@ ApplicationWindow {
             side: window.side
             onBackRequested: window.showsList = true
             onSideRequested: side => window.toggleSide(side)
+            onDiagnosisRequested: diagnosisDialog.begin(Ferrix.network)
             onCertificateRequested: certificateDialog.begin(Ferrix.network)
             onEditRequested: networkDialog.begin(Ferrix.network)
             onSettingsRequested: settingsDialog.open()
@@ -476,6 +482,7 @@ ApplicationWindow {
     JoinDialog { id: joinDialog }
     CertificateDialog { id: certificateDialog }
     SecurityDialog { id: securityDialog }
+    DiagnosisDialog { id: diagnosisDialog }
     SettingsDialog { id: settingsDialog; onPassphraseRequested: goal => passphraseDialog.begin(goal); onDataRequested: dataDialog.begin() }
     PassphraseDialog { id: passphraseDialog }
     DataDialog { id: dataDialog; onNetworksWanted: networksDialog.begin() }

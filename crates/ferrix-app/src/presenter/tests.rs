@@ -106,6 +106,7 @@ fn presenter(unread: usize) -> Presenter<Fake> {
         caps: vec!["message-tags".into()],
         away: None,
         files: None,
+        icon: None,
         keys: ferrix_core::Standing::default(),
         staff: false,
         passwordless: false,

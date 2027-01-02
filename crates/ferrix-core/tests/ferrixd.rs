@@ -198,6 +198,7 @@ struct Client {
     fetched: Vec<Result<Fetched, FileProblem>>,
     face: Option<String>,
     calls: ferrix_core::calls::View,
+    checks: Vec<ferrix_network::Check>,
 }
 
 impl Client {
@@ -227,6 +228,7 @@ impl Client {
             fetched: vec![],
             face: None,
             calls: Default::default(),
+            checks: vec![],
         }
     }
 
@@ -353,7 +355,8 @@ impl Client {
         match update {
             Update::Networks(networks) => self.networks = networks,
             Update::Buffers(buffers) => self.buffers = buffers,
-            Update::Opened { .. } => {}
+            Update::Opened { .. } | Update::Woke { .. } => {}
+            Update::Diagnosis { checks, .. } => self.checks = checks,
             Update::Messages { messages, .. } => self.messages = messages,
             Update::Members { members, .. } => self.members = members,
             Update::Typing { nicks, .. } => self.typing = nicks,
@@ -378,7 +381,7 @@ impl Client {
 #[test]
 #[ignore = "needs FERRIXD_BIN"]
 fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
-    let server = Server::start(&format!("{E2EE}\n[calls]\nenabled = true"));
+    let server = Server::start(&format!("{E2EE}\n[calls]\nenabled = true\n[account_registration]"));
     let client = Client::online(&server, "alice", &["#test"]);
     let network = &client.networks[0];
     let tls = network.tls.as_ref().unwrap();
@@ -394,6 +397,38 @@ fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
         .collect();
     used.sort();
     assert_eq!(network.caps, used);
+}
+
+#[test]
+#[ignore = "needs FERRIXD_BIN"]
+fn speaks_irc_over_websocket() {
+    let port = free_port();
+    let mut server = Server::start(&format!("[web]\nbind = \"127.0.0.1:{port}\"\ntls = true\nirc = true"));
+    server.tls = port;
+    let mut client = Client::new(Settings::default());
+    let config = NetworkConfig {
+        host: "localhost".into(),
+        port,
+        web: "/irc".into(),
+        // There is TLS anyway.
+        tls: false,
+        nick: "alice".into(),
+        account: "alice".into(),
+        ..NetworkConfig::default()
+    };
+    client.add_config(config, "correct horse", &["#test"]);
+    client.confirm_certificate();
+    client.until("online", |c| c.phase() == Phase::Online);
+    client.until("the channel", |c| c.buffers.iter().any(|b| b.name == "#test" && b.joined));
+    assert!(client.networks[0].tls.is_some());
+    client.open("#test");
+    client.write("#test", "Grüße über das Web");
+    client.until("the message", |c| {
+        c.messages.iter().any(|m| m.text == "Grüße über das Web" && m.delivery == Delivery::Confirmed)
+    });
+    client.engine.send(Command::Diagnose(client.networks[0].id));
+    client.until("the checks", |c| !c.checks.is_empty());
+    assert!(client.checks.iter().any(|c| c.step == ferrix_network::Step::Irc));
 }
 
 #[test]

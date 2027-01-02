@@ -187,6 +187,8 @@ impl Terminal {
             | Update::Found { .. }
             | Update::Browsed { .. }
             | Update::Reminder(_)
+            | Update::Woke { .. }
+            | Update::Diagnosis { .. }
             | Update::Profiles { .. }
             | Update::Bots { .. }
             | Update::Uploads(_)

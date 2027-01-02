@@ -11,6 +11,7 @@ Rectangle {
     signal editRequested
     signal joinRequested
     signal securityRequested
+    signal diagnosisRequested
     signal profileRequested
     signal awayRequested
     signal accountRequested
@@ -164,6 +165,10 @@ Rectangle {
                     MenuItem {
                         text: qsTr("Security…")
                         onTriggered: navigation.securityRequested()
+                    }
+                    MenuItem {
+                        text: qsTr("Check the connection…")
+                        onTriggered: navigation.diagnosisRequested()
                     }
                     MenuItem {
                         text: navigation.network && navigation.network.staff ? qsTr("Administration") : qsTr("Log in as a server operator…")

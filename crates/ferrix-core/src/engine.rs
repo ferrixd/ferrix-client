@@ -21,7 +21,7 @@ use ferrix_auth::{Credentials, Method, Secret};
 use ferrix_files::{Kind, Link};
 use ferrix_irc::{Message, format, time};
 use ferrix_network::{
-    Backoff, ClientCertificate, Endpoint, Fingerprint, Proxy, ProxyLogin, TlsInfo, TlsPolicy,
+    Backoff, Check, ClientCertificate, Endpoint, Fingerprint, Proxy, ProxyLogin, TlsInfo, TlsPolicy,
 };
 use ferrix_settings::{ProxyKind, Settings};
 use ferrix_storage::{Arrangement, Bookmark, ChatMessage, Has, Hit, Query, Searched, StorageError, Store};
@@ -83,6 +83,8 @@ pub enum Certify {
 /// What an interface can ask for.
 #[derive(Debug)]
 pub enum Command {
+    /// Finds out where the way to a network ends.
+    Diagnose(i64),
     AddNetwork {
         config: NetworkConfig,
         password: Secret,
@@ -244,6 +246,8 @@ pub struct NetworkView {
     pub commands: Vec<String>,
     /// Where files can be uploaded to.
     pub files: Option<String>,
+    /// The address of a picture for the network, which the server names.
+    pub icon: Option<String>,
     /// How far the encryption of messages is.
     pub keys: Standing,
 }
@@ -270,6 +274,15 @@ pub struct BufferView {
 /// What has changed.
 #[derive(Debug, Clone)]
 pub enum Update {
+    /// The device slept, or is in another network now.
+    Woke {
+        slept: bool,
+    },
+    /// What came of [`Command::Diagnose`].
+    Diagnosis {
+        network: i64,
+        checks: Vec<Check>,
+    },
     Networks(Vec<NetworkView>),
     /// The conversations of all networks, ordered by network, kind and name.
     Buffers(Vec<BufferView>),
@@ -461,12 +474,22 @@ struct Network {
     retry_at: Option<Instant>,
 }
 
+/// Ticks so far apart, in milliseconds, mean that the device slept.
+const ASLEEP: i64 = 20_000;
+/// How often Ferrix looks whether it is in another network.
+const LOOK_AROUND: Duration = Duration::from_secs(5);
+
 /// What the transport of calls says next.
 async fn heard(transport: &mut Option<ferrix_calls::Control>) -> Option<ferrix_calls::Event> {
     transport.as_mut()?.next().await
 }
 
 struct State {
+    /// When the last tick was, in the time of the clock on the wall.
+    ticked: i64,
+    /// Where this device is in the network, and when it was looked up.
+    place: ferrix_network::Whereabouts,
+    looked: Instant,
     store: Store,
     settings: Settings,
     proxy_password: Secret,
@@ -597,6 +620,9 @@ impl State {
             tracing::error!("no random numbers: {error}");
         }
         let mut state = Self {
+            ticked: time::now(),
+            place: ferrix_network::whereabouts(),
+            looked: Instant::now(),
             store,
             settings,
             proxy_password,
@@ -805,7 +831,7 @@ impl State {
                     && let (Some(lines), Some(device)) = (&network.lines, network.session.key_device())
                     && let Ok(line) = Message::new("KEYS", ["REMOVE", device]).to_line()
                 {
-                    let _ = lines.send(Outgoing { line, cost: 1.0, patient: false });
+                    let _ = lines.send(Outgoing { line, cost: 1.0, ..Outgoing::default() });
                 }
                 self.hang_up(id);
                 self.networks.remove(&id);
@@ -1047,6 +1073,10 @@ impl State {
                 }
                 id
             }
+            Command::Diagnose(id) => {
+                self.diagnose(id);
+                return Ok(());
+            }
             Command::Settings(settings) => {
                 self.settings = *settings;
                 let max = Duration::from_secs(self.settings.network.reconnect_max_delay_seconds);
@@ -1206,7 +1236,8 @@ impl State {
     /// without it.
     fn endpoint(&self, id: i64, config: &NetworkConfig, upgrade: Option<u16>) -> Result<Endpoint, Problem> {
         let proxy = self.way(id, config)?;
-        let (mut tls, mut port) = (config.tls, config.port);
+        let web = Some(config.web.trim()).filter(|path| !path.is_empty()).map(str::to_owned);
+        let (mut tls, mut port) = (config.tls || web.is_some(), config.port);
         if !tls {
             let promised = self.store.sts(&config.host, time::now()).unwrap_or_else(|error| {
                 self.storage_failed(&error);
@@ -1225,7 +1256,7 @@ impl State {
             ca_file: config.ca_file.clone(),
             client_certificate: self.networks.get(&id).and_then(|network| network.certificate.clone()),
         });
-        Ok(Endpoint { host: config.host.clone(), port, tls: policy, proxy })
+        Ok(Endpoint { host: config.host.clone(), port, tls: policy, proxy, web })
     }
 
     fn connect(&mut self, id: i64) {
@@ -1263,7 +1294,7 @@ impl State {
     fn hang_up(&mut self, id: i64) {
         let Some(network) = self.networks.get_mut(&id) else { return };
         if let Some(lines) = network.lines.take() {
-            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), cost: 0.0, patient: false });
+            let _ = lines.send(Outgoing { line: "QUIT\r\n".to_owned(), ..Outgoing::default() });
         }
         network.generation = 0;
         network.wanted = false;
@@ -1350,7 +1381,61 @@ impl State {
         Ok(())
     }
 
+    /// Goes the way to a network as Ferrix would, and tells how it went.
+    fn diagnose(&self, id: i64) {
+        let Some(network) = self.networks.get(&id) else { return };
+        let updates = self.updates.clone();
+        match self.endpoint(id, &network.config, network.upgrade) {
+            Ok(endpoint) => {
+                let limit = self.limit(endpoint.proxy.as_ref());
+                tokio::spawn(async move {
+                    let checks = ferrix_network::diagnose(&endpoint, limit).await;
+                    let _ = updates.send(Update::Diagnosis { network: id, checks });
+                });
+            }
+            // The problem of the network says why already.
+            Err(_) => {
+                let _ = updates.send(Update::Diagnosis { network: id, checks: Vec::new() });
+            }
+        }
+    }
+
+    /// Doubts all connections when the device slept or changed its network:
+    /// nobody tells that they are dead.
+    fn look_around(&mut self) {
+        let now = time::now();
+        let slept = now - self.ticked > ASLEEP;
+        self.ticked = now;
+        let place = if slept || self.looked.elapsed() > LOOK_AROUND {
+            self.looked = Instant::now();
+            ferrix_network::whereabouts()
+        } else {
+            self.place
+        };
+        // Without any network, there is nothing to try.
+        let moved = place != self.place && place != (None, None);
+        self.place = place;
+        if !slept && !moved {
+            return;
+        }
+        for network in self.networks.values_mut() {
+            network.backoff.reset();
+            if let Some(at) = &mut network.retry_at {
+                // A network needs a moment after the device woke up.
+                *at = (*at).min(Instant::now() + Duration::from_secs(1));
+            }
+            if let Some(lines) = &network.lines
+                && network.session.phase == Phase::Online
+            {
+                let line = "PING ferrix\r\n".to_owned();
+                let _ = lines.send(Outgoing { line, probe: true, ..Outgoing::default() });
+            }
+        }
+        let _ = self.updates.send(Update::Woke { slept });
+    }
+
     fn tick(&mut self) {
+        self.look_around();
         if let Err(error) = self.remind() {
             self.storage_failed(&error);
         }
@@ -1810,6 +1895,7 @@ impl Network {
             passwordless: self.config.method == Method::Auto && passkey::is_token(&self.password),
             commands: self.session.server_commands().map(str::to_owned).collect(),
             files: self.session.file_host().map(str::to_owned),
+            icon: self.session.icon().map(str::to_owned),
             keys: self.session.standing().clone(),
             caps: self.session.caps().enabled().map(str::to_owned).collect(),
         }

@@ -232,6 +232,13 @@ impl Session {
         self.link.isupport.get("soju.im/FILEHOST").filter(|_| self.phase == Phase::Online)
     }
 
+    /// The address of the picture of the network.
+    #[must_use]
+    pub fn icon(&self) -> Option<&str> {
+        let icon = self.link.isupport.get("draft/ICON")?;
+        (icon.len() <= 1024 && icon.starts_with("https://")).then_some(icon)
+    }
+
     /// Sends the link to a file that was uploaded.
     pub fn send_file(&mut self, key: &str, link: &str, voice: Option<String>) {
         if self.phase == Phase::Online {

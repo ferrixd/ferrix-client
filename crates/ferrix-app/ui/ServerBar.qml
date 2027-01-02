@@ -86,7 +86,26 @@ Rectangle {
                         border.width: item.visualFocus ? 2 : 0
                         border.color: Theme.secondary
                         Behavior on radius { NumberAnimation { duration: Theme.duration } }
+                        Image {
+                            id: face
+                            readonly property string address: item.network.icon || ""
+                            readonly property bool allowed: address !== "" && Ferrix.mayLoad(address, item.network)
+                            readonly property var loaded: allowed ? Ferrix.picture("face", address) : null
+                            function load() {
+                                if (allowed && !loaded)
+                                    Ferrix.fetch("face", address, item.network);
+                            }
+                            onAllowedChanged: load()
+                            Component.onCompleted: load()
+                            anchors.centerIn: parent
+                            width: 34
+                            height: 34
+                            mipmap: true
+                            visible: !!loaded && !!loaded.source
+                            source: visible ? loaded.source : ""
+                        }
                         Text {
+                            visible: !face.visible
                             anchors.centerIn: parent
                             text: Array.from(item.network.name).slice(0, 2).join("").toUpperCase()
                             color: Theme.text

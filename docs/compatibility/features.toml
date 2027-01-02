@@ -30,9 +30,23 @@ state = "tested"
 note = "For all networks or for one. Tested against a proxy made for the tests, not with Tor itself. Ferrix does not start Tor. There are no calls through a proxy."
 
 [[feature]]
+name = "IRC over WebSocket"
+state = "interoperable"
+note = "For networks that let only the traffic of browsers through. Always with TLS."
+
+[[feature]]
+name = "Checking a connection step by step"
+state = "tested"
+
+[[feature]]
+name = "Coming back after sleep, or in another network"
+state = "implemented"
+note = "Ferrix doubts its connections then, and makes new ones within seconds."
+
+[[feature]]
 name = "Locking, by hand and after some time"
 state = "tested"
-note = "Only with a passphrase. Connections end while Ferrix is locked."
+note = "Only with a passphrase. On request also after the device slept; the lock comes when it wakes up, not before. Connections end while Ferrix is locked."
 
 [[feature]]
 name = "Backup, export of messages and networks, deleting everything"
@@ -97,7 +111,7 @@ note = "Everything can be reached and done with the keyboard, and everything has
 [[feature]]
 name = "Notifications of the system"
 state = "implemented"
-note = "A click opens the conversation on Linux and FreeBSD only. Tried with a stand-in for the desktop, not with GNOME or KDE."
+note = "With a tone and quiet hours if wanted, and for every message of chosen channels. A click opens the conversation on Linux and FreeBSD only. Tried with a stand-in for the desktop, not with GNOME or KDE."
 
 [[feature]]
 name = "Markdown in messages, and previews of links from the server"

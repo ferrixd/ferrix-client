@@ -18,6 +18,7 @@
     <file>Composer.qml</file>
     <file>Conversation.qml</file>
     <file>DataDialog.qml</file>
+        <file>DiagnosisDialog.qml</file>
     <file>Dialog.qml</file>
     <file>EmojiMenu.qml</file>
     <file>EncryptionDialog.qml</file>

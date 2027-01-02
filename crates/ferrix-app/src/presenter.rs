@@ -377,6 +377,7 @@ impl<S: Screen> Presenter<S> {
                 }
             }
             Request::ShowNetwork { id } => self.show_network(id),
+            Request::Diagnose { id } => self.send(Command::Diagnose(id)),
             Request::Open { id } => self.send(Command::Open(Some(id.0))),
             Request::Step { by, unread } => self.step(by, unread),
             Request::Close { id } => self.send(Command::Close(id.0)),
@@ -641,6 +642,13 @@ impl<S: Screen> Presenter<S> {
                 };
                 self.screen
                     .event(json!({ "what": "browsed", "pane": what, "count": hits.len() }).to_string());
+            }
+            Update::Woke { slept } => {
+                self.screen.event(json!({ "what": "woke", "slept": slept }).to_string());
+            }
+            Update::Diagnosis { network, checks } => {
+                let event = json!({ "what": "diagnosis", "network": network, "checks": checks });
+                self.screen.event(event.to_string());
             }
             Update::Reminder(hit) => {
                 let mut value = render::hit(&hit, self.name_of(&hit), "");

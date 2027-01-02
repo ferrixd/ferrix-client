@@ -1013,6 +1013,20 @@ fn older_messages_go_before_all_but_what_was_never_sent() {
 }
 
 #[test]
+fn operators_are_marked() {
+    let mut session = online();
+    let marked = |session: &Session| session.members("#c").iter().filter(|m| m.oper).count();
+    assert_eq!(marked(&session), 0);
+    receive(&mut session, &["@draft/oper :anna!a@h PRIVMSG #c :hi"]);
+    assert_eq!(marked(&session), 1);
+    receive(
+        &mut session,
+        &["@draft/oper :eve!a@h JOIN #c * :Eve", ":s 353 me = #c :@me +anna eve", ":s 366 me #c :End"],
+    );
+    assert_eq!(marked(&session), 2, "the names say nothing about it");
+}
+
+#[test]
 fn silence_and_the_archive() {
     let mut session = online();
     let place = |session: &Session| session.buffer("#c").unwrap().place.clone();

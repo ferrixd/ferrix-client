@@ -212,8 +212,9 @@ Item {
     }
     /// Whether a file may be fetched without asking. Any other server than
     /// one's own would learn the address of this device.
-    function mayLoad(address) {
-        if (network && network.files && origin(network.files) === origin(address))
+    function mayLoad(address, of) {
+        const place = of || network;
+        if (place && place.files && origin(place.files) === origin(address))
             return true;
         return !!settings.privacy && settings.privacy.external_media && /^https:/i.test(address);
     }
@@ -224,9 +225,10 @@ Item {
     function picture(want, link) {
         return pictureCount >= 0 ? pictures[want + " " + link] || null : null;
     }
-    function fetch(want, link) {
-        if (network)
-            ask("fetch", { network: network.id, link: link, want: want });
+    function fetch(want, link, of) {
+        const place = of || network;
+        if (place)
+            ask("fetch", { network: place.id, link: link, want: want });
     }
     function keep(event) {
         const name = event.want + " " + event.link;

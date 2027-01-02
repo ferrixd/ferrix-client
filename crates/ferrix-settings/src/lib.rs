@@ -204,6 +204,8 @@ pub struct Security {
     /// Lock Ferrix when nobody has used it for so long; 0 never does. This
     /// needs a passphrase.
     pub lock_after_minutes: u32,
+    /// Lock Ferrix when the device slept.
+    pub lock_on_suspend: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

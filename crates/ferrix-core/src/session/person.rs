@@ -244,6 +244,7 @@ impl Session {
             if let Some(member) = self.buffers.get_mut(key).and_then(|b| b.members.get_mut(&folded)) {
                 member.away = flags.starts_with('G');
                 member.bot = flags.contains('B');
+                member.oper = flags.contains('*');
                 member.account = account;
                 self.changes.members.insert(key.to_owned());
             }

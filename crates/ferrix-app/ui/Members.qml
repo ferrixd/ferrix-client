@@ -100,7 +100,7 @@ Rectangle {
                 width: parent.width - 16
                 height: Math.max(Theme.fontSize + (Theme.modern ? 21 : 10), implicitContentHeight + 6)
                 Accessible.role: Accessible.ListItem
-                Accessible.name: entry.name + (entry.name !== entry.member.nick ? " (" + entry.member.nick + ")" : "") + (entry.member.away ? ", " + qsTr("away") : "")
+                Accessible.name: entry.name + (entry.name !== entry.member.nick ? " (" + entry.member.nick + ")" : "") + (entry.member.oper ? ", " + qsTr("operator of the server") : "") + (entry.member.away ? ", " + qsTr("away") : "")
                 ToolTip.visible: hovered && ToolTip.text !== ""
                 ToolTip.delay: 500
                 ToolTip.text: entry.member.nick + ", " + (entry.member.account ? qsTr("Account %1").arg(entry.member.account) : qsTr("Not logged in"))
@@ -144,6 +144,7 @@ Rectangle {
                             maximumLineCount: 1
                         }
                     }
+                    Label { visible: entry.member.oper === true; text: qsTr("Staff"); color: Theme.primary; font.pixelSize: Theme.small - 1 }
                     Label { visible: entry.member.bot; text: qsTr("Bot"); color: Theme.muted; font.pixelSize: Theme.small - 1 }
                 }
             }

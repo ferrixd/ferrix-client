@@ -296,6 +296,12 @@ Dialog {
         options: [{ value: 0, name: qsTr("Never") }, { value: 5, name: qsTr("5 minutes") }, { value: 15, name: qsTr("15 minutes") }, { value: 60, name: qsTr("1 hour") }]
         onChosen: value => Ferrix.change({ security: { lock_after_minutes: value } })
     }
+    Toggle {
+        text: qsTr("Lock Ferrix after the device slept")
+        enabled: dialog.isProtected
+        checked: dialog.settings.security.lock_on_suspend === true
+        onClicked: Ferrix.change({ security: { lock_on_suspend: checked } })
+    }
     Label {
         Layout.fillWidth: true
         text: qsTr("These apply from the next connection on.")

@@ -63,7 +63,7 @@ async fn proxy(code: u8) -> (u16, Asked) {
 
 async fn attempt(host: &str, port: u16, login: ProxyLogin) -> Result<Connection, ConnectError> {
     let proxy = Proxy { host: "127.0.0.1".into(), port, login };
-    let endpoint = Endpoint { host: host.into(), port: 6667, tls: None, proxy: Some(proxy) };
+    let endpoint = Endpoint { host: host.into(), port: 6667, tls: None, proxy: Some(proxy), web: None };
     connect(&endpoint, Duration::from_secs(5)).await
 }
 
@@ -117,7 +117,7 @@ async fn says_what_went_wrong() {
 #[tokio::test]
 async fn addresses_of_tor_are_never_looked_up() {
     for host in ["abc.onion", "ABC.Onion."] {
-        let endpoint = Endpoint { host: host.into(), port: 6697, tls: None, proxy: None };
+        let endpoint = Endpoint { host: host.into(), port: 6697, tls: None, proxy: None, web: None };
         let error = connect(&endpoint, Duration::from_secs(5)).await.err().unwrap();
         assert!(matches!(error, ConnectError::Onion), "{error:?}");
     }

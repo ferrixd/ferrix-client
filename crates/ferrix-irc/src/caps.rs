@@ -14,6 +14,8 @@ pub enum Support {
     /// Known, but not asked for: the client could not handle yet what the
     /// server would then send.
     NotYet,
+    /// Not asked for, and that is better so; the file in `docs` says why.
+    Unwanted,
     /// Only information, never asked for.
     Advisory,
 }
@@ -61,13 +63,13 @@ pub const KNOWN: &[Known] = &[
     used("draft/channel-rename", &[]),
     used("draft/extended-isupport", &["batch"]),
     used("extended-monitor", &[]),
-    not_yet("no-implicit-names"),
+    Known { name: "no-implicit-names", support: Support::Unwanted, needs: &[] },
     used("draft/metadata-3", &["batch"]),
     used("draft/metadata-2", &["batch"]),
-    not_yet("draft/account-registration"),
+    used("draft/account-registration", &[]),
     used("draft/event-playback", &["draft/chathistory"]),
     used("draft/pre-away", &[]),
-    not_yet("draft/oper-tag"),
+    used("draft/oper-tag", &["message-tags"]),
     used("draft/named-modes", &[]),
     not_yet("draft/webpush"),
     not_yet("soju.im/webpush"),

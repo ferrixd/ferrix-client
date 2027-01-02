@@ -13,6 +13,7 @@ A state is never a promise about the next one:
 | State | Meaning |
 | ----- | ------- |
 | `planned` | Not there |
+| `not-applicable` | Left out on purpose; the note says why |
 | `implemented` | There, but no test covers it |
 | `tested` | Covered by tests that need no server |
 | `interoperable` | Covered by tests against a real ferrixd 1.18.0 |

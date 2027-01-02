@@ -17,6 +17,7 @@ Rectangle {
     signal backRequested
     signal sideRequested(string side)
     signal certificateRequested
+    signal diagnosisRequested
     signal editRequested
     signal settingsRequested
     signal channelRequested
@@ -236,6 +237,11 @@ Rectangle {
                         color: Theme.muted
                         font.pixelSize: Theme.small
                     }
+                }
+                TextButton {
+                    visible: !!conversation.problem && ["host-not-found", "unreachable", "timeout", "tls", "proxy", "lost"].includes(conversation.problem.kind)
+                    text: qsTr("Find out why…")
+                    onClicked: conversation.diagnosisRequested()
                 }
                 TextButton {
                     readonly property string kindOf: conversation.problem ? conversation.problem.kind : ""

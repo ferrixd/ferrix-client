@@ -300,7 +300,7 @@ fn address(url: &str, token: &str) -> Result<(Endpoint, Url), ServerError> {
         ("adaptive_stream", "0"),
         ("protocol", PROTOCOL),
     ]);
-    Ok((Endpoint { host, port, tls, proxy: None }, url))
+    Ok((Endpoint { host, port, tls, proxy: None, web: None }, url))
 }
 
 #[cfg(test)]

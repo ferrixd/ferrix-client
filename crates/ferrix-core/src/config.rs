@@ -26,6 +26,9 @@ pub struct NetworkConfig {
     pub host: String,
     pub port: u16,
     pub tls: bool,
+    /// The path of IRC over WebSocket, such as `/irc`; empty for plain IRC.
+    /// There is always TLS then.
+    pub web: String,
     /// The only certificate to accept, for servers with a self-signed one.
     pub pin: Option<Fingerprint>,
     pub ca_file: Option<PathBuf>,
@@ -46,6 +49,7 @@ impl Default for NetworkConfig {
             host: String::new(),
             port: 6697,
             tls: true,
+            web: String::new(),
             pin: None,
             ca_file: None,
             nick: String::new(),
@@ -118,6 +122,7 @@ impl From<ConnectError> for Problem {
         match error {
             ConnectError::Resolve { .. } => Self::HostNotFound,
             ConnectError::Connect(error) => Self::Unreachable(error.to_string()),
+            ConnectError::Web(text) => Self::Unreachable(text),
             ConnectError::Timeout => Self::Timeout,
             ConnectError::Certificate { reason, fingerprint } => Self::Certificate { reason, fingerprint },
             ConnectError::Tls(text) => Self::Tls(text),

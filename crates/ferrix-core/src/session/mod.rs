@@ -281,12 +281,14 @@ pub struct Changes {
 }
 
 /// A line to send, and how much of the flood limit it takes.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct Outgoing {
     pub line: String,
     pub cost: f32,
     /// Long uploads of keys let everything else go first.
     pub patient: bool,
+    /// The connection may be dead: without an answer soon, it is given up.
+    pub probe: bool,
 }
 
 /// What belongs to one connection.
@@ -722,7 +724,7 @@ impl Session {
     /// Sends something that has time.
     fn send_patiently(&mut self, message: &Message) {
         if let Ok(line) = message.to_line() {
-            self.out.push_back(Outgoing { line, cost: 1.0, patient: true });
+            self.out.push_back(Outgoing { line, cost: 1.0, patient: true, probe: false });
         }
     }
 
@@ -730,7 +732,7 @@ impl Session {
         // A message that cannot be written is a mistake of the caller or an
         // odd name; not sending it is always right.
         if let Ok(line) = message.to_line() {
-            self.out.push_back(Outgoing { line, cost, patient: false });
+            self.out.push_back(Outgoing { line, cost, ..Outgoing::default() });
         }
     }
 
