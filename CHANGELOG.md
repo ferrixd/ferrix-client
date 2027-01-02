@@ -3,7 +3,7 @@
 What is new for people who use Ferrix. The versions follow
 [Semantic Versioning](https://semver.org).
 
-## 1.0.0 (not released yet)
+## 1.0.0 (2027-01-02)
 
 The first version: an IRC client for Linux, Windows, macOS, FreeBSD and Android,
 made for [ferrixd](https://github.com/ferrixd/ferrixd) and useful with any other
