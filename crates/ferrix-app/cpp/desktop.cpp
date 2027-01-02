@@ -6,6 +6,7 @@
 #include <QtGui/QFileOpenEvent>
 #include <QtGui/QGuiApplication>
 #include <QtGui/QIcon>
+#include <QtGui/QKeyEvent>
 #include <QtNetwork/QLocalServer>
 #include <QtNetwork/QLocalSocket>
 
@@ -131,8 +132,47 @@ double Desktop::idle() const
     return double(qMax(m_used.elapsed(), asleep));
 }
 
+void Desktop::listen(const QString &keys)
+{
+    m_keys = QKeySequence(keys, QKeySequence::PortableText);
+    if (m_down) {
+        m_down = false;
+        Q_EMIT held(false);
+    }
+}
+
+/// Whether the event was about the keys that are held.
+bool Desktop::hold(QEvent *event)
+{
+    const auto *key = static_cast<QKeyEvent *>(event);
+    const int wanted = m_keys[0].key();
+    const bool down = event->type() == QEvent::KeyPress;
+    if (down) {
+        const auto modifiers = key->modifiers() & ~Qt::KeypadModifier;
+        if (key->key() != wanted || (!m_down && modifiers != m_keys[0].keyboardModifiers()))
+            return false;
+    } else if (!m_down || key->key() != wanted) {
+        return false;
+    }
+    // While it is held, it comes again and again.
+    if (!key->isAutoRepeat() && down != m_down) {
+        m_down = down;
+        Q_EMIT held(down);
+    }
+    return true;
+}
+
 bool Desktop::eventFilter(QObject *watched, QEvent *event)
 {
+    if (!m_keys.isEmpty() && watched->isWindowType()) {
+        if ((event->type() == QEvent::KeyPress || event->type() == QEvent::KeyRelease) && hold(event))
+            return true;
+        // Nobody would say that it is up.
+        if (event->type() == QEvent::FocusOut && m_down) {
+            m_down = false;
+            Q_EMIT held(false);
+        }
+    }
     switch (event->type()) {
     case QEvent::KeyPress:
     case QEvent::InputMethod:

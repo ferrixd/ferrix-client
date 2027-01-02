@@ -25,6 +25,7 @@ QtObject {
         { id: "lock", keys: ["Ctrl+L"], name: qsTr("Lock Ferrix") },
         { id: "help", keys: ["Ctrl+/", "Ctrl+Shift+7"], name: qsTr("Keys and commands") },
         { id: "microphone", keys: ["Alt+M"], name: qsTr("In a call: microphone") },
+        { id: "talk", keys: ["F9"], name: qsTr("In a call: hold to talk") },
         { id: "camera", keys: ["Alt+V"], name: qsTr("In a call: camera") },
         { id: "hand", keys: ["Alt+H"], name: qsTr("In a call: raise a hand") }
     ]

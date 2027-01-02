@@ -19,7 +19,7 @@ use std::time::Duration;
 pub use device::Devices;
 pub use resample::Resampler;
 pub use sound::Sound;
-pub use talk::{Heard, Spoken, Talk};
+pub use talk::{Gate, Heard, Spoken, Talk};
 pub use tone::{Ringing, Tone, chime};
 pub use voice::{MAX_VOICE, RATE, Recording};
 

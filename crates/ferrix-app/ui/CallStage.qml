@@ -201,6 +201,15 @@ Rectangle {
             horizontalAlignment: Text.AlignHCenter
         }
 
+        Label {
+            visible: Phone.byKey && stage.call.audio === true && !stage.mini
+            Layout.fillWidth: true
+            text: Phone.talking ? qsTr("Others hear you now.") : Shortcuts.shown("talk") ? qsTr("Hold %1 to talk.").arg(Shortcuts.shown("talk")) : qsTr("Hold the button to talk.")
+            color: Phone.talking ? Theme.ok : Theme.muted
+            font.pixelSize: Theme.small
+            horizontalAlignment: Text.AlignHCenter
+        }
+
         // --- what can be done ---
         Row {
             Layout.alignment: Qt.AlignHCenter
@@ -211,6 +220,13 @@ Rectangle {
                 enabled: !stage.call.muted
                 text: stage.call.muted ? qsTr("A moderator has muted you.") : stage.call.audio ? Shortcuts.hint(qsTr("Turn off the microphone"), "microphone") : Shortcuts.hint(qsTr("Turn on the microphone"), "microphone")
                 onClicked: Phone.toggleAudio()
+            }
+            Control {
+                visible: Phone.byKey && stage.call.audio === true
+                symbol: "speaker"
+                lit: Phone.talking
+                text: qsTr("Hold to talk")
+                onPressedChanged: Phone.talk(pressed)
             }
             Control {
                 symbol: stage.call.video ? "video" : "video-off"

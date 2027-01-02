@@ -5,7 +5,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use ferrix_audio::{Heard, Ringing, Spoken, Talk, Tone};
+use ferrix_audio::{Gate, Heard, Ringing, Spoken, Talk, Tone};
 use ferrix_core::calls::{Frame, FromNet, Media, Source, ToNet};
 use ferrix_video::{Picture, Taken, Taking, Watch, Watched};
 use tokio::sync::mpsc;
@@ -32,13 +32,18 @@ pub(crate) struct Devices {
 }
 
 /// What should be on right now.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub(crate) struct Scene {
     /// Something is heard, and maybe said.
     pub(crate) on: bool,
     /// Others get it. Otherwise it is only for a look before the call.
     pub(crate) live: bool,
     pub(crate) microphone: bool,
+    /// When it sends.
+    pub(crate) gate: Gate,
+    /// How loud everybody is, and somebody: 1 is as they are.
+    pub(crate) volume: f32,
+    pub(crate) volumes: BTreeMap<String, f32>,
     pub(crate) camera: bool,
     /// What is shown of the screen.
     pub(crate) screen: Option<String>,
@@ -187,7 +192,14 @@ impl Room {
             }));
         }
         if let Some(talk) = &self.talk {
+            talk.gate(scene.gate);
             talk.microphone(scene.microphone);
+            talk.volume(None, scene.volume);
+            for (who, volume) in &scene.volumes {
+                for source in [Source::Microphone, Source::ScreenAudio] {
+                    talk.volume(Some(voice(who, source)), *volume);
+                }
+            }
             talk.computer(scene.live && scene.sound && scene.screen.is_some());
         }
         if !scene.camera || old.devices.camera != scene.devices.camera {
@@ -265,7 +277,8 @@ impl Room {
                 let _ = self.tell.send(Event::Speaking(who));
             }
             Inner::Heard(Heard::Level(level)) => {
-                if !self.scene.live {
+                // (Whoever sets how loud it must be wants to see it.)
+                if !self.scene.live || matches!(self.scene.gate, Gate::Voice(_)) {
                     let _ = self.tell.send(Event::Level(level));
                 }
             }

@@ -1,15 +1,17 @@
 //! Calls: what the interface sees of them, and what it does with them.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 
-use ferrix_audio::Ringing;
+use ferrix_audio::{Gate, Ringing};
 use ferrix_core::calls::{Level, Policy, Status, View};
 use ferrix_core::{BufferKind, CallAct, Command};
 use ferrix_irc::format;
+use ferrix_settings::Talk;
 use serde_json::{Value, json};
 
 use super::render::name_color;
 use super::{Part, Presenter, Screen};
+use crate::held::Held;
 use crate::request::{Call, Id, Look};
 use crate::studio::{Devices, Event, ME, Scene};
 
@@ -20,6 +22,11 @@ pub(super) struct Calls {
     speaking: BTreeSet<String>,
     /// What is shown of the screen, and whether with the sound.
     screen: Option<(String, bool)>,
+    /// Somebody holds the key to talk.
+    talking: bool,
+    /// The desktop listens for that key.
+    held: Option<Held>,
+    volumes: BTreeMap<String, f32>,
     /// Whose shared sound is not wanted.
     hushed: BTreeSet<String>,
     /// The look before a call.
@@ -61,6 +68,16 @@ impl<S: Screen> Presenter<S> {
                 self.set_scene();
                 return;
             }
+            Call::Talk { on } => {
+                self.calls.talking = on;
+                self.set_scene();
+                return;
+            }
+            Call::Volume { sid, volume } => {
+                self.calls.volumes.insert(sid, f32::from(volume.min(200)) / 100.0);
+                self.set_scene();
+                return;
+            }
             Call::Place { nick, video, audio } => (CallAct::Place { nick, video }, !audio),
             Call::Accept { id, video, audio } => (CallAct::Accept { id, video }, !audio),
             Call::Start { channel, video, audio, encrypted } => {
@@ -95,6 +112,8 @@ impl<S: Screen> Presenter<S> {
             self.calls.look = None;
             self.calls.screen = None;
             self.calls.hushed.clear();
+            self.calls.volumes.clear();
+            self.calls.talking = false;
         }
         self.send(Command::Call { network, act });
         if silent {
@@ -129,11 +148,19 @@ impl<S: Screen> Presenter<S> {
             speaker: settings.speaker.clone(),
             camera: settings.camera.clone(),
         };
-        let mut scene = Scene { devices, ..Scene::default() };
+        let volume = f32::from(settings.volume) / 100.0;
+        let mut scene = Scene { devices, volume, ..Scene::default() };
         if let Some((_, view)) = self.active() {
             scene.on = true;
             scene.live = true;
             scene.microphone = view.local.audio && !view.local.muted;
+            scene.gate = match settings.talk {
+                Talk::Always => Gate::Open,
+                Talk::Voice => Gate::Voice(f32::from(settings.sensitivity) / 100.0),
+                Talk::Key if self.calls.talking => Gate::Open,
+                Talk::Key => Gate::Closed,
+            };
+            scene.volumes.clone_from(&self.calls.volumes);
             scene.camera = view.local.video;
             if let (true, Some((id, sound))) = (view.local.screen, &self.calls.screen) {
                 scene.screen = Some(id.clone());
@@ -156,6 +183,14 @@ impl<S: Screen> Presenter<S> {
         // Not in the middle of another call.
         if rings && self.active().is_none() && settings.ring {
             scene.ringing = Some(Ringing::Here);
+        }
+        if !scene.live || settings.talk != Talk::Key {
+            self.calls.held = None;
+        } else if self.calls.held.is_none() {
+            let found = self.found.clone();
+            self.calls.held = Some(Held::start("Talk in a call".into(), move |on| {
+                let _ = found.send(json!({ "what": "talk", "on": on }));
+            }));
         }
         if let Some(studio) = &mut self.studio {
             studio.set(scene);

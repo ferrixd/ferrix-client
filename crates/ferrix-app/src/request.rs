@@ -134,6 +134,15 @@ pub(crate) enum Call {
         #[serde(default)]
         sound: bool,
     },
+    /// The key to talk is down or up.
+    Talk {
+        on: bool,
+    },
+    /// How loud somebody is, only here, in percent.
+    Volume {
+        sid: String,
+        volume: u8,
+    },
     /// Turns off the sound that somebody shares, only here.
     Hush {
         sid: String,

@@ -29,6 +29,7 @@ ColumnLayout {
         Repeater {
             model: choice.options
             TextButton {
+                width: Math.min(implicitWidth, choice.width)
                 required property var modelData
                 text: modelData.name
                 kind: modelData.value === choice.value ? "primary" : "plain"

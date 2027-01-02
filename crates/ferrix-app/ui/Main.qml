@@ -117,6 +117,9 @@ ApplicationWindow {
     Timer { id: placeTimer; interval: 50; onTriggered: window.tryPlace() }
     Desktop {
         id: desktop
+        readonly property string talk: Phone.byKey ? Shortcuts.now["talk"][0] || "" : ""
+        onTalkChanged: listen(talk)
+        onHeld: down => Phone.talk(down)
         onAsked: (link, token) => { desktop.allow(token); window.bring(); window.follow(link); }
         onActivated: if (!window.visible) window.bring()
         onQuitting: window.quits = true
@@ -174,6 +177,9 @@ ApplicationWindow {
                 window.staff = false;
                 if (window.narrow)
                     window.showsList = false;
+                break;
+            case "talk":
+                Phone.talk(event.on);
                 break;
             case "motion":
                 Ferrix.lessMotion = event.reduced;
@@ -504,6 +510,29 @@ ApplicationWindow {
                 text: qsTr("Back to the window (Esc)")
                 onClicked: large.close()
             }
+        }
+    }
+
+    // One picture in a small window that stays in front, where the desktop
+    // lets it.
+    Window {
+        id: apart
+        visible: Phone.apart !== ""
+        width: 400
+        height: 225
+        minimumWidth: 200
+        minimumHeight: 112
+        color: "#000000"
+        title: "Ferrix – " + (tile.person.nick || "")
+        flags: Qt.Window | Qt.WindowStaysOnTopHint
+        onClosing: Phone.apart = ""
+        CallTile {
+            id: tile
+            anchors.fill: parent
+            key: Phone.apart || "me/camera"
+            radius: 0
+            apart: true
+            DragHandler { target: null; onActiveChanged: if (active) apart.startSystemMove() }
         }
     }
 

@@ -303,6 +303,23 @@ pub struct Calls {
     pub microphone: String,
     pub speaker: String,
     pub camera: String,
+    /// When the microphone sends, while it is on.
+    pub talk: Talk,
+    /// How loud a voice has to be for `voice`, in percent.
+    pub sensitivity: u8,
+    /// How loud calls are, in percent.
+    pub volume: u8,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum Talk {
+    #[default]
+    Always,
+    /// While somebody speaks.
+    Voice,
+    /// While a key is held.
+    Key,
 }
 
 impl Default for Calls {
@@ -314,6 +331,9 @@ impl Default for Calls {
             microphone: String::new(),
             speaker: String::new(),
             camera: String::new(),
+            talk: Talk::Always,
+            sensitivity: 8,
+            volume: 100,
         }
     }
 }
@@ -365,10 +385,12 @@ impl Settings {
     /// The text is not valid TOML, or a setting has no such value.
     pub fn parse(text: &str) -> Result<Self, SettingsError> {
         let settings: Self = toml::from_str(text).map_err(|e| SettingsError::Invalid(e.to_string()))?;
-        let Self { general, interface, network, security, .. } = &settings;
+        let Self { general, interface, network, security, calls, .. } = &settings;
         let (quiet, colors) = (&general.quiet_hours, &interface.colors);
         let in_range = [
             ("general.quiet_hours", is_clock(&quiet.from) && is_clock(&quiet.until), "times such as 22:00"),
+            ("calls.sensitivity", (1..=100).contains(&calls.sensitivity), "1 to 100"),
+            ("calls.volume", calls.volume <= 200, "0 to 200"),
             ("interface.list_width", (180..=480).contains(&interface.list_width), "180 to 480"),
             ("interface.side_width", (180..=600).contains(&interface.side_width), "180 to 600"),
             (

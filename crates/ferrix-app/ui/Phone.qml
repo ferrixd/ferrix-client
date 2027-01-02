@@ -29,6 +29,13 @@ Item {
     property int corner: 3
     property bool hidesMe: false
     property var hushed: ({})
+    /// How loud somebody is, if not as they are.
+    property var volumes: ({})
+    /// The microphone only sends while a key is held.
+    readonly property bool byKey: !!active && !!Ferrix.settings.calls && Ferrix.settings.calls.talk === "key"
+    property bool talking: false
+    /// The picture that has a window of its own, or nothing.
+    property string apart
     property int seconds: 0
 
     /// Somebody wants to begin a call, after a look.
@@ -41,6 +48,9 @@ Item {
         speaker = "";
         hidesMe = false;
         hushed = {};
+        volumes = {};
+        talking = false;
+        apart = "";
     }
     onActiveChanged: {
         if (!active)
@@ -50,6 +60,8 @@ Item {
             pinned = "";
         if (gone(large))
             large = "";
+        if (gone(apart))
+            apart = "";
         const speaks = active.participants.find(person => person.speaking);
         if (speaks)
             speaker = speaks.sid;
@@ -108,6 +120,18 @@ Item {
         all[sid] = on;
         hushed = all;
         act({ call: "hush", sid: sid, on: on });
+    }
+    function volume(sid, volume) {
+        const all = Object.assign({}, volumes);
+        all[sid] = volume;
+        volumes = all;
+        act({ call: "volume", sid: sid, volume: volume });
+    }
+    function talk(on) {
+        if (!byKey || on === talking)
+            return;
+        talking = on;
+        act({ call: "talk", on: on });
     }
     function toggleAudio() {
         if (active && !active.muted)

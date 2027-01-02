@@ -4,6 +4,7 @@
 #include <QtCore/QObject>
 #include <QtCore/QString>
 #include <QtCore/QStringList>
+#include <QtGui/QKeySequence>
 
 class QLocalServer;
 
@@ -40,7 +41,12 @@ public:
     /// How long nobody has used the program, in milliseconds.
     Q_INVOKABLE double idle() const;
 
+    /// Listens for keys that are held, such as "F9". None ends that.
+    Q_INVOKABLE void listen(const QString &keys);
+
 Q_SIGNALS:
+    /// These keys are down, or up again.
+    void held(bool down);
     /// Somebody opened a link, or started Ferrix once more: then it is empty.
     /// The token may be empty, see `allow`.
     void asked(const QString &link, const QString &token);
@@ -53,6 +59,10 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool hold(QEvent *event);
+
+    QKeySequence m_keys;
+    bool m_down = false;
     QElapsedTimer m_used;
     qint64 m_usedAt = 0;
 };

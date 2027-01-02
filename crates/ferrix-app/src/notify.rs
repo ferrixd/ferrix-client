@@ -4,7 +4,7 @@
 mod bus;
 
 /// How the system knows Ferrix.
-const ID: &str = "chat.ferrix.Ferrix";
+pub(crate) const ID: &str = "chat.ferrix.Ferrix";
 
 /// Tells the system whose notifications will come.
 pub(crate) fn prepare() {

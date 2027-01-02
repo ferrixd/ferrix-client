@@ -11,6 +11,8 @@ Rectangle {
     /// `<sid>/camera` or `<sid>/screen`.
     property string key
     property bool small: false
+    /// It is in a window of its own.
+    property bool apart: false
     readonly property string sid: key.split("/")[0]
     readonly property bool screen: key.endsWith("/screen")
     readonly property bool me: sid === "me"
@@ -123,6 +125,7 @@ Rectangle {
             onClicked: Phone.hush(tile.sid, !Phone.hushed[tile.sid])
         }
         Small {
+            visible: !tile.apart
             symbol: "pin"
             checked: Phone.pinned === tile.key
             text: checked ? qsTr("Show all again") : qsTr("Show large")
@@ -135,9 +138,15 @@ Rectangle {
             onClicked: Phone.large = tile.key
         }
         Small {
-            visible: !tile.me && !tile.screen && !!Phone.active && Phone.active.moderator
+            visible: tile.shows && !tile.apart
+            symbol: "window"
+            text: qsTr("In a window of its own")
+            onClicked: Phone.apart = tile.key
+        }
+        Small {
+            visible: !tile.me && !tile.screen
             symbol: "more"
-            text: qsTr("Moderate %1").arg(tile.person.nick)
+            text: qsTr("More about %1").arg(tile.person.nick)
             onClicked: menu.open()
         }
     }
@@ -149,9 +158,21 @@ Rectangle {
         background: Rectangle { radius: 10; color: Theme.surface; border.color: Theme.border }
         contentItem: ColumnLayout {
             spacing: 6
-            TextButton { Layout.fillWidth: true; text: tile.person.muted ? qsTr("Let speak again") : qsTr("Mute"); onClicked: { menu.close(); Phone.act({ call: "mute", nick: tile.person.nick, on: !tile.person.muted }); } }
-            TextButton { Layout.fillWidth: true; kind: "danger"; text: qsTr("Remove from the call"); onClicked: { menu.close(); Phone.act({ call: "remove", nick: tile.person.nick, ban: false }); } }
-            TextButton { Layout.fillWidth: true; kind: "danger"; text: qsTr("Ban from the call"); onClicked: { menu.close(); Phone.act({ call: "remove", nick: tile.person.nick, ban: true }); } }
+            readonly property bool moderates: !!Phone.active && Phone.active.moderator === true
+            Label { text: loud.label; font.pixelSize: Theme.small; color: Theme.muted }
+            Level {
+                id: loud
+                Layout.fillWidth: true
+                Layout.preferredWidth: 220
+                label: qsTr("How loud %1 is for you").arg(tile.person.nick || "")
+                most: 200
+                step: 10
+                value: Phone.volumes[tile.sid] === undefined ? 100 : Phone.volumes[tile.sid]
+                onChosen: value => Phone.volume(tile.sid, value)
+            }
+            TextButton { visible: parent.moderates; Layout.fillWidth: true; text: tile.person.muted ? qsTr("Let speak again") : qsTr("Mute"); onClicked: { menu.close(); Phone.act({ call: "mute", nick: tile.person.nick, on: !tile.person.muted }); } }
+            TextButton { visible: parent.moderates; Layout.fillWidth: true; kind: "danger"; text: qsTr("Remove from the call"); onClicked: { menu.close(); Phone.act({ call: "remove", nick: tile.person.nick, ban: false }); } }
+            TextButton { visible: parent.moderates; Layout.fillWidth: true; kind: "danger"; text: qsTr("Ban from the call"); onClicked: { menu.close(); Phone.act({ call: "remove", nick: tile.person.nick, ban: true }); } }
         }
     }
 }
