@@ -62,11 +62,12 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
+      # lld, because the linker gold, which is taken without it, can crash on ARM.
       - name: Install Qt
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            qt6-base-dev qt6-declarative-dev qt6-l10n-tools libgl-dev libasound2-dev \
+            lld qt6-base-dev qt6-declarative-dev qt6-l10n-tools libgl-dev libasound2-dev \
             libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev libxcb1-dev \
             libxcb-randr0-dev libxcb-shm0-dev libwayland-dev desktop-file-utils appstream
       - uses: Swatinem/rust-cache@v2
@@ -141,7 +142,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            libgl-dev libasound2-dev libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev \
+            lld libgl-dev libasound2-dev libudev-dev libvpx-dev libclang-dev libpipewire-0.3-dev libspa-0.2-dev \
             libxcb1-dev libxcb-randr0-dev libxcb-shm0-dev libwayland-dev libxcb-cursor0 libxcb-icccm4 \
             libxcb-image0 libxcb-keysyms1 libxcb-render-util0 libxcb-shape0 libxcb-xinerama0 libxcb-xkb1 \
             libxkbcommon-x11-0 libegl1 libpulse-mainloop-glib0
