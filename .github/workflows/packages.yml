@@ -442,9 +442,18 @@ jobs:
           path: target/packages/*
           if-no-files-found: error
 
+  # In two jobs: a simulator leaves little of its computer for anything else.
   ios:
-    # Qt has a simulator only for these processors.
-    runs-on: macos-15-intel
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Qt has a simulator only for these processors.
+          - { os: macos-15-intel, for: simulator }
+          - { os: macos-15, for: devices }
+    name: ios · ${{ matrix.for }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
     env:
       QT: 6.11.3
     steps:
@@ -466,26 +475,30 @@ jobs:
       - uses: actions/cache@v6
         with:
           path: target/mobile/vpx
-          key: libvpx-ios-${{ hashFiles('packaging/mobile/libvpx.sh') }}
+          key: libvpx-ios-${{ matrix.for }}-${{ hashFiles('packaging/mobile/libvpx.sh') }}
       - uses: Swatinem/rust-cache@v2
         with:
           cache-on-failure: true
-          shared-key: packages-ios
+          shared-key: packages-ios-${{ matrix.for }}
       - run: command -v nasm || brew install nasm
       - name: Build it for the simulator
+        if: matrix.for == 'simulator'
         run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask build --platform ios
       - name: It starts
+        if: matrix.for == 'simulator'
         timeout-minutes: 30
         run: sh packaging/mobile/smoke-ios.sh target/mobile/ios/image/Payload/Ferrix.app
-      - name: Make the package
-        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package ios
       - uses: actions/upload-artifact@v6
-        if: always()
+        if: always() && matrix.for == 'simulator'
         with:
           name: ios-pictures
           path: target/smoke/*
           if-no-files-found: ignore
+      - name: Make the package
+        if: matrix.for == 'devices'
+        run: FERRIX_QT="$HOME/Qt/$QT" cargo xtask package ios
       - uses: actions/upload-artifact@v6
+        if: matrix.for == 'devices'
         with:
           name: ios
           path: target/packages/*
