@@ -23,6 +23,7 @@ ApplicationWindow {
     property var place: null
     /// What another app wants to send with Ferrix: `{text, files}`.
     property var shared: null
+    readonly property bool watched: active && Ferrix.inFront
     /// Android shows only a small window, with the call.
     property bool small: false
     /// What the system covers of the window, unless the toolkit keeps its
@@ -97,14 +98,22 @@ ApplicationWindow {
     }
     // Nobody is here any more. During a call, somebody is.
     Timer {
+        id: watch
         readonly property int minutes: Ferrix.settings.security ? Ferrix.settings.security.lock_after_minutes || 0 : 0
         interval: 5000
         repeat: true
         running: minutes > 0 && Ferrix.overview.protected === true && Ferrix.overview.stage === "ready"
-        onTriggered: {
-            if (!Phone.active && !Ferrix.recording && desktop.idle() >= minutes * 60000)
+        onTriggered: look()
+        function look() {
+            if (running && !Phone.active && !Ferrix.recording && desktop.idle() >= minutes * 60000)
                 window.lock();
         }
+    }
+
+    // Who takes the phone again should not see anything before.
+    Connections {
+        target: Ferrix
+        function onInFrontChanged() { watch.look(); }
     }
 
     // Whether there is a newer Ferrix, if the person wants to know.
@@ -243,7 +252,7 @@ ApplicationWindow {
                 toast.show(qsTr("%1 invites you to %2").arg(event.by).arg(event.channel), qsTr("Join"), () => Ferrix.ask("send", { id: event.network + "/", text: "/join " + event.channel }));
                 break;
             case "reminder":
-                if (!window.active)
+                if (!window.watched)
                     Ferrix.notify(event.conversation, qsTr("Reminder: %1 in %2").arg(event.nick).arg(event.name), Ferrix.settings.general.notifications === "text" ? event.text : "");
                 window.alert(0);
                 toast.show(qsTr("Reminder: %1: %2").arg(event.nick).arg(event.text), qsTr("Show"), () => window.showMessage(event.conversation, event.id));
@@ -310,7 +319,7 @@ ApplicationWindow {
                     toast.show(event.program ? qsTr("Saved: %1. This is a program: open it only if you trust whoever sent it.").arg(event.path) : qsTr("Saved: %1").arg(event.path), qsTr("Show"), () => Ferrix.show(event.folder));
                 break;
             case "mentioned":
-                if (window.active || Ferrix.quiet())
+                if (window.watched || Ferrix.quiet())
                     break;
                 window.alert(0);
                 if (Ferrix.settings.general.notifications !== "off")

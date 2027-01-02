@@ -52,8 +52,10 @@ elseif(IOS)
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER chat.ferrix.Ferrix
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
         XCODE_ATTRIBUTE_MARKETING_VERSION ${FERRIX_VERSION}
-        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${FERRIX_VERSION})
-    qt_import_qml_plugins(ferrix PATH_TO_SCAN ${ui})
+        XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${FERRIX_VERSION}
+        # Qt is a part of the program, and this is where it sees which parts.
+        QT_QML_IMPORT_SCANNER_EXTRA_ROOT_PATHS ${ui})
+    qt_import_qml_plugins(ferrix)
     # The system plays videos itself, and FFmpeg would be twenty megabytes more.
     qt_import_plugins(ferrix EXCLUDE Qt6::QFFmpegMediaPlugin)
 endif()

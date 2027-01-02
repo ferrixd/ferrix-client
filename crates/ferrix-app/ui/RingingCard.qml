@@ -28,7 +28,8 @@ Rectangle {
     }
     Component.onCompleted: {
         const window = card.Window.window;
-        if (window && !window.active) {
+        // A phone rings by itself.
+        if (window && !window.active && !Ferrix.device.phone) {
             window.alert(0);
             Ferrix.notify(ring.buffer || ring.network + "/", words, ring.networkName || "");
         }

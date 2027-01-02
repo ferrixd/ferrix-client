@@ -49,6 +49,7 @@ ColumnLayout {
         id: search
         Layout.fillWidth: true
         padding: 8
+        inputMethodHints: Ferrix.touch ? Qt.ImhNoPredictiveText : Qt.ImhNone
         color: Theme.text
         placeholderTextColor: Theme.muted
         font.pixelSize: Theme.fontSize

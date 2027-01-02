@@ -41,6 +41,9 @@ Item {
     function askPerson(what, details) {
         ask("device", { what: what, details: details || {} });
     }
+    /// Whether the person can see Ferrix. On a phone, a window stays active when
+    /// another app covers it.
+    readonly property bool inFront: Qt.application.state === Qt.ApplicationActive
     /// What the bars of the system and the keyboard cover.
     property var covered: ({ left: 0, top: 0, right: 0, bottom: 0, typing: false })
     function readDevice() {

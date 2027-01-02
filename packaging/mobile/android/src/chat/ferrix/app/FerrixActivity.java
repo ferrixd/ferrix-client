@@ -9,6 +9,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Rational;
+import android.view.View;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
@@ -34,6 +35,8 @@ public class FerrixActivity extends QtActivity {
     private int nextCode = FIRST_CODE;
     /** Whether others see or hear the person: then the window gets small, and does not go. */
     private volatile boolean small;
+    private WindowInsets insets;
+    private String covered = "";
 
     static boolean isInFront() {
         return resumed;
@@ -60,20 +63,42 @@ public class FerrixActivity extends QtActivity {
                 .getDecorView()
                 .setOnApplyWindowInsetsListener(
                         (view, all) -> {
-                            Insets it =
-                                    all.getInsets(
-                                            WindowInsets.Type.systemBars()
-                                                    | WindowInsets.Type.displayCutout()
-                                                    | WindowInsets.Type.ime());
-                            boolean typing = all.isVisible(WindowInsets.Type.ime());
-                            float scale = getResources().getDisplayMetrics().density;
-                            tellSoon(
-                                    Ferrix.json(
-                                                    "what", "insets", "left", it.left / scale, "top", it.top / scale, "right",
-                                                    it.right / scale, "bottom", it.bottom / scale, "typing", typing)
-                                            .toString());
+                            insets = all;
+                            tellCovered();
                             return view.onApplyWindowInsets(all);
                         });
+        findViewById(android.R.id.content)
+                .addOnLayoutChangeListener((view, l, t, r, b, ol, ot, or, ob) -> tellCovered());
+    }
+
+    /**
+     * Says what the bars of the system and the keyboard cover. Depending on its version, Android
+     * or Qt may have made the window smaller already, and then they cover nothing.
+     */
+    private void tellCovered() {
+        if (insets == null || Build.VERSION.SDK_INT < 30) return;
+        Insets it =
+                insets.getInsets(
+                        WindowInsets.Type.systemBars()
+                                | WindowInsets.Type.displayCutout()
+                                | WindowInsets.Type.ime());
+        View all = getWindow().getDecorView();
+        View ours = findViewById(android.R.id.content);
+        int[] at = new int[2];
+        ours.getLocationInWindow(at);
+        int right = all.getWidth() - at[0] - ours.getWidth();
+        int bottom = all.getHeight() - at[1] - ours.getHeight();
+        float scale = getResources().getDisplayMetrics().density;
+        String text =
+                Ferrix.json(
+                                "what", "insets", "left", Math.max(0, it.left - at[0]) / scale, "top",
+                                Math.max(0, it.top - at[1]) / scale, "right", Math.max(0, it.right - right) / scale,
+                                "bottom", Math.max(0, it.bottom - bottom) / scale, "typing",
+                                insets.isVisible(WindowInsets.Type.ime()))
+                        .toString();
+        if (text.equals(covered)) return;
+        covered = text;
+        tellSoon(text);
     }
 
     /** Gives the bars of Android letters that can be read. */

@@ -106,7 +106,7 @@ Dialog {
 
     RowLayout {
         spacing: 10
-        Field { id: host; label: qsTr("Server"); placeholder: "irc.example.org"; input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase; onAccepted: dialog.save() }
+        Field { id: host; label: qsTr("Server"); placeholder: "irc.example.org"; input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText; onAccepted: dialog.save() }
         Field { id: port; label: qsTr("Port"); Layout.maximumWidth: 90; input.inputMethodHints: Qt.ImhDigitsOnly; problem: dialog.portNumber > 0 && dialog.portNumber < 65536 ? "" : qsTr("1 to 65535"); onAccepted: dialog.save() }
     }
     Field { id: nick; label: qsTr("Your name there"); placeholder: qsTr("Nickname"); onAccepted: dialog.save() }
@@ -199,7 +199,7 @@ Dialog {
             label: qsTr("Path of IRC over WebSocket")
             placeholder: "/irc"
             hint: qsTr("For networks that let only the traffic of browsers through. The port is that of the web server then, often 443. Empty for the normal way.")
-            input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase
+            input.inputMethodHints: Qt.ImhUrlCharactersOnly | Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
         }
         ColumnLayout {
             visible: dialog.byCertificate || dialog.fingerprint !== "" || dialog.certificate !== "keep"

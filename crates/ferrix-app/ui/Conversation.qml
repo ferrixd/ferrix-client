@@ -423,7 +423,7 @@ Rectangle {
                     toEnd();
             }
             function read() {
-                if (stick && Window.active && conversation.visible)
+                if (stick && Window.active && Ferrix.inFront && conversation.visible)
                     Ferrix.ask("read", {});
             }
             /// After the person has scrolled.
@@ -457,6 +457,7 @@ Rectangle {
             }
             Connections {
                 target: Ferrix
+                function onInFrontChanged() { list.read(); }
                 function onHappened(event) {
                     if (event.what === "opened") {
                         search.stop();

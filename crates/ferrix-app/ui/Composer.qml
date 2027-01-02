@@ -451,11 +451,12 @@ ColumnLayout {
             anchors.bottom: parent.bottom
             anchors.margins: 4
             // An empty field has nothing to send, but room for a voice message.
-            readonly property bool voice: !composer.recording && composer.canAttach && input.text === ""
+            readonly property bool empty: input.text.trim() === "" && !input.inputMethodComposing
+            readonly property bool voice: !composer.recording && composer.canAttach && input.text === "" && empty
             symbol: voice ? "microphone" : "send"
             text: voice ? qsTr("Record a voice message") : qsTr("Send")
             color: voice ? Theme.muted : Theme.primary
-            enabled: voice || !!composer.recording || input.text.trim() !== ""
+            enabled: voice || !!composer.recording || !empty
             onClicked: {
                 if (composer.recording)
                     Ferrix.endRecording(true);
