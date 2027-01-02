@@ -46,6 +46,7 @@ pub(super) enum Asked {
     Search(String),
     /// The answer says nothing that counts.
     Nothing,
+    Staff(super::staff::StaffAsked),
     /// How many channels there are, before they are listed.
     ChannelCount(String),
     Channels {
@@ -172,6 +173,7 @@ impl Session {
             }
             Asked::Search(text) => self.on_found(text, answer),
             Asked::Nothing => {}
+            Asked::Staff(asked) => self.staff_answered(asked, answer),
             Asked::ChannelCount(text) => {
                 let count = find("254").and_then(|m| m.param(1).parse::<usize>().ok()).unwrap_or(0);
                 self.list_channels(text, count > super::channel::LIST_MAX);
@@ -204,6 +206,15 @@ impl Session {
                     continue;
                 }
                 Asked::Profile { .. } => "profile",
+                Asked::Staff(asked) => match asked.what() {
+                    // The end of the connection is the answer.
+                    Some("staff-stopped") if matches!(asked, super::staff::StaffAsked::Do(..)) => {
+                        self.staff_done("staff-stopped", Outcome::Done { code: String::new() });
+                        continue;
+                    }
+                    Some(what) => what,
+                    None => continue,
+                },
                 Asked::PasskeyChallenge { .. } => "passkey-added",
                 _ => continue,
             };

@@ -17,6 +17,9 @@ Rectangle {
     signal ignoredRequested
     signal channelsRequested
     signal folderRequested(var conversation)
+    signal staffRequested
+    /// Whether the administration is open.
+    property bool staff: false
     /// Something was chosen: in a narrow window, the conversation comes up.
     signal chosen
 
@@ -153,10 +156,38 @@ Rectangle {
                         text: qsTr("Security…")
                         onTriggered: navigation.securityRequested()
                     }
+                    MenuItem {
+                        text: navigation.network && navigation.network.staff ? qsTr("Administration") : qsTr("Log in as a server operator…")
+                        enabled: !!navigation.network && navigation.network.phase === "online"
+                        onTriggered: navigation.staffRequested()
+                    }
                 }
             }
         }
         Rectangle { Layout.fillWidth: true; implicitHeight: 1; color: Theme.border; opacity: 0.6 }
+        AbstractButton {
+            id: staffButton
+            visible: !!navigation.network && navigation.network.staff === true
+            Layout.fillWidth: true
+            Layout.margins: 8
+            Layout.bottomMargin: 0
+            implicitHeight: Theme.fontSize + 22
+            leftPadding: 10
+            text: qsTr("Administration")
+            Accessible.name: text
+            onClicked: navigation.staffRequested()
+            background: Rectangle {
+                radius: 8
+                color: Theme.tint(Theme.warning, navigation.staff ? 0.22 : staffButton.hovered ? 0.16 : 0.08)
+                border.width: staffButton.visualFocus ? 2 : 1
+                border.color: staffButton.visualFocus ? Theme.secondary : Theme.tint(Theme.warning, 0.5)
+            }
+            contentItem: RowLayout {
+                spacing: 8
+                Icon { name: "shield"; size: 16; color: Theme.warning }
+                Label { Layout.fillWidth: true; text: staffButton.text; font.weight: Font.DemiBold }
+            }
+        }
 
         ListView {
             id: list

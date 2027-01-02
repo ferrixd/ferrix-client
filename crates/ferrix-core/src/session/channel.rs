@@ -536,6 +536,16 @@ impl Session {
 
     /// `PROP`: the same as `MODE`, with names.
     pub(super) fn on_prop(&mut self, message: &Message, at: i64) {
+        if self.is_me(message.param(0)) {
+            for item in message.params.iter().skip(1).flat_map(|param| param.split(' ')) {
+                match item {
+                    "+oper" => self.set_staff(true),
+                    "-oper" => self.set_staff(false),
+                    _ => {}
+                }
+            }
+            return;
+        }
         let key = self.fold(message.param(0));
         if self.buffers.get(&key).is_none_or(|b| b.kind != BufferKind::Channel) {
             return;

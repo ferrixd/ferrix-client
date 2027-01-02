@@ -236,6 +236,8 @@ pub struct NetworkView {
     pub caps: Vec<String>,
     /// Why the person is away, if they are.
     pub away: Option<String>,
+    /// Whether this person is an operator of the server now.
+    pub staff: bool,
     /// The commands this person may use, if the server tells.
     pub commands: Vec<String>,
     /// Where files can be uploaded to.
@@ -1786,6 +1788,7 @@ impl Network {
             certificate: self.certificate.as_ref().map(ClientCertificate::fingerprint),
             proxied: self.proxy.is_some(),
             away: self.session.away.clone(),
+            staff: self.session.is_staff(),
             commands: self.session.server_commands().map(str::to_owned).collect(),
             files: self.session.file_host().map(str::to_owned),
             keys: self.session.standing().clone(),

@@ -35,6 +35,7 @@ impl Session {
             Question::Profile { fields } => self.save_profile(fields),
             Question::Away { reason } => self.set_away(reason.as_deref().unwrap_or("")),
             Question::Keys(question) => self.key_question(question),
+            Question::Staff(question) => self.staff_question(question),
             Question::Encrypt { conversation, on } => self.turn(&conversation, on),
             Question::AcceptStranger { conversation } => self.accept_stranger(&conversation),
             Question::Devices => {

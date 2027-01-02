@@ -54,6 +54,12 @@
   The camera and the microphone are only open in a call, or while its preview
   is. Which way a call takes is up to the server: if it only allows its relay,
   the others do not learn the address of this device.
+- **The administration of a server** uses the rights the server gives, and no
+  others. The operator password goes out only over TLS and is not kept; a restart
+  or a shutdown asks for it again. Everything asks first and says whom it hits.
+  After 15 minutes without use, Ferrix gives the rights back. Events of the
+  server, which hold addresses of people, stay out of the database. Who logs in
+  with a command of their own (`/raw OPER`) keeps the rights until they end them.
 - **Links from outside** (`irc://`) never do anything by themselves: Ferrix shows
   where they lead, and asks. They cannot turn off TLS.
 - **Other programs** of the same person can ask a running Ferrix to come to the

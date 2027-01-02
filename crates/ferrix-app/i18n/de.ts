@@ -2142,6 +2142,38 @@
         <source>Choose one in the settings of the network, or log in another way.</source>
         <translation>Wähle eines in den Einstellungen des Netzwerks oder melde dich anders an.</translation>
     </message>
+    <message>
+        <source>The name or the password is wrong.</source>
+        <translation>Der Name oder das Passwort ist falsch.</translation>
+    </message>
+    <message>
+        <source>This operator may not log in from your address.</source>
+        <translation>Dieser Operator darf sich von deiner Adresse aus nicht anmelden.</translation>
+    </message>
+    <message>
+        <source>This needs operator rights.</source>
+        <translation>Dafür braucht es Operator-Rechte.</translation>
+    </message>
+    <message>
+        <source>Your role does not include the right “%1”.</source>
+        <translation>Deine Rolle umfasst das Recht „%1“ nicht.</translation>
+    </message>
+    <message>
+        <source>Log in as an operator here first.</source>
+        <translation>Melde dich zuerst hier als Operator an.</translation>
+    </message>
+    <message>
+        <source>Nobody with this name is online now.</source>
+        <translation>Gerade ist niemand mit diesem Namen online.</translation>
+    </message>
+    <message>
+        <source>The server does not know this name.</source>
+        <translation>Der Server kennt diesen Namen nicht.</translation>
+    </message>
+    <message>
+        <source>The server asks back: this would hit yourself, or a large part of the people here.</source>
+        <translation>Der Server fragt nach: Das würde dich selbst treffen oder einen großen Teil der Personen hier.</translation>
+    </message>
 </context>
 <context>
     <name>Field</name>
@@ -2819,6 +2851,14 @@
         <source>My data on this device</source>
         <translation>Meine Daten auf diesem Gerät</translation>
     </message>
+    <message>
+        <source>Done.</source>
+        <translation>Erledigt.</translation>
+    </message>
+    <message>
+        <source>Administration of the server</source>
+        <translation>Verwaltung des Servers</translation>
+    </message>
 </context>
 <context>
     <name>Members</name>
@@ -3322,6 +3362,14 @@
     <message>
         <source>%1, closed</source>
         <translation>%1, zugeklappt</translation>
+    </message>
+    <message>
+        <source>Administration</source>
+        <translation>Verwaltung</translation>
+    </message>
+    <message>
+        <source>Log in as a server operator…</source>
+        <translation>Als Server-Operator anmelden …</translation>
     </message>
 </context>
 <context>
@@ -4803,6 +4851,715 @@
     <message>
         <source>Save</source>
         <translation>Speichern</translation>
+    </message>
+</context>
+<context>
+    <name>StaffChart</name>
+    <message>
+        <source>People online since %1: between %2 and %3</source>
+        <translation>Personen online seit %1: zwischen %2 und %3</translation>
+    </message>
+    <message>
+        <source>now</source>
+        <translation>jetzt</translation>
+    </message>
+    <message>
+        <source>The line begins as soon as there are two measurements.</source>
+        <translation>Die Linie beginnt, sobald es zwei Messungen gibt.</translation>
+    </message>
+    <message>
+        <source>%1: %2 online</source>
+        <translation>%1: %2 online</translation>
+    </message>
+</context>
+<context>
+    <name>StaffDialog</name>
+    <message>
+        <source>Disconnect %1</source>
+        <translation>%1 trennen</translation>
+    </message>
+    <message>
+        <source>Disconnect</source>
+        <translation>Trennen</translation>
+    </message>
+    <message>
+        <source>Their connection to the server ends at once, and everybody in their channels sees the reason. They can come back at once. To keep them away, set a ban.</source>
+        <translation>Die Verbindung zum Server endet sofort, und alle in den gemeinsamen Channels sehen den Grund. Die Person kann sofort wiederkommen. Um sie fernzuhalten, verhänge eine Sperre.</translation>
+    </message>
+    <message>
+        <source>Another host for %1</source>
+        <translation>Anderer Host für %1</translation>
+    </message>
+    <message>
+        <source>Change</source>
+        <translation>Ändern</translation>
+    </message>
+    <message>
+        <source>Others see this in place of their address, until they connect again.</source>
+        <translation>Andere sehen das anstelle der Adresse, bis sich die Person neu verbindet.</translation>
+    </message>
+    <message>
+        <source>Ban from the server</source>
+        <translation>Vom Server sperren</translation>
+    </message>
+    <message>
+        <source>Ban</source>
+        <translation>Sperren</translation>
+    </message>
+    <message>
+        <source>Holds on all servers of this network. Whoever it fits to is disconnected at once and cannot come back.</source>
+        <translation>Gilt auf allen Servern dieses Netzwerks. Wer darunterfällt, wird sofort getrennt und kann nicht wiederkommen.</translation>
+    </message>
+    <message>
+        <source>Holds on this server, for everybody with this address. They are disconnected at once, and refused before they can log in.</source>
+        <translation>Gilt auf diesem Server für alle mit dieser Adresse. Sie werden sofort getrennt und noch vor der Anmeldung abgewiesen.</translation>
+    </message>
+    <message>
+        <source>Holds on this server. Whoever it fits to is disconnected at once and cannot come back.</source>
+        <translation>Gilt auf diesem Server. Wer darunterfällt, wird sofort getrennt und kann nicht wiederkommen.</translation>
+    </message>
+    <message>
+        <source>Lift the ban on %1</source>
+        <translation>Sperre für %1 aufheben</translation>
+    </message>
+    <message>
+        <source>Lift</source>
+        <translation>Aufheben</translation>
+    </message>
+    <message>
+        <source>Whoever it kept away can connect again at once.</source>
+        <translation>Wer ferngehalten wurde, kann sich sofort wieder verbinden.</translation>
+    </message>
+    <message>
+        <source>New password for %1</source>
+        <translation>Neues Passwort für %1</translation>
+    </message>
+    <message>
+        <source>E-mail address of %1</source>
+        <translation>E-Mail-Adresse von %1</translation>
+    </message>
+    <message>
+        <source>A lost password can be set anew through this address. Leave it empty for none.</source>
+        <translation>Über diese Adresse lässt sich ein vergessenes Passwort neu setzen. Leer lassen für keine.</translation>
+    </message>
+    <message>
+        <source>Confirm %1</source>
+        <translation>%1 bestätigen</translation>
+    </message>
+    <message>
+        <source>Confirm</source>
+        <translation>Bestätigen</translation>
+    </message>
+    <message>
+        <source>The account counts as confirmed, without a code from a mail.</source>
+        <translation>Das Konto gilt als bestätigt, ohne Code aus einer Mail.</translation>
+    </message>
+    <message>
+        <source>Remove a certificate of %1</source>
+        <translation>Zertifikat von %1 entfernen</translation>
+    </message>
+    <message>
+        <source>Remove</source>
+        <translation>Entfernen</translation>
+    </message>
+    <message>
+        <source>Nobody can log in with it any more: %1</source>
+        <translation>Damit kann sich niemand mehr anmelden: %1</translation>
+    </message>
+    <message>
+        <source>Delete the account %1</source>
+        <translation>Konto %1 löschen</translation>
+    </message>
+    <message>
+        <source>Delete</source>
+        <translation>Löschen</translation>
+    </message>
+    <message>
+        <source>The account is gone for good, with everything that belongs to it. Somebody else can take the name.</source>
+        <translation>Das Konto ist endgültig weg, mit allem, was dazugehört. Jemand anderes kann den Namen übernehmen.</translation>
+    </message>
+    <message>
+        <source>Enter %1 as an operator</source>
+        <translation>%1 als Operator betreten</translation>
+    </message>
+    <message>
+        <source>You come in past bans, keys and invitations, and become an operator of the channel. Everybody there reads that you used your rights.</source>
+        <translation>Du kommst an Sperren, Schlüsseln und Einladungen vorbei hinein und wirst Operator des Channels. Alle dort lesen, dass du deine Rechte benutzt hast.</translation>
+    </message>
+    <message>
+        <source>Announcement to everybody</source>
+        <translation>Durchsage an alle</translation>
+    </message>
+    <message>
+        <source>Send</source>
+        <translation>Senden</translation>
+    </message>
+    <message>
+        <source>Everybody on the network who wants announcements reads this, with your name.</source>
+        <translation>Alle im Netzwerk, die Durchsagen wollen, lesen das, mit deinem Namen.</translation>
+    </message>
+    <message>
+        <source>Read the configuration again</source>
+        <translation>Konfiguration neu einlesen</translation>
+    </message>
+    <message>
+        <source>Read</source>
+        <translation>Einlesen</translation>
+    </message>
+    <message>
+        <source>Changes in the file of the server take effect at once. Nobody is disconnected. If the file has a mistake, everything stays as it is.</source>
+        <translation>Änderungen in der Datei des Servers gelten sofort. Niemand wird getrennt. Hat die Datei einen Fehler, bleibt alles, wie es ist.</translation>
+    </message>
+    <message>
+        <source>Link a server</source>
+        <translation>Server verbinden</translation>
+    </message>
+    <message>
+        <source>Link</source>
+        <translation>Verbinden</translation>
+    </message>
+    <message>
+        <source>The server has to be in the configuration already.</source>
+        <translation>Der Server muss schon in der Konfiguration stehen.</translation>
+    </message>
+    <message>
+        <source>Cut the link to %1</source>
+        <translation>Verbindung zu %1 kappen</translation>
+    </message>
+    <message>
+        <source>Cut</source>
+        <translation>Kappen</translation>
+    </message>
+    <message>
+        <source>The network falls apart there: the people on both sides do not see each other any more until the link is back.</source>
+        <translation>Das Netzwerk zerfällt an dieser Stelle: Die Personen auf beiden Seiten sehen einander nicht mehr, bis die Verbindung wieder steht.</translation>
+    </message>
+    <message>
+        <source>Restart the server</source>
+        <translation>Server neu starten</translation>
+    </message>
+    <message>
+        <source>Restart</source>
+        <translation>Neu starten</translation>
+    </message>
+    <message>
+        <source>Everybody on this server is disconnected, also you. Most clients come back by themselves.</source>
+        <translation>Alle auf diesem Server werden getrennt, auch du. Die meisten Programme verbinden sich von selbst wieder.</translation>
+    </message>
+    <message>
+        <source>Shut down the server</source>
+        <translation>Server herunterfahren</translation>
+    </message>
+    <message>
+        <source>Shut down</source>
+        <translation>Herunterfahren</translation>
+    </message>
+    <message>
+        <source>Everybody on this server is disconnected, also you. It does not come back by itself, and you cannot start it from here.</source>
+        <translation>Alle auf diesem Server werden getrennt, auch du. Er kommt nicht von selbst wieder, und du kannst ihn von hier aus nicht starten.</translation>
+    </message>
+    <message>
+        <source>Whom</source>
+        <translation>Wen</translation>
+    </message>
+    <message>
+        <source>People, on this server</source>
+        <translation>Personen, auf diesem Server</translation>
+    </message>
+    <message>
+        <source>People, on the whole network</source>
+        <translation>Personen, im ganzen Netzwerk</translation>
+    </message>
+    <message>
+        <source>An address</source>
+        <translation>Eine Adresse</translation>
+    </message>
+    <message>
+        <source>Address or range</source>
+        <translation>Adresse oder Bereich</translation>
+    </message>
+    <message>
+        <source>Mask</source>
+        <translation>Maske</translation>
+    </message>
+    <message>
+        <source>Such as 192.0.2.7, 192.0.2.0/24 or 2001:db8::/32</source>
+        <translation>Zum Beispiel 192.0.2.7, 192.0.2.0/24 oder 2001:db8::/32</translation>
+    </message>
+    <message>
+        <source>name!user@address; * stands for anything</source>
+        <translation>Name!Benutzer@Adresse; * steht für Beliebiges</translation>
+    </message>
+    <message>
+        <source>Looking who is hit…</source>
+        <translation>Sehe nach, wen es trifft …</translation>
+    </message>
+    <message>
+        <source>There are too many people here to say who is hit.</source>
+        <translation>Hier sind zu viele Personen, um zu sagen, wen es trifft.</translation>
+    </message>
+    <message>
+        <source>Hits nobody who is online now.</source>
+        <translation>Trifft niemanden, der gerade online ist.</translation>
+    </message>
+    <message>
+        <source>This hits you too!</source>
+        <translation>Das trifft auch dich!</translation>
+    </message>
+    <message>
+        <source>Disconnects at once (%1): %2</source>
+        <translation>Trennt sofort (%1): %2</translation>
+    </message>
+    <message>
+        <source>How long</source>
+        <translation>Wie lange</translation>
+    </message>
+    <message>
+        <source>1 hour</source>
+        <translation>1 Stunde</translation>
+    </message>
+    <message>
+        <source>1 day</source>
+        <translation>1 Tag</translation>
+    </message>
+    <message>
+        <source>1 week</source>
+        <translation>1 Woche</translation>
+    </message>
+    <message>
+        <source>30 days</source>
+        <translation>30 Tage</translation>
+    </message>
+    <message>
+        <source>Until somebody lifts it</source>
+        <translation>Bis jemand sie aufhebt</translation>
+    </message>
+    <message>
+        <source>Reason, for everybody to read</source>
+        <translation>Grund (für alle lesbar)</translation>
+    </message>
+    <message>
+        <source>Host</source>
+        <translation>Host</translation>
+    </message>
+    <message>
+        <source>E-mail address</source>
+        <translation>E-Mail-Adresse</translation>
+    </message>
+    <message>
+        <source>Name of the server</source>
+        <translation>Name des Servers</translation>
+    </message>
+    <message>
+        <source>Text</source>
+        <translation>Text</translation>
+    </message>
+    <message>
+        <source>Your operator password, once more</source>
+        <translation>Dein Operator-Passwort, noch einmal</translation>
+    </message>
+    <message>
+        <source>New password</source>
+        <translation>Neues Passwort</translation>
+    </message>
+    <message>
+        <source>Cancel</source>
+        <translation>Abbrechen</translation>
+    </message>
+    <message>
+        <source>The old password does not work any more. Tell them the new one in a safe way.</source>
+        <translation>Das alte Passwort gilt dann nicht mehr. Teile der Person das neue auf sicherem Weg mit.</translation>
+    </message>
+    <message>
+        <source>Do it anyway</source>
+        <translation>Trotzdem ausführen</translation>
+    </message>
+    <message>
+        <source>Go in</source>
+        <translation>Betreten</translation>
+    </message>
+</context>
+<context>
+    <name>StaffPage</name>
+    <message>
+        <source>Bans</source>
+        <translation>Sperren</translation>
+    </message>
+    <message>
+        <source>Disconnected by operators</source>
+        <translation>Von Operatoren getrennt</translation>
+    </message>
+    <message>
+        <source>Operators</source>
+        <translation>Operatoren</translation>
+    </message>
+    <message>
+        <source>Rights used in channels</source>
+        <translation>Rechte in Channels benutzt</translation>
+    </message>
+    <message>
+        <source>Accounts</source>
+        <translation>Konten</translation>
+    </message>
+    <message>
+        <source>Floods</source>
+        <translation>Überflutung</translation>
+    </message>
+    <message>
+        <source>Links between servers</source>
+        <translation>Verbindungen zwischen Servern</translation>
+    </message>
+    <message>
+        <source>Coming and going</source>
+        <translation>Kommen und Gehen</translation>
+    </message>
+    <message>
+        <source>Plugins</source>
+        <translation>Plugins</translation>
+    </message>
+    <message>
+        <source>Overview</source>
+        <translation>Übersicht</translation>
+    </message>
+    <message>
+        <source>People</source>
+        <translation>Personen</translation>
+    </message>
+    <message>
+        <source>Channels</source>
+        <translation>Channels</translation>
+    </message>
+    <message>
+        <source>Server</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>Events</source>
+        <translation>Ereignisse</translation>
+    </message>
+    <message>
+        <source>Who is this?</source>
+        <translation>Wer ist das?</translation>
+    </message>
+    <message>
+        <source>Account %1</source>
+        <translation>Konto %1</translation>
+    </message>
+    <message>
+        <source>Another host…</source>
+        <translation>Anderer Host …</translation>
+    </message>
+    <message>
+        <source>Disconnect…</source>
+        <translation>Trennen …</translation>
+    </message>
+    <message>
+        <source>Ban from the server…</source>
+        <translation>Vom Server sperren …</translation>
+    </message>
+    <message>
+        <source>Ban the address…</source>
+        <translation>Adresse sperren …</translation>
+    </message>
+    <message>
+        <source>Back</source>
+        <translation>Zurück</translation>
+    </message>
+    <message>
+        <source>Administration of %1</source>
+        <translation>Verwaltung von %1</translation>
+    </message>
+    <message>
+        <source>You have operator rights. They end after 15 minutes without use.</source>
+        <translation>Du hast Operator-Rechte. Sie enden nach 15 Minuten ohne Nutzung.</translation>
+    </message>
+    <message>
+        <source>Give rights back</source>
+        <translation>Rechte abgeben</translation>
+    </message>
+    <message>
+        <source>Close</source>
+        <translation>Schließen</translation>
+    </message>
+    <message>
+        <source>Nobody used the rights for 15 minutes, so Ferrix gave them back.</source>
+        <translation>Die Rechte wurden 15 Minuten nicht genutzt, deshalb hat Ferrix sie abgegeben.</translation>
+    </message>
+    <message>
+        <source>There is no connection to the server now.</source>
+        <translation>Gerade besteht keine Verbindung zum Server.</translation>
+    </message>
+    <message>
+        <source>This is for those who run the server. The name and the password are those of the operator in its configuration, not of your account. Ferrix does not keep the password.</source>
+        <translation>Das ist für alle, die den Server betreiben. Name und Passwort sind die des Operators aus seiner Konfiguration, nicht die deines Kontos. Ferrix speichert das Passwort nicht.</translation>
+    </message>
+    <message>
+        <source>Name of the operator</source>
+        <translation>Name des Operators</translation>
+    </message>
+    <message>
+        <source>Operator password</source>
+        <translation>Operator-Passwort</translation>
+    </message>
+    <message>
+        <source>Log in</source>
+        <translation>Anmelden</translation>
+    </message>
+    <message>
+        <source>People online</source>
+        <translation>Personen online</translation>
+    </message>
+    <message>
+        <source>Servers</source>
+        <translation>Server</translation>
+    </message>
+    <message>
+        <source>on this one: %1</source>
+        <translation>auf diesem: %1</translation>
+    </message>
+    <message>
+        <source>Operators online</source>
+        <translation>Operatoren online</translation>
+    </message>
+    <message>
+        <source>People online since this was opened</source>
+        <translation>Personen online, seit das hier offen ist</translation>
+    </message>
+    <message>
+        <source>Latest events</source>
+        <translation>Letzte Ereignisse</translation>
+    </message>
+    <message>
+        <source>Nothing has happened since you logged in.</source>
+        <translation>Seit deiner Anmeldung ist nichts passiert.</translation>
+    </message>
+    <message>
+        <source>Name, address, account or server</source>
+        <translation>Name, Adresse, Konto oder Server</translation>
+    </message>
+    <message>
+        <source>Asking the server…</source>
+        <translation>Der Server wird gefragt …</translation>
+    </message>
+    <message>
+        <source>There are %1 people here. Enter a name or a mask to find somebody.</source>
+        <translation>Hier sind %1 Personen. Gib einen Namen oder eine Maske ein, um jemanden zu finden.</translation>
+    </message>
+    <message>
+        <source>%1 found, the first %2:</source>
+        <translation>%1 gefunden, die ersten %2:</translation>
+    </message>
+    <message>
+        <source>%1 found</source>
+        <translation>%1 gefunden</translation>
+    </message>
+    <message>
+        <source>Operator of the server</source>
+        <translation>Betreiber des Servers</translation>
+    </message>
+    <message>
+        <source>Bot</source>
+        <translation>Bot</translation>
+    </message>
+    <message>
+        <source>away</source>
+        <translation>abwesend</translation>
+    </message>
+    <message>
+        <source>Not logged in</source>
+        <translation>Nicht angemeldet</translation>
+    </message>
+    <message>
+        <source>inactive for %1</source>
+        <translation>inaktiv seit %1</translation>
+    </message>
+    <message>
+        <source>Your role does not include the list of bans.</source>
+        <translation>Deine Rolle umfasst die Liste der Sperren nicht.</translation>
+    </message>
+    <message>
+        <source>There are no bans on this server.</source>
+        <translation>Auf diesem Server gibt es keine Sperren.</translation>
+    </message>
+    <message>
+        <source>Bans: %1</source>
+        <translation>Sperren: %1</translation>
+    </message>
+    <message>
+        <source>New ban…</source>
+        <translation>Neue Sperre …</translation>
+    </message>
+    <message>
+        <source>whole network</source>
+        <translation>ganzes Netzwerk</translation>
+    </message>
+    <message>
+        <source>address</source>
+        <translation>Adresse</translation>
+    </message>
+    <message>
+        <source>this server</source>
+        <translation>dieser Server</translation>
+    </message>
+    <message>
+        <source>by %1</source>
+        <translation>von %1</translation>
+    </message>
+    <message>
+        <source>ends in %1</source>
+        <translation>endet in %1</translation>
+    </message>
+    <message>
+        <source>until somebody lifts it</source>
+        <translation>bis sie jemand aufhebt</translation>
+    </message>
+    <message>
+        <source>Lift…</source>
+        <translation>Aufheben …</translation>
+    </message>
+    <message>
+        <source>Name of the account</source>
+        <translation>Name des Kontos</translation>
+    </message>
+    <message>
+        <source>Look up</source>
+        <translation>Nachsehen</translation>
+    </message>
+    <message>
+        <source>The server does not list its accounts here; enter a name.</source>
+        <translation>Der Server listet seine Konten hier nicht auf; gib einen Namen ein.</translation>
+    </message>
+    <message>
+        <source>Your role does not include accounts.</source>
+        <translation>Deine Rolle umfasst Konten nicht.</translation>
+    </message>
+    <message>
+        <source>There is no account %1.</source>
+        <translation>Es gibt kein Konto %1.</translation>
+    </message>
+    <message>
+        <source>Stands in the configuration of the server. It can only be changed there.</source>
+        <translation>Steht in der Konfiguration des Servers. Es lässt sich nur dort ändern.</translation>
+    </message>
+    <message>
+        <source>Belongs to the central login. Its password, address and certificates are managed there.</source>
+        <translation>Gehört zur zentralen Anmeldung. Passwort, Adresse und Zertifikate werden dort verwaltet.</translation>
+    </message>
+    <message>
+        <source>The person made this account.</source>
+        <translation>Die Person hat dieses Konto selbst angelegt.</translation>
+    </message>
+    <message>
+        <source>Since: %1</source>
+        <translation>Seit: %1</translation>
+    </message>
+    <message>
+        <source>E-mail address: %1</source>
+        <translation>E-Mail-Adresse: %1</translation>
+    </message>
+    <message>
+        <source>Certificate %1</source>
+        <translation>Zertifikat %1</translation>
+    </message>
+    <message>
+        <source>Remove…</source>
+        <translation>Entfernen …</translation>
+    </message>
+    <message>
+        <source>New password…</source>
+        <translation>Neues Passwort …</translation>
+    </message>
+    <message>
+        <source>E-mail address…</source>
+        <translation>E-Mail-Adresse …</translation>
+    </message>
+    <message>
+        <source>Confirm…</source>
+        <translation>Bestätigen …</translation>
+    </message>
+    <message>
+        <source>Delete…</source>
+        <translation>Löschen …</translation>
+    </message>
+    <message>
+        <source>Part of the name or the topic</source>
+        <translation>Teil des Namens oder des Themas</translation>
+    </message>
+    <message>
+        <source>Enter %1…</source>
+        <translation>%1 betreten …</translation>
+    </message>
+    <message>
+        <source>Members: %1</source>
+        <translation>Mitglieder: %1</translation>
+    </message>
+    <message>
+        <source>Enter…</source>
+        <translation>Betreten …</translation>
+    </message>
+    <message>
+        <source>This server</source>
+        <translation>Dieser Server</translation>
+    </message>
+    <message>
+        <source>Runs for %1</source>
+        <translation>Läuft seit %1</translation>
+    </message>
+    <message>
+        <source>Announcement…</source>
+        <translation>Durchsage …</translation>
+    </message>
+    <message>
+        <source>Read the configuration again…</source>
+        <translation>Konfiguration neu einlesen …</translation>
+    </message>
+    <message>
+        <source>Servers of the network</source>
+        <translation>Server des Netzwerks</translation>
+    </message>
+    <message>
+        <source>linked to %1</source>
+        <translation>verbunden mit %1</translation>
+    </message>
+    <message>
+        <source>you are here</source>
+        <translation>hier bist du</translation>
+    </message>
+    <message>
+        <source>Cut…</source>
+        <translation>Kappen …</translation>
+    </message>
+    <message>
+        <source>Link a server…</source>
+        <translation>Server verbinden …</translation>
+    </message>
+    <message>
+        <source>Restart and shutdown</source>
+        <translation>Neustart und Herunterfahren</translation>
+    </message>
+    <message>
+        <source>Everybody is disconnected. Ferrix asks for your operator password once more.</source>
+        <translation>Alle werden getrennt. Ferrix fragt noch einmal nach deinem Operator-Passwort.</translation>
+    </message>
+    <message>
+        <source>Restart…</source>
+        <translation>Neu starten …</translation>
+    </message>
+    <message>
+        <source>Shut down…</source>
+        <translation>Herunterfahren …</translation>
+    </message>
+    <message>
+        <source>Nothing has happened since you logged in. Your role needs the right to see events.</source>
+        <translation>Seit deiner Anmeldung ist nichts passiert. Deine Rolle braucht das Recht, Ereignisse zu sehen.</translation>
+    </message>
+    <message>
+        <source>Only kept until Ferrix closes.</source>
+        <translation>Bleibt nur, bis Ferrix geschlossen wird.</translation>
+    </message>
+    <message>
+        <source>highest so far: %1</source>
+        <translation>bisher höchstens %1</translation>
     </message>
 </context>
 <context>

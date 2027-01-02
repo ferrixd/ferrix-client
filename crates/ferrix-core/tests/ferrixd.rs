@@ -14,6 +14,8 @@ mod access;
 mod calls;
 #[path = "ferrixd/passkeys.rs"]
 mod passkeys;
+#[path = "ferrixd/staff.rs"]
+mod staff;
 
 use std::collections::BTreeMap;
 use std::io::{BufRead as _, Read as _, Write as _};

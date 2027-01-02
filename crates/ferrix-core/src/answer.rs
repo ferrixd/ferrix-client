@@ -10,6 +10,7 @@ use serde::{Deserialize, Serialize};
 use crate::passkey::Passkey;
 use crate::people::Profile;
 use crate::secrets::KeyQuestion;
+use crate::staff::{StaffAnswer, StaffQuestion};
 
 /// Something to do in a channel.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
@@ -154,6 +155,8 @@ pub enum Question {
     },
     /// About the keys of encrypted messages.
     Keys(KeyQuestion),
+    /// For those who run the server.
+    Staff(StaffQuestion),
     /// Write encrypted in a conversation from now on, or not any more.
     Encrypt {
         conversation: String,
@@ -229,6 +232,8 @@ pub enum Answer {
     },
     /// What was said about keys may be out of date.
     KeysChanged,
+    /// For those who run the server.
+    Staff(StaffAnswer),
     /// How a change of the account or the profile ended.
     Done {
         what: &'static str,

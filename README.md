@@ -27,6 +27,8 @@ Ferrix talks only to the servers you enter.
 - Files, pictures, videos and voice messages, encrypted before the upload
 - Calls with sound, camera and shared screens, between two people and in channels
 - Profiles, moderation, ignoring people, and the commands of bots
+- Administration for those who run a ferrixd server: people, bans, accounts,
+  channels, links, events, restart; only what their role allows
 - Notifications of the system
 - An encrypted database on the device, and search in it without a connection,
   with operators such as `from:`, `server:`, `has:image`, `is:mention`, `before:`

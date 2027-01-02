@@ -105,6 +105,11 @@ Item {
             ask("ask", { network: network.id, question: what });
     }
 
+    /// Whether the server lets this person use a command, as far as it tells.
+    function may(command) {
+        return !!network && (network.commands.length === 0 || network.commands.includes(command));
+    }
+
     function memberOf(nick) {
         const at = current.kind === "channel" ? members.find(nick) : -1;
         return at < 0 ? null : row(members, at);
@@ -403,6 +408,14 @@ Item {
         case "TOO_MANY_PASSKEYS": return qsTr("The account has as many passkeys as the server allows.");
         case "RESET_UNAVAILABLE": return qsTr("This server cannot send a new password. Ask its operator.");
         case "DELIVERY_FAILED": return qsTr("The mail could not be sent. Try again later.");
+        case "464": return /incorrect/i.test(answer.text) ? qsTr("The name or the password is wrong.") : answer.text;
+        case "491": return qsTr("This operator may not log in from your address.");
+        case "481": return qsTr("This needs operator rights.");
+        case "NO_PRIVILEGE": return qsTr("Your role does not include the right “%1”.").arg(answer.text);
+        case "ENTER_FIRST": return qsTr("Log in as an operator here first.");
+        case "TOO_WIDE": return qsTr("The server asks back: this would hit yourself, or a large part of the people here.");
+        case "401": return qsTr("Nobody with this name is online now.");
+        case "402": return qsTr("The server does not know this name.");
         default: return answer.text || answer.code;
         }
     }
@@ -471,7 +484,7 @@ Item {
             return qsTr("less than a minute");
         if (seconds < 3600)
             return qsTr("%1 min").arg(Math.floor(seconds / 60));
-        if (seconds < 86400)
+        if (seconds < 172800)
             return qsTr("%1 h").arg(Math.floor(seconds / 3600));
         return qsTr("%1 days").arg(Math.floor(seconds / 86400));
     }

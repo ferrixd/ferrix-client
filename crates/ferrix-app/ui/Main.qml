@@ -17,6 +17,8 @@ ApplicationWindow {
     property var place: null
     /// The pane on the right: `members`, `search`, `inbox` or nothing.
     property string side: roomy ? "members" : ""
+    /// Whether the administration of the server is open.
+    property bool staff: false
 
     width: 1200
     height: 760
@@ -161,6 +163,7 @@ ApplicationWindow {
         function onHappened(event) {
             switch (event.what) {
             case "opened":
+                window.staff = false;
                 if (window.narrow)
                     window.showsList = false;
                 break;
@@ -309,10 +312,25 @@ ApplicationWindow {
             onIgnoredRequested: ignoredDialog.begin()
             onChannelsRequested: channelsDialog.begin("")
             onFolderRequested: conversation => folderDialog.begin(conversation)
+            staff: window.staff
+            onStaffRequested: window.showStaff()
+        }
+        StaffPage {
+            id: staffPage
+            visible: window.staff && (!window.narrow || (!window.showsList && window.side === ""))
+            Layout.fillWidth: true
+            Layout.fillHeight: true
+            narrow: window.narrow
+            onBackRequested: {
+                window.staff = false;
+                window.showsList = window.narrow;
+            }
+            onTold: text => toast.show(text)
+            onActionRequested: (what, about) => staffDialog.begin(what, about)
         }
         Conversation {
             id: conversation
-            visible: !window.narrow || (!window.showsList && window.side === "")
+            visible: !window.staff && (!window.narrow || (!window.showsList && window.side === ""))
             Layout.fillWidth: true
             Layout.fillHeight: true
             narrow: window.narrow
@@ -332,7 +350,7 @@ ApplicationWindow {
             onCallInviteRequested: callInvite.begin()
         }
         ColumnLayout {
-            visible: window.side === "search" || window.side === "inbox" || (window.side === "members" && Ferrix.current.kind === "channel")
+            visible: window.side === "search" || window.side === "inbox" || (window.side === "members" && !window.staff && Ferrix.current.kind === "channel")
             Layout.fillHeight: true
             Layout.fillWidth: window.narrow
             Layout.preferredWidth: window.side === "members" ? 220 : 320
@@ -485,6 +503,13 @@ ApplicationWindow {
     ModerationDialog { id: moderationDialog }
     ProfileDialog { id: profileDialog }
     PictureDialog { id: pictureDialog }
+    StaffDialog {
+        id: staffDialog
+        onDone: {
+            toast.show(qsTr("Done."));
+            staffPage.load();
+        }
+    }
     VideoDialog { id: videoDialog }
     PersonDialog {
         id: personDialog
@@ -524,12 +549,21 @@ ApplicationWindow {
             { name: qsTr("Close conversation"), keys: "Ctrl+W", run: () => window.closeCurrent() },
             { name: qsTr("Members"), keys: "", run: () => window.toggleSide("members") },
             { name: qsTr("Security"), keys: "", run: () => securityDialog.open() },
+            { name: qsTr("Administration of the server"), keys: "", run: () => window.showStaff() },
             { name: qsTr("Settings"), keys: "Ctrl+,", run: () => settingsDialog.open() },
             { name: qsTr("Lock Ferrix"), keys: "Ctrl+L", run: () => window.lock() },
             { name: qsTr("My data on this device"), keys: "", run: () => dataDialog.begin() },
             { name: qsTr("Dark theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "dark" } }) },
             { name: qsTr("Light theme"), keys: "", run: () => Ferrix.change({ interface: { theme: "light" } }) }
         ]
+    }
+
+    function showStaff() {
+        conversation.saveDraft();
+        showsList = false;
+        if (narrow)
+            side = "";
+        staff = true;
     }
 
     function closeCurrent() {
