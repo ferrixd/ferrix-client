@@ -175,6 +175,7 @@ pub(super) fn android(work: &Path, out: &Path, release: bool) -> Result<String, 
         .arg(define("QT_HOST_PATH", &host(&qt)?))
         .arg(define("ANDROID_SDK_ROOT", &sdk))
         .arg(define("ANDROID_NDK_ROOT", &kit))
+        .arg(format!("-DANDROID_PLATFORM=android-{SDK}"))
         .arg(define("FERRIX_LIBS", &libs))
         .arg(define("FERRIX_ANDROID", &package))
         .arg(format!("-DFERRIX_VERSION={VERSION}"))

@@ -384,7 +384,9 @@ impl Client {
 #[test]
 #[ignore = "needs FERRIXD_BIN"]
 fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
-    let server = Server::start(&format!("{E2EE}\n[calls]\nenabled = true\n[account_registration]"));
+    let server = Server::start(&format!(
+        "{E2EE}\n[calls]\nenabled = true\n[webpush]\nenabled = true\n[account_registration]"
+    ));
     let client = Client::online(&server, "alice", &["#test"]);
     let network = &client.networks[0];
     let tls = network.tls.as_ref().unwrap();
@@ -392,10 +394,12 @@ fn logs_in_over_hybrid_tls_with_every_capability_it_uses() {
     assert!(tls.hybrid, "{tls:?}");
     assert_eq!(network.account.as_deref(), Some("alice"));
     assert_eq!(network.name, "FerrixTest");
-    // ferrixd 1.18 offers everything this client uses.
+    // ferrixd 1.18 offers everything this client uses. Of two names for the
+    // same, only one is asked for.
+    let older = ["draft/metadata-2", "soju.im/webpush"];
     let mut used: Vec<_> = ferrix_irc::caps::KNOWN
         .iter()
-        .filter(|cap| cap.support == ferrix_irc::Support::Used && cap.name != "draft/metadata-2")
+        .filter(|cap| cap.support == ferrix_irc::Support::Used && !older.contains(&cap.name))
         .map(|cap| cap.name.to_owned())
         .collect();
     used.sort();
