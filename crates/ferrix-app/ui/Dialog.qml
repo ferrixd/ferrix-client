@@ -11,6 +11,12 @@ Controls.Popup {
     property alias buttons: footer.data
     default property alias content: body.data
     property int preferredWidth: 520
+    /// Above what scrolls, and at its side where there is room for it.
+    property alias header: top.data
+    property alias aside: side.data
+    readonly property bool wide: width >= 640
+    /// How high the part that scrolls is, if not as high as what is in it.
+    property int bodyHeight: 0
 
     /// On a phone, it comes from below, and is as wide as the screen.
     readonly property bool low: Ferrix.touch && !!parent && parent.width < 760
@@ -25,6 +31,10 @@ Controls.Popup {
     padding: 20
     bottomPadding: 20 + (low ? Ferrix.covered.bottom : 0)
     closePolicy: Controls.Popup.CloseOnEscape
+
+    function toTop() {
+        scroll.contentItem.contentY = 0;
+    }
 
     // Otherwise Escape would go to whatever had the focus before.
     onAboutToShow: contentItem.forceActiveFocus()
@@ -66,17 +76,36 @@ Controls.Popup {
                 onClicked: dialog.close()
             }
         }
-        Controls.ScrollView {
-            id: scroll
+        ColumnLayout {
+            id: top
+            visible: children.length > 0 && !(dialog.wide && side.children.length > 0)
             Layout.fillWidth: true
-            Layout.fillHeight: true
-            Layout.preferredHeight: body.implicitHeight
-            contentWidth: availableWidth
-            clip: true
+            // Up to the edge of a phone: so one sees that there is more.
+            Layout.rightMargin: dialog.low ? -dialog.rightPadding : 0
+        }
+        RowLayout {
+            spacing: 20
             ColumnLayout {
-                id: body
-                width: scroll.availableWidth - 10
-                spacing: 14
+                id: side
+                visible: children.length > 0 && dialog.wide
+                Layout.preferredWidth: 180
+                Layout.fillWidth: false
+                Layout.fillHeight: true
+            }
+            Controls.ScrollView {
+                id: scroll
+                Layout.fillWidth: true
+                Layout.fillHeight: true
+                Layout.preferredHeight: dialog.bodyHeight || body.implicitHeight
+                // The bar is in the margin, so that everything ends at one line.
+                Layout.rightMargin: -14
+                contentWidth: availableWidth
+                clip: true
+                ColumnLayout {
+                    id: body
+                    width: scroll.availableWidth - 14
+                    spacing: 14
+                }
             }
         }
         // In one line where it fits, otherwise in several.

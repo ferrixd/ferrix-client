@@ -6,6 +6,8 @@ name = "env-libvpx-sys"
 description = "Bindings to libvpx, made by a bindgen that knows libclang 22"
 version = "5.1.3"
 edition = "2024"
+# As that one.
+license = "MPL-2.0"
 publish = false
 links = "vpx"
 

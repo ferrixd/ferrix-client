@@ -12,7 +12,7 @@ use ferrix_network::Distrust;
 use serde_json::{Value, json};
 
 use crate::rows::Row;
-use crate::{clock, files, markdown};
+use crate::{clock, emoji, files, markdown};
 
 /// Messages of the same person within this time belong together.
 const GROUP: i64 = 5 * 60_000;
@@ -173,6 +173,7 @@ pub(super) fn message(message: &ChatMessage, around: &Around) -> Row {
     } else {
         format::to_rich(&message.text)
     };
+    let html = emoji::mark(&html);
     let preview =
         message.preview.as_ref().filter(|_| around.previews).map(
             |preview| json!({ "title": preview.title, "snippet": preview.snippet, "image": preview.image }),

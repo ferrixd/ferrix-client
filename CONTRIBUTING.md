@@ -8,5 +8,5 @@ to build and test, and which rules the code follows.
 - Say how you tested the change, and how AI tools were used.
 - Security problems go the way that [SECURITY.md](SECURITY.md) describes.
 
-The license of the project is [not decided yet](docs/development/README.md#license).
-Until then, please ask in an issue before you work on something larger.
+What you contribute is under [MIT OR Apache-2.0](README.md#license), like the rest.
+Please ask in an issue before you work on something larger.

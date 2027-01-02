@@ -86,19 +86,11 @@ Dialog {
         }
     }
 
-    Flow {
+    header: Tabs {
         Layout.fillWidth: true
-        spacing: 6
-        Repeater {
-            model: [{ page: "settings", name: qsTr("Settings") }, { page: "bans", name: qsTr("Bans") }, { page: "bots", name: qsTr("Bots") }].filter(tab => tab.page !== "bots" || (dialog.info && dialog.info.hasBots))
-            TextButton {
-                required property var modelData
-                text: modelData.name
-                kind: modelData.page === dialog.page ? "primary" : "plain"
-                Accessible.role: Accessible.PageTab
-                onClicked: dialog.page = modelData.page
-            }
-        }
+        tabs: [{ page: "settings", name: qsTr("Settings") }, { page: "bans", name: qsTr("Bans") }, { page: "bots", name: qsTr("Bots") }].filter(tab => tab.page !== "bots" || (dialog.info && dialog.info.hasBots))
+        page: dialog.page
+        onChosen: page => dialog.page = page
     }
     Label { visible: !dialog.info; text: qsTr("Asking the server…"); color: Theme.muted }
 

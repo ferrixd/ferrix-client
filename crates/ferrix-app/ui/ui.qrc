@@ -59,6 +59,7 @@
     <file>Label.qml</file>
     <file>Level.qml</file>
         <file>LinkDialog.qml</file>
+    <file>Logo.qml</file>
     <file>Main.qml</file>
     <file>Members.qml</file>
     <file>MessageRow.qml</file>
@@ -86,12 +87,14 @@
     <file>SurfaceDialog.qml</file>
     <file>Switcher.qml</file>
     <file>SoundView.qml</file>
+    <file>Tabs.qml</file>
     <file>TextButton.qml</file>
     <file>Theme.qml</file>
     <file>Toast.qml</file>
     <file>Toggle.qml</file>
     <file>Tray.qml</file>
     <file>icon.png</file>
+    <file>logo.png</file>
     <file>icon-unread.png</file>
     <file>WorkView.qml</file>
   </qresource>

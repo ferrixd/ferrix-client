@@ -286,6 +286,12 @@ ColumnLayout {
     }
 
     Rectangle {
+        id: field
+        /// Buttons stand in the middle of the last line.
+        function gap(height) {
+            const line = input.contentHeight / Math.max(1, input.lineCount) + input.topPadding + input.bottomPadding + 12;
+            return Math.round((line - height) / 2);
+        }
         Layout.fillWidth: true
         Layout.margins: 14
         Layout.topMargin: 6
@@ -420,6 +426,7 @@ ColumnLayout {
             anchors.left: parent.left
             anchors.bottom: parent.bottom
             anchors.margins: 4
+            anchors.bottomMargin: field.gap(height)
             symbol: "clip"
             text: qsTr("Share files")
             onClicked: attachments.popup(attachButton, 0, -attachments.height - 4)
@@ -434,7 +441,7 @@ ColumnLayout {
             visible: !composer.recording
             anchors.right: sendButton.left
             anchors.bottom: parent.bottom
-            anchors.bottomMargin: 4
+            anchors.bottomMargin: field.gap(height)
             symbol: "smile"
             text: qsTr("Emoji")
             onClicked: emojis.open()
@@ -450,6 +457,7 @@ ColumnLayout {
             anchors.right: parent.right
             anchors.bottom: parent.bottom
             anchors.margins: 4
+            anchors.bottomMargin: field.gap(height)
             // An empty field has nothing to send, but room for a voice message.
             readonly property bool empty: input.text.trim() === "" && !input.inputMethodComposing
             readonly property bool voice: !composer.recording && composer.canAttach && input.text === "" && empty

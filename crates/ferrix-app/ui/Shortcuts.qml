@@ -103,7 +103,9 @@ QtObject {
         const arrows = { Up: "↑", Down: "↓", Left: "←", Right: "→" };
         const keys = (now[id][0] || "").replace(/(Up|Down|Left|Right)$/, arrow => arrows[arrow]);
         // Qt means other keys on a Mac.
-        return Qt.platform.os === "osx" ? keys.replace("Meta+", "⌃").replace("Ctrl+", "⌘").replace("Alt+", "⌥").replace("Shift+", "⇧") : keys;
+        if (Qt.platform.os === "osx")
+            return keys.replace("Meta+", "⌃").replace("Ctrl+", "⌘").replace("Alt+", "⌥").replace("Shift+", "⇧");
+        return keys.replace("Ctrl+", qsTr("Ctrl") + "+").replace("Shift+", qsTr("Shift") + "+");
     }
     /// A hint with the keys in it.
     function hint(text, id) {

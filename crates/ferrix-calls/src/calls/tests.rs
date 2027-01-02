@@ -416,3 +416,27 @@ fn nobody_of_this_name_is_there() {
     assert!(table.who("alice").nobody("bob"));
     assert!(table.who("alice").view().active.is_none());
 }
+
+#[test]
+fn guests_are_only_told_when_they_call() {
+    let mut table = Table::new(&["guest"], "{}");
+    for asked in ["INFO", "LIST #c", "PRIVACY"] {
+        table.say("guest", &format!(":irc.test FAIL CALL ACCOUNT_REQUIRED {asked} :Log in first"));
+    }
+    table.run();
+    assert!(table.problems.is_empty(), "{:?}", table.problems);
+
+    // A choice that the server does not take is not kept quiet.
+    table.who("guest").set_privacy(Privacy::Nobody);
+    table.say("guest", ":irc.test FAIL CALL ACCOUNT_REQUIRED PRIVACY :Log in first");
+    table.say("guest", ":irc.test FAIL CALL RATE_LIMITED PRIVACY :Too fast");
+    table.run();
+    let told: Vec<&str> = table.problems.iter().map(|(_, problem)| problem.as_str()).collect();
+    assert_eq!(told, ["account-required", "rate-limited"]);
+    table.problems.clear();
+
+    table.who("guest").start("#c", false);
+    table.say("guest", ":irc.test FAIL CALL ACCOUNT_REQUIRED START #c :Log in first");
+    table.run();
+    assert!(format!("{:?}{:?}", table.problems, table.ended).contains("account-required"));
+}

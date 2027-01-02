@@ -14,8 +14,8 @@ Dialog {
     // These cannot be changed.
     readonly property var fixed: [
         [qsTr("Enter"), qsTr("Send")], [qsTr("Shift+Enter"), qsTr("New line")], ["Tab", qsTr("Complete a name or a command")],
-        ["↑", qsTr("Last own text, in an empty field")], ["Ctrl+B / I", qsTr("Bold, italic")],
-        ["PgUp / PgDn", qsTr("Scroll the messages")], ["Esc", qsTr("Close what is open")]
+        ["↑", qsTr("Last own text, in an empty field")], [qsTr("Ctrl") + "+B / I", qsTr("Bold, italic")],
+        [qsTr("PgUp / PgDn"), qsTr("Scroll the messages")], ["Esc", qsTr("Close what is open")]
     ]
     readonly property var keys: Shortcuts.all.map(action => [Shortcuts.shown(action.id) || qsTr("none"), action.name]).concat(fixed)
 

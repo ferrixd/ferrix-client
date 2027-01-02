@@ -142,7 +142,8 @@ pub(super) fn bill(crates: &[Crate]) -> Result<String, String> {
         "specVersion": "1.5",
         "version": 1,
         "metadata": {
-            "component": { "type": "application", "name": "ferrix", "version": super::VERSION },
+            "component": { "type": "application", "name": "ferrix", "version": super::VERSION,
+                "licenses": [{ "expression": env!("CARGO_PKG_LICENSE") }] },
         },
         "components": parts,
     });
@@ -157,6 +158,9 @@ fn expression(license: &str) -> String {
 /// Puts the licenses of everything that is in the package into a directory.
 /// With `all`, Qt and other libraries are in it, too.
 pub(super) fn put(dir: &Path, all: bool, target: Option<&str>) -> Result<(), String> {
+    for name in ["LICENSE-MIT", "LICENSE-APACHE"] {
+        copy(&crate::root().join(name), &dir.join(format!("{name}.txt")))?;
+    }
     write(&dir.join("THIRD-PARTY.txt"), notices(&crates(target)?))?;
     if !all {
         return Ok(());

@@ -43,6 +43,9 @@ if(ANDROID)
         # look for what it imports.
         QT_QML_ROOT_PATH ${ui})
 elseif(IOS)
+    set(pictures ${CMAKE_CURRENT_SOURCE_DIR}/ios/Assets.xcassets)
+    target_sources(ferrix PRIVATE ${pictures})
+    set_source_files_properties(${pictures} PROPERTIES MACOSX_PACKAGE_LOCATION Resources)
     target_link_libraries(ferrix PRIVATE ${FERRIX_LIBS}/libferrix_app.a ${FERRIX_LIBS}/libvpx.a
         "-framework AVFoundation" "-framework AudioToolbox" "-framework CoreAudio" "-framework Security"
         "-framework SystemConfiguration")
@@ -51,6 +54,7 @@ elseif(IOS)
         MACOSX_BUNDLE_INFO_PLIST ${CMAKE_CURRENT_SOURCE_DIR}/ios/Info.plist
         XCODE_ATTRIBUTE_PRODUCT_BUNDLE_IDENTIFIER chat.ferrix.Ferrix
         XCODE_ATTRIBUTE_TARGETED_DEVICE_FAMILY "1,2"
+        XCODE_ATTRIBUTE_ASSETCATALOG_COMPILER_APPICON_NAME AppIcon
         XCODE_ATTRIBUTE_MARKETING_VERSION ${FERRIX_VERSION}
         XCODE_ATTRIBUTE_CURRENT_PROJECT_VERSION ${FERRIX_VERSION}
         # Qt is a part of the program, and this is where it sees which parts.

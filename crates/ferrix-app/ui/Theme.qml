@@ -10,19 +10,19 @@ QtObject {
     readonly property var palettes: ({
         "dark": {
             background: "#101216", sidebar: "#15181E", surface: "#1B1F27", raised: "#252B36",
-            border: "#323947", primary: "#FF7748", primaryText: "#16100D", secondary: "#779CFF",
+            border: "#323947", primary: "#FF8044", primaryText: "#16100D", secondary: "#779CFF",
             text: "#F1F3F6", muted: "#A6ADBB", ok: "#45D49A", warning: "#F4BB55", error: "#FF6577",
             names: ["#FF8A80", "#FFB066", "#E6CF5C", "#8FD67A", "#5CD6C0", "#6CC4FF", "#A3A8FF", "#EE9BE3"]
         },
         "oled": {
             background: "#000000", sidebar: "#000000", surface: "#0E1014", raised: "#1B1F27",
-            border: "#2B303B", primary: "#FF7748", primaryText: "#16100D", secondary: "#779CFF",
+            border: "#2B303B", primary: "#FF8044", primaryText: "#16100D", secondary: "#779CFF",
             text: "#F1F3F6", muted: "#A6ADBB", ok: "#45D49A", warning: "#F4BB55", error: "#FF6577",
             names: ["#FF8A80", "#FFB066", "#E6CF5C", "#8FD67A", "#5CD6C0", "#6CC4FF", "#A3A8FF", "#EE9BE3"]
         },
         "light": {
             background: "#F7F8FA", sidebar: "#EEF0F4", surface: "#FFFFFF", raised: "#E5E9F0",
-            border: "#CBD1DC", primary: "#B43E16", primaryText: "#FFFFFF", secondary: "#315ECD",
+            border: "#CBD1DC", primary: "#B0420F", primaryText: "#FFFFFF", secondary: "#315ECD",
             text: "#191C23", muted: "#596273", ok: "#077049", warning: "#8a5900", error: "#BC2940",
             names: ["#B3261E", "#964B00", "#6F5B00", "#2F6B1F", "#00695C", "#0B5E9E", "#4A4FC4", "#96308A"]
         },
@@ -123,7 +123,7 @@ QtObject {
     readonly property int large: Math.round(fontSize * 1.2)
     readonly property int title: Math.round(fontSize * 1.6)
     /// The font of the system with colored emoji.
-    readonly property string emoji: ({ "windows": "Segoe UI Emoji", "osx": "Apple Color Emoji" })[Qt.platform.os] || "Noto Color Emoji"
+    readonly property string emoji: ({ "windows": "Segoe UI Emoji", "osx": "Apple Color Emoji", "ios": "Apple Color Emoji" })[Qt.platform.os] || "Noto Color Emoji"
     /// None if the person wants so, here or in the system.
     readonly property int duration: Ferrix.settings.interface.animations && !Ferrix.lessMotion ? 120 : 0
 

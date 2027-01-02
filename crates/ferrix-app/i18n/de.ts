@@ -2787,6 +2787,14 @@
         <source>Choose your own keys…</source>
         <translation>Eigene Tasten wählen …</translation>
     </message>
+    <message>
+        <source>Ctrl</source>
+        <translation>Strg</translation>
+    </message>
+    <message>
+        <source>PgUp / PgDn</source>
+        <translation>Bild ↑ / Bild ↓</translation>
+    </message>
 </context>
 <context>
     <name>HitRow</name>
@@ -4931,7 +4939,7 @@
     </message>
     <message>
         <source>Ignored people…</source>
-        <translation>Ignorierte Personen …</translation>
+        <translation>Ignorierte Leute …</translation>
     </message>
     <message>
         <source>Security…</source>
@@ -5558,10 +5566,6 @@
         <translation>Meine Daten auf diesem Gerät …</translation>
     </message>
     <message>
-        <source>Way to the servers</source>
-        <translation>Weg zu den Servern</translation>
-    </message>
-    <message>
         <source>Proxy</source>
         <translation>Proxy</translation>
     </message>
@@ -5695,7 +5699,7 @@
     </message>
     <message>
         <source>No notifications between these times. The messages are in the inbox afterwards.</source>
-        <translation>Zwischen diesen Zeiten gibt es keine Benachrichtigungen. Die Nachrichten stehen danach im Eingang.</translation>
+        <translation>Zwischen diesen Zeiten gibt es keine Benachrichtigungen. Die Nachrichten stehen danach im Posteingang.</translation>
     </message>
     <message>
         <source>From</source>
@@ -5738,10 +5742,6 @@
         <translation>Ferrix sperren, nachdem das Gerät geschlafen hat</translation>
     </message>
     <message>
-        <source>Ferrix itself</source>
-        <translation>Ferrix selbst</translation>
-    </message>
-    <message>
         <source>Look for newer versions</source>
         <translation>Nach neueren Versionen sehen</translation>
     </message>
@@ -5782,10 +5782,6 @@
         <translation>Knöpfe, Überschriften und Links sehen aus wie der Rest dieses Telefons.</translation>
     </message>
     <message>
-        <source>While Ferrix is not open</source>
-        <translation>Während Ferrix nicht offen ist</translation>
-    </message>
-    <message>
         <source>Notify me through a push service</source>
         <translation>Über einen Push-Dienst benachrichtigen</translation>
     </message>
@@ -5820,6 +5816,38 @@
     <message>
         <source>Unlock with finger or face</source>
         <translation>Mit Finger oder Gesicht entsperren</translation>
+    </message>
+    <message>
+        <source>General</source>
+        <translation>Allgemein</translation>
+    </message>
+    <message>
+        <source>Connections</source>
+        <translation>Verbindungen</translation>
+    </message>
+    <message>
+        <source>About Ferrix</source>
+        <translation>Über Ferrix</translation>
+    </message>
+    <message>
+        <source>IRC, at home on your device</source>
+        <translation>IRC, zu Hause auf deinem Gerät</translation>
+    </message>
+    <message>
+        <source>Free software under the MIT license or the Apache License 2.0</source>
+        <translation>Freie Software unter der MIT-Lizenz oder der Apache-Lizenz 2.0</translation>
+    </message>
+    <message>
+        <source>What is new</source>
+        <translation>Was ist neu</translation>
+    </message>
+    <message>
+        <source>Source code</source>
+        <translation>Quelltext</translation>
+    </message>
+    <message>
+        <source>Report a problem</source>
+        <translation>Ein Problem melden</translation>
     </message>
 </context>
 <context>
@@ -6053,7 +6081,15 @@
     </message>
     <message>
         <source>In a call: hold to talk</source>
-        <translation>Im Anruf: zum Sprechen halten</translation>
+        <translation>In einem Anruf: zum Sprechen halten</translation>
+    </message>
+    <message>
+        <source>Ctrl</source>
+        <translation>Strg</translation>
+    </message>
+    <message>
+        <source>Shift</source>
+        <translation>Umschalt</translation>
     </message>
 </context>
 <context>

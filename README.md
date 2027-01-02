@@ -1,65 +1,106 @@
-# Ferrix
+<!-- markdownlint-disable MD033 MD041 -->
+<div align="center">
 
-A native IRC client, made for [ferrixd](https://github.com/ferrixd/ferrixd) and
-useful with any other server. The core is written in Rust, the interface in
-Qt Quick. There is no browser inside, no telemetry, and no service in between:
-Ferrix talks only to the servers you enter.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/logo-dark.svg">
+  <img src="docs/brand/logo-light.svg" alt="Ferrix" height="110">
+</picture>
+
+**IRC, at home on your device**
+
+A native IRC client for the desktop and the phone, made for
+[ferrixd](https://github.com/ferrixd/ferrixd)<br>
+and useful with any other server.
+
+[![CI](https://github.com/ferrixd/ferrix-client/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/ferrixd/ferrix-client/actions/workflows/ci.yml)
+![Rust and Qt Quick](https://img.shields.io/badge/Rust-Qt_Quick-d4581e?logo=rust&logoColor=white)
+[![License: MIT or Apache 2.0](https://img.shields.io/badge/license-MIT_%2F_Apache--2.0-1b1815)](#license)
+
+[**Get Ferrix**](#get-ferrix) ·
+[What it can do](#what-it-can-do) ·
+[What is new](CHANGELOG.md) ·
+[Build it](#building-it-yourself) ·
+[Documentation](#documentation)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/pictures/hero-dark.png">
+  <img src="docs/pictures/hero-light.png" alt="A channel in Ferrix, in a window and on a phone" width="900">
+</picture>
+
+</div>
+
+## Why Ferrix
+
+- **Really native.** The core is written in Rust, the interface in Qt Quick.
+  There is no browser inside.
+- **Nobody in between.** No telemetry, no account with us, no service of ours:
+  Ferrix talks only to the servers you enter.
+- **Private by design.** Messages, files and calls can be encrypted from one end
+  to the other, and the database on your device is encrypted.
+  [What that covers, and what it does not](docs/security/README.md).
+- **IRC as it can be today.** Replies, reactions, files, voice messages and calls
+  where the server has them, and plain IRC everywhere else.
+
+## Get Ferrix
 
 > [!NOTE]
-> Ferrix is at its beginning. Version 0.1 is for trying out. There is no
-> release yet; CI makes [packages](docs/packaging/README.md) of every version.
+> Version 1.0.0 is being prepared. Until it is
+> [released](https://github.com/ferrixd/ferrix-client/releases), CI makes
+> [packages to try out](docs/packaging/README.md).
 
-## What works
+| System | Packages | State |
+| ------ | -------- | ----- |
+| **Linux** | DEB, RPM, AppImage, Flatpak | Tested in CI and by hand. Made for Wayland; X11 works, too |
+| **Windows** | Installer, MSI, ZIP | Tested in CI; nobody has tried it by hand yet |
+| **macOS** | DMG, for Apple and Intel | Tested in CI; nobody has tried it by hand yet |
+| **FreeBSD** | Package, port | The same; calls have no camera and no screen of one's own |
+| **Android** 10 or later | APK | Started in an emulator; nobody has tried it on a phone yet |
+| **iOS** | To build yourself | Started in a simulator. No pushes, and no camera in calls |
 
-- Several networks, with login by SCRAM-SHA-256 or PLAIN
-- TLS 1.3 with post-quantum key exchange where the server has it, and a clear
-  question when a certificate cannot be verified
-- Messages of one or several lines, replies, reactions, deleting, typing
-  notices, and a reading position shared between devices
-- Loading what you missed, and older messages as you scroll
-- End-to-end encrypted messages, with keys to compare and devices to approve,
-  together with the web client of ferrixd
-- Accounts and login with a passkey or a password, as you like: passkeys on this
-  device, on security keys and, on Windows, in the system. Also client
-  certificates and tokens of a central login
-- SOCKS5 proxies and Tor, for everything or for single networks
-- A lock with a passphrase, also by itself after some time; a strict mode for
-  privacy; encrypted backups, and export of messages and networks
-- Files, pictures, videos and voice messages, encrypted before the upload, and
-  without the hidden details of a photo; a gallery for each conversation
-- Quoting and forwarding, all emoji, colors for code
-- Invitations to a channel, also as a QR code
-- Calls with sound, camera and shared screens, between two people and in channels,
-  also with a key to hold for talking
-- Profiles, moderation, ignoring people, and the commands of bots
-- Administration for those who run a ferrixd server: people, bans, accounts,
-  channels, links, events, restart; only what their role allows
-- Notifications of the system, with quiet hours
-- IRC over WebSocket, and a check that says why a connection fails
-- An encrypted database on the device, and search in it without a connection,
-  with operators such as `from:`, `server:`, `has:image`, `is:mention`, `before:`
-- Writing without a connection: messages wait, also over a new start of Ferrix
-- Favorites, folders, an archive, and silent conversations
-- An inbox for all networks, with mentions, bookmarks and reminders
-- `irc://` and `ircs://` links, an icon in the tray, staying in the background,
-  and starting with the computer
-- Dark, light, black and high-contrast themes; a modern, a compact and a
-  classic layout; own colors; narrow windows
+Once it is released, [Komi Store](https://github.com/komi-store/komi-store) can
+install it from there, on Android as on the desktop.
+
+## What it can do
+
+**Talking**
+
+- Replies, quotes, reactions, all emoji, forwarding, and Markdown with colored code
+- Files, pictures, videos and voice messages, with a gallery for each
+  conversation; hidden details such as the place are taken out of photos
+- Calls with sound, camera and shared screens, between two people and in channels
+- Write without a connection: messages wait, and what you missed is loaded later
+
+**Keeping track**
+
+- Several networks, and one inbox for all with mentions, bookmarks and reminders
+- Search on the device, with filters such as `from:`, `has:image` or `before:`
+- Favorites, folders, an archive, silent conversations and quiet hours
+
+**Security and privacy**
+
+- End-to-end encryption together with the web client of ferrixd, with keys to
+  compare and devices to approve
+- TLS 1.3, with post-quantum key exchange where the server has it
+- Login with a passkey, a password, a client certificate or a central login
+- An encrypted database, a lock with a passphrase, and encrypted backups
+- Tor and SOCKS5, for everything or for single networks, and a strict mode
+
+**Made to fit you**
+
+- Light, dark, black and high contrast, with colors of your own; a modern, a
+  compact and a classic layout
 - Everything works with the keyboard, and the shortcuts can be changed
-- German and English
+- On a phone it is made for one hand, and only your phone can read its pushes
+- English and German
 
-- On Android: made for one hand, with pushes that only your phone can read
-[docs/compatibility](docs/compatibility) has the exact state of every feature, and says what is tested.
+**For those who look after a channel or a server**
 
-| Platform | State |
-| -------- | ----- |
-| Linux | Built, tested and packaged in CI, and tried by hand. Wayland is the standard; X11 is there for desktops without it |
-| Windows, macOS | Built, tested and packaged in CI, where the window opens; nobody has tried it by hand yet |
-| FreeBSD | The same, but calls have no camera and no screen of one's own |
-| Android | Built, and started in an emulator in CI; nobody has tried it on a phone yet. Android 10 or later |
-| iOS | Built and started in a simulator in CI only. Without pushes, and without a camera in calls |
+- Moderation, settings of channels, invitations as a link or QR code, and bots
+- The administration of ferrixd: people, accounts, bans, links and events
 
-## Building
+[Every feature with its exact state](docs/compatibility/README.md)
+
+## Building it yourself
 
 You need a stable Rust, a C and C++ compiler, Perl and make. The app also needs
 Qt 6.4 or later. On Debian 13 or Ubuntu 24.04:
@@ -90,15 +131,24 @@ There is also a small client for the command line, which needs no Qt:
 cargo run -p ferrix-cli -- --help
 ```
 
-## More
+## Documentation
 
-- [Architecture](docs/architecture/README.md)
-- [Security and privacy](docs/security/README.md)
-- [Packages](docs/packaging/README.md)
-- [Development](docs/development/README.md)
-- [Compatibility](docs/compatibility/README.md)
+| | |
+| --- | --- |
+| [Security and privacy](docs/security/README.md) | What Ferrix protects, and what it does not |
+| [Compatibility](docs/compatibility/README.md) | Every feature, and how it is tested |
+| [Packages](docs/packaging/README.md) | What there is to install, and how a release is made |
+| [Architecture](docs/architecture/README.md) | How Ferrix is built |
+| [Development](docs/development/README.md) | How to work on it |
+| [Brand](docs/brand/README.md) | The logo, colors and words |
+
+Something does not work? [Tell us](https://github.com/ferrixd/ferrix-client/issues).
+For security problems, please see [SECURITY.md](SECURITY.md) first. Help is
+welcome: [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## License
 
-Not decided yet. Until there is a license file, the usual copyright applies.
-[What the decision depends on](docs/development/README.md#license).
+Ferrix is under the [MIT license](LICENSE-MIT) or the
+[Apache License 2.0](LICENSE-APACHE), whichever you prefer. What you contribute
+is under both as well. [Parts made by others](docs/development/README.md#license),
+such as Qt, have licenses of their own.

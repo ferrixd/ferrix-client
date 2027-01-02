@@ -226,7 +226,8 @@ impl Session {
     }
 
     /// Whether the person is an operator of a channel.
-    pub(super) fn is_operator(&self, key: &str) -> bool {
+    #[must_use]
+    pub fn is_operator(&self, key: &str) -> bool {
         let rank = |mode: char| {
             let ranks = self.link.isupport.ranks();
             ranks.iter().position(|&(letter, _)| letter == mode).map(|at| (ranks, at))

@@ -7,6 +7,7 @@ mod autostart;
 mod bridge;
 mod clock;
 mod code;
+mod emoji;
 mod files;
 mod held;
 mod link;
